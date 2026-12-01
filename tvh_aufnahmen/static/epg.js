@@ -199,7 +199,7 @@ async function showEvent(id){let e;try{e=await api('/api/epg/event?id='+id)}catc
   <button class="b sec" data-ch="${e.channelUuid}" data-n="${esc(e.channelName||'')}" onclick="openTeletext(this.dataset.ch,this.dataset.n)">${L('common.teletext')}</button>`:''}
   ${!d?`<button class="b" onclick="recordEvent(${e.eventId})">${L('ev.record')}</button>`
    :d.enabled===false?`<button class="b" onclick="evEnable()">${L('up.reenable')}</button>`
-   :`<button class="b bad" onclick="evCancel()">${d.sched_status=='recording'?L('up.stop'):d.autorec?L('up.skip'):L('common.delete')}</button>`}
+   :`<button class="b sec" onclick="editUpcoming(EVENT.dvr.uuid,EVENT.title)">${L('common.edit')}</button><button class="b bad" onclick="evCancel()">${d.sched_status=='recording'?L('up.stop'):d.autorec?L('up.skip'):L('common.delete')}</button>`}
   ${e.start>Date.now()/1000?`<button class="b sec" id="rembtn" onclick="toggleRemind(${e.eventId})">${remLabel(e.eventId)}</button>`:''}
   <button class="b sec" onclick="$('#serform').hidden=!$('#serform').hidden">${L('ev.series')} …</button></div>`}
  ${e.start<=Date.now()/1000?`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="findRepeats(${e.eventId},this)">🔁 ${L('ev.find_repeats')}</button></div><div id="reps"></div>`:''}

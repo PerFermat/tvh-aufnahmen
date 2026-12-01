@@ -449,6 +449,33 @@ def upcoming_cancel(tvh, uuid):
     return {'deleted': uuid}
 
 
+# Was sich an einem geplanten Termin ändern lässt (Titel und Zeiten nicht – die kommen aus dem Programm)
+UPCOMING_EDIT = ('directory', 'config_name', 'pri', 'start_extra', 'stop_extra', 'retention', 'removal', 'comment')
+
+
+def _upcoming_check(tvh, uuid):
+    uuid = check_uuid(uuid)
+    if not any(e['uuid'] == uuid for e in upcoming_entries(tvh)):
+        raise ValueError(_('srv.not_scheduled'))
+    return uuid
+
+
+def upcoming_load(tvh, uuid):
+    """Die änderbaren Werte eines geplanten Termins."""
+    res = tvh.call('idnode/load', uuid=_upcoming_check(tvh, uuid)).get('entries') or []
+    if not res:
+        raise ValueError(_('srv.not_scheduled'))
+    return {p['id']: p.get('value') for p in res[0]['params'] if p['id'] in UPCOMING_EDIT}
+
+
+def upcoming_save(tvh, req):
+    """Geplanten Termin ändern, z. B. den Ordner. Nur die Felder aus UPCOMING_EDIT."""
+    node = {k: v for k, v in req.items() if k in UPCOMING_EDIT}
+    node['uuid'] = _upcoming_check(tvh, req.get('uuid'))
+    tvh.call('idnode/save', node=json.dumps(node))
+    return {'uuid': node['uuid']}
+
+
 def upcoming_enable(tvh, uuid):
     """Einen übersprungenen Termin einer Serienaufnahme wieder aufnehmen."""
     uuid = check_uuid(uuid)

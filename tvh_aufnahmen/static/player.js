@@ -31,7 +31,7 @@ function startPlayer(url,restart){stopPlayer();const v=$('#pv');let sid=null;
  PLAYER=mpegts.createPlayer({type:'mpegts',isLive:true,url},{enableWorker:true,lazyLoad:false,liveBufferLatencyChasing:false});
  PLAYER.attachMediaElement(v);PLAYER.load();
  PLAYER.on(mpegts.Events.ERROR,(t,d)=>{$('#pmsg').textContent=L('pl.aborted',{err:t+(d?': '+d:'')})});
- v.play().catch(()=>{$('#pmsg').textContent=L('pl.tap')});
+ v.play().catch(err=>{if(POPUP&&err&&err.name=='NotAllowedError'&&!v.muted)return popupMutedStart(v);$('#pmsg').textContent=L('pl.tap')});
  PLAYER._restart=restart;if(sid)PSUBT=setTimeout(()=>pollSubs(sid),3000)}
 // Qualität nur für diese Wiedergabe (PQ); beim Schließen gilt wieder die gemerkte aus den Einstellungen
 let PQ=null;
@@ -134,6 +134,12 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
   if(document.activeElement!==s){s.value=t;$('#ptime').textContent=hms(t)}},500)}
 function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,r.stop-r.start-5)))}
 // Direktlink #play/<Sender> (Erinnerung per ntfy): gleich abspielen
+// Ein neues Fenster hatte noch keinen Klick – Browser lassen Video mit Ton dort nicht von selbst starten.
+// Stumm ist immer erlaubt: so weiterspielen, und beim ersten Klick oder Tastendruck den Ton wieder einschalten.
+function popupMutedStart(v){v.muted=true;v.play().then(()=>{pZoomState();if($('#punmute'))return;
+ $('#pwrap').insertAdjacentHTML('beforeend',`<button class="b" id="punmute" style="position:absolute;left:8px;top:8px;z-index:3">🔇 ${L('pl.unmute')}</button>`);
+ const on=()=>{v.muted=false;pZoomState();const b=$('#punmute');if(b)b.remove();removeEventListener('pointerdown',on,true);removeEventListener('keydown',on,true)};
+ addEventListener('pointerdown',on,true);addEventListener('keydown',on,true)}).catch(()=>{v.muted=false;$('#pmsg').textContent=L('pl.tap')})}
 // Im Player-Fenster: den Zustand aus dem Hauptfenster übernehmen (siehe pPopout)
 const POPQ=new URLSearchParams(location.search);
 function popupBefore(){if(POPQ.get('q'))PQ=POPQ.get('q');const z=POPQ.get('z');if(z){PZ=z=='fill'?'fill':+z||'fit';PZS=typeof PZ=='number'}}

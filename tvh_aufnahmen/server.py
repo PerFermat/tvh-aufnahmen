@@ -13,7 +13,8 @@ from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
 from .epg import (alternatives, autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, check_uuid,
                   class_form, epg_day, epg_search, event_detail, move_recording, poster_status, record_event,
-                  record_manual, repeats, upcoming, upcoming_cancel, upcoming_enable)
+                  record_manual, repeats, upcoming, upcoming_cancel, upcoming_enable, upcoming_load,
+                  upcoming_save)
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
@@ -293,6 +294,8 @@ def make_handler(app):
                 self.run(lambda: autorecs(app.tvh))
             elif url.path == '/api/autorec':
                 self.run(lambda: autorec_load(app.tvh, q['uuid']))
+            elif url.path == '/api/upcoming-entry':
+                self.run(lambda: upcoming_load(app.tvh, q.get('uuid')))
             elif url.path == '/api/upcoming':
                 self.run(lambda: upcoming(app.tvh))
             elif url.path == '/api/alternatives':
@@ -413,6 +416,8 @@ def make_handler(app):
                 self.run(lambda: autorec_preview(app.tvh, req))
             elif self.path == '/api/move-recording':
                 self.run(lambda: move_recording(app.tvh, req['uuid'], req['event']))
+            elif self.path == '/api/upcoming-save':
+                self.run(lambda: upcoming_save(app.tvh, req))
             elif self.path == '/api/upcoming-cancel':
                 self.run(lambda: upcoming_cancel(app.tvh, req['uuid']))
             elif self.path == '/api/upcoming-enable':

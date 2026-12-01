@@ -13,7 +13,7 @@ function fillUpcoming(){const words=UPQ.toLowerCase().split(/\s+/).filter(Boolea
  $('#upbody').innerHTML=list.map(e=>`<tr><td style="white-space:nowrap">${esc(wday(e.start))}<br><span class="muted">${hm(e.start)}–${hm(e.stop)}</span></td>
  <td>${esc(e.channelname)}</td><td><b>${esc(e.disp_title)}</b>${e.disp_subtitle?'<br><span class="muted">'+esc(e.disp_subtitle.split('\n')[0])+'</span>':''}${e.sched_status=='recording'?`<br><span class="tag" style="color:var(--bad)">${L('up.recording_now')}</span>`:''}${e.enabled===false?`<br><span class="tag">${L('common.disabled')}</span>`:''}${e.conflict?`<br><span class="tag conflict">⚠ ${L('up.conflict_tag')}</span>`:''}</td>
  <td>${e.autorec?esc(e.autorec_caption||L('up.series')):`<span class="muted">${L('up.single')}</span>`}</td>
- <td>${e.enabled===false?`<button class="b sec" onclick="enableUpcoming('${e.uuid}')">${L('up.reenable')}</button>`
+ <td style="white-space:nowrap"><button class="b sec" onclick="editUpcoming('${e.uuid}')">${L('common.edit')}</button> ${e.enabled===false?`<button class="b sec" onclick="enableUpcoming('${e.uuid}')">${L('up.reenable')}</button>`
   :`<button class="b bad" onclick="cancelUpcoming('${e.uuid}')">${e.sched_status=='recording'?L('up.stop'):e.autorec?L('up.skip'):L('common.delete')}</button>`}</td></tr>`).join('')}
 // Konflikt lösen: andere Ausstrahlungen derselben Sendung, je mit „frei“ oder dem, womit sie kollidieren würden
 async function altDialog(uuid){const e=UP.find(x=>x.uuid==uuid);
@@ -34,6 +34,17 @@ async function cancelUpcoming(uuid){const e=UP.find(x=>x.uuid==uuid);
  if(!confirm(q))return;try{await api('/api/upcoming-cancel',{uuid});msg(L('up.done',{t:e.disp_title}),true);renderUpcoming()}catch(err){msg(err.message)}}
 async function enableUpcoming(uuid){const e=UP.find(x=>x.uuid==uuid);
  try{await api('/api/upcoming-enable',{uuid});msg(L('up.done',{t:e.disp_title}),true);renderUpcoming()}catch(err){msg(err.message)}}
+// Geplanten Termin bearbeiten (Ordner, Profil, Vor-/Nachlauf …) – Felder wie UPCOMING_EDIT in epg.py
+const UPEDIT=['directory','config_name','pri','start_extra','stop_extra','retention','removal','comment'];
+async function upEditSchema(){const s=await formSchema('dvrentry');return {props:UPEDIT.map(id=>s.props.find(p=>p.id==id)).filter(Boolean)}}
+async function editUpcoming(uuid,title){let schema,v;try{[schema,v]=await Promise.all([upEditSchema(),api('/api/upcoming-entry?uuid='+uuid)])}catch(e){return msg(e.message)}
+ const e=(UP||[]).find(x=>x.uuid==uuid);title=title||(e&&e.disp_title)||'';
+ dialog(`<h2 style="margin:0 90px 4px 0">${L('up.edit_title')}</h2><div class="muted">${esc(title)}${e?' · '+esc(wday(e.start))+' '+hm(e.start)+' · '+esc(e.channelname):''}</div>
+ ${e&&e.autorec?`<p class="muted small">${L('up.edit_series_hint')}</p>`:''}
+ <form class="ed" style="margin-top:12px" onsubmit="event.preventDefault();saveUpcoming(this,'${uuid}','${esc(title).replace(/'/g,'')}')">${schema.props.map(p=>idnodeField(p,v[p.id])).join('')}
+ <div class="bar wide" style="margin-top:12px"><button class="b">${L('common.save')}</button></div></form>`)}
+async function saveUpcoming(form,uuid,title){const conf=readIdnodeForm(form,await upEditSchema());conf.uuid=uuid;
+ try{await api('/api/upcoming-save',conf);$('#dlg').close();msg(L('up.saved',{t:title}),true);if(cur=='upcoming')renderUpcoming()}catch(e){msg(e.message)}}
 // Aufnahme von Hand: fester Sender, Titel und Zeitraum – unabhängig von den Programmdaten
 async function manualRecording(){const schema=await formSchema('dvrautorec');
  const chans=(schema.props.find(p=>p.id=='channel')||{enum:[]}).enum.filter(o=>o.key),cfgs=(schema.props.find(p=>p.id=='config_name')||{enum:[]}).enum;
