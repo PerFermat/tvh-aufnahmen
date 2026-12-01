@@ -17,8 +17,11 @@ const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localSto
 let cur=store('tab')||'live';
 // Direktlinks (z. B. aus ntfy-Nachrichten): #rec/free = Aufnahmen, Ansicht „Platz schaffen“; #play/<Sender> = abspielen
 const HASH=location.hash.slice(1).split('/').map(decodeURIComponent);
-if(HASH[0]){cur=HASH[0]=='play'?'live':HASH[0];if(HASH[0]=='rec'&&HASH[1])store('view',HASH[1])}
-if(location.hash)history.replaceState(null,'',location.pathname);
+// #play/<Sender>/popup und #playrec/<Aufnahme>/<Sekunde>/popup: eigenes Fenster, das nur den Player zeigt
+const POPUP=HASH.includes('popup');if(POPUP)document.documentElement.classList.add('popup');
+if(HASH[0]){cur=/^play(rec)?$/.test(HASH[0])?'live':HASH[0];if(HASH[0]=='rec'&&HASH[1])store('view',HASH[1])}
+if(location.hash&&!POPUP)history.replaceState(null,'',location.pathname);
+let READY_OK;const READY=new Promise(r=>READY_OK=r);  // erfüllt, sobald S geladen ist
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -49,14 +52,14 @@ async function api(p,body){const r=await fetch(p,body?{method:'POST',body:JSON.s
  if(r.status==401&&j.login&&!location.pathname.endsWith('login.html'))location.href='/static/login.html';  // Anmeldung nötig (von außen)
  if(!r.ok)throw new Error(j.error||r.status);return j}
 async function logout(){await api('/api/logout',{}).catch(()=>{});location.href='/static/login.html'}
-async function load(){try{S=await api('/api/state');}catch(e){S=null;$('#info').textContent=L('common.error',{err:e.message});tab('config');msg(e.message);return}
+async function load(){try{S=await api('/api/state');READY_OK()}catch(e){S=null;$('#info').textContent=L('common.error',{err:e.message});tab('config');msg(e.message);return}
  $('#info').textContent=L('nav.info',{dir:S.recdir,n:S.known_count});
  api('/api/me').then(m=>{if(m.me)$('#info').insertAdjacentHTML('beforeend',` · ${esc(m.me)} · <a href="#" onclick="logout();return false">${L('auth.logout')}</a>`)}).catch(()=>{});
  $('#t-rec').textContent=L('nav.rec_n',{n:S.recordings.length});
  $('#t-unknown').textContent=L('nav.unknown_n',{n:S.unknown.length});
  $('#t-missing').textContent=L('nav.missing_n',{n:S.missing.length});
  $('#chans').innerHTML=S.channels.map(c=>`<option value="${esc(c.name)}">`).join('');curTab();
- if(!SELF_TABS.includes(cur))render()}  // sonst lüde z. B. das Programm beim Start ein zweites Mal
+ if(!POPUP&&!SELF_TABS.includes(cur))render()}  // sonst lüde z. B. das Programm beim Start ein zweites Mal
 // Senderliste (Favoriten = Sender-Tags von TVHeadend): gilt für Live-TV, Programm und Heute Abend, je Gerät gemerkt
 let TAGS=[],CHL=store('chlist')||'';
 async function loadTags(){try{TAGS=(await api('/api/tags')).tags}catch(e){}
@@ -77,7 +80,7 @@ function navGroup(k){let open={};try{open=JSON.parse(store('navopen'))||{}}catch
  const el=$('#g-'+k);open[k]=!el.classList.contains('open');store('navopen',JSON.stringify(open));navState()}
 // Kopfzeile: „Gruppe › Seite“
 function curTab(){const g=navGroupOf(cur),t=$('#t-'+cur).textContent;$('#curtab').textContent=g?$('#g-'+g+' .nghead span').textContent+' › '+t:t}
-function tab(n){if(!TABS[n])n='live';if(cur=='channels'&&n!=cur&&chDirty()&&!confirm(L('chn.leave')))return;cur=n;store('tab',n);document.querySelectorAll('nav button[id^="t-"]').forEach(b=>b.className=b.id=='t-'+n?'on':'');navState();
+function tab(n){if(POPUP)return;if(!TABS[n])n='live';if(cur=='channels'&&n!=cur&&chDirty()&&!confirm(L('chn.leave')))return;cur=n;store('tab',n);document.querySelectorAll('nav button[id^="t-"]').forEach(b=>b.className=b.id=='t-'+n?'on':'');navState();
  curTab();toggleMenu(false);$('main').classList.toggle('tight',n=='epg');if(n!='epg')$('#hdrslot').innerHTML=HACTS[n]||'';render();toolsState()}
 // Knöpfe im Kopf je Reiter (auf dem Handy nur „＋“)
 const newRecBtn=`<button class="b hact" onclick="manualRecording()" title="${L('hdr.new_rec_tip')}">＋<span class="lbl">&nbsp;${L('hdr.new_rec')}</span></button>`;

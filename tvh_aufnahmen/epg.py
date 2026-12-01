@@ -26,6 +26,17 @@ def upcoming_entries(tvh):
     return tvh.call('dvr/entry/grid_upcoming', limit=100000).get('entries', [])
 
 
+def planned_entries(tvh):
+    """Geplante Termine ohne übersprungene (abgeschaltete) – für die Markierung „geplant“."""
+    return [e for e in upcoming_entries(tvh) if e.get('enabled', True) is not False]
+
+
+def _dvr_for(entries, ev):
+    """Der Termin zu einer Sendung – über die Sendungskennung oder Sender und Startzeit."""
+    return next((e for e in entries if e.get('broadcast') == ev.get('eventId')
+                 or (e.get('channel'), e.get('start')) == (ev.get('channelUuid'), ev.get('start'))), None)
+
+
 def epg_day(tvh, posters, archive, start=None):
     start = day_start(int(start) if start else time.time())
     end = day_end(start)
@@ -52,7 +63,7 @@ def epg_day(tvh, posters, archive, start=None):
     for e in events:
         if len(e.get('description') or '') > GRID_TEXT:
             e['description'] = e['description'][:GRID_TEXT].rsplit(' ', 1)[0] + ' …'
-    planned = upcoming_entries(tvh)
+    planned = planned_entries(tvh)
     by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
     by_time = {(e.get('channel'), e.get('start')) for e in planned}
     for e in events + carry:
@@ -81,7 +92,7 @@ def epg_search(tvh, query, fulltext=False):
     if fulltext:
         params['fulltext'] = 1
     res = tvh.call('epg/events/grid', **params)
-    planned = upcoming_entries(tvh)
+    planned = planned_entries(tvh)
     by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
     by_time = {(e.get('channel'), e.get('start')) for e in planned}
     now = time.time()
@@ -106,7 +117,10 @@ def event_detail(tvh, posters, archive, event_id):
             raise ValueError(_('srv.event_gone'))
         res = [dict(old, archived=True)]
     attach(posters, res, min_duration=0, urgent=True)  # beim Öffnen für jede Sendung, sofort
-    return res[0]
+    ev = res[0]
+    dvr = None if ev.get('archived') else _dvr_for(upcoming_entries(tvh), ev)
+    ev['dvr'] = dvr and {k: dvr.get(k) for k in ('uuid', 'autorec', 'enabled', 'sched_status')}
+    return ev
 
 
 def _norm(s):
@@ -126,7 +140,7 @@ def repeats(tvh, archive, event_id):
     genre_line = re.match(r'^[^,]{2,40}, [^,]{1,30} (19|20)\d\d\b', first)
     episode = sub if sub and sub != title and not genre_line else ''
     now = time.time()
-    planned = upcoming_entries(tvh)
+    planned = planned_entries(tvh)
     by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
     by_time = {(e.get('channel'), e.get('start')) for e in planned}
     hits = []
@@ -427,5 +441,18 @@ def upcoming_cancel(tvh, uuid):
     if entry.get('sched_status') == 'recording':
         tvh.call('dvr/entry/stop', uuid=uuid)
         return {'stopped': uuid}
+    if entry.get('autorec'):
+        # Gelöscht würde die Serienaufnahme den Termin gleich wieder anlegen – abgeschaltet bleibt er übersprungen.
+        tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': False}))
+        return {'disabled': uuid}
     tvh.call('idnode/delete', uuid=uuid)  # geplant, noch keine Datei
     return {'deleted': uuid}
+
+
+def upcoming_enable(tvh, uuid):
+    """Einen übersprungenen Termin einer Serienaufnahme wieder aufnehmen."""
+    uuid = check_uuid(uuid)
+    if not any(e['uuid'] == uuid for e in upcoming_entries(tvh)):
+        raise ValueError(_('srv.not_scheduled'))
+    tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': True}))
+    return {'enabled': uuid}

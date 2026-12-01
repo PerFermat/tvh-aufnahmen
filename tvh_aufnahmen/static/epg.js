@@ -182,6 +182,7 @@ function epgNow(){const now=Date.now()/1000;
 setInterval(()=>{if(cur!='epg'||!$('table.epg'))return;
  if(cutSig()!==EPGCUT){const w=$('#epgwrap'),y=w.scrollTop,x=w.scrollLeft;fillEpg();w.scrollTop=y;w.scrollLeft=x}else epgNow()},60000);
 async function showEvent(id){let e;try{e=await api('/api/epg/event?id='+id)}catch(err){return msg(err.message)}
+ const d=e.dvr;
  const schema=await formSchema('dvrautorec'),cfg=(schema.props.find(p=>p.id=='config_name')||{enum:[]}).enum;
  const flags=['hd','widescreen','subtitled','audiodesc','deafsigned','new','repeat'].filter(k=>e[k]).map(k=>({hd:'HD',widescreen:'16:9',subtitled:L('ev.subtitled'),audiodesc:L('ev.audiodesc'),deafsigned:L('ev.signed'),new:L('ev.new'),repeat:L('ev.repeat')})[k]);
  const extra=[[L('ev.episode'),e.episodeOnscreen],[L('ev.season'),e.seasonNumber?`S${e.seasonNumber} E${e.episodeNumber||'?'}`:''],[L('ev.year'),e.copyright_year],[L('ev.age'),e.ageRating],[L('ev.rating'),e.starRating],[L('ev.category'),(e.category||[]).join(', ')],[L('ev.keywords'),(e.keyword||[]).join(', ')],[L('ev.first_aired'),e.first_aired?fmt(e.first_aired):'']].filter(x=>x[1]);
@@ -192,11 +193,13 @@ async function showEvent(id){let e;try{e=await api('/api/epg/event?id='+id)}catc
  <div id="evposter">${e.poster?posterFig(e.poster):e.poster_pending?`<figure class="wp muted" style="font-size:12px">${L('ev.searching_image')}</figure>`:''}</div>
  ${e.summary&&e.summary!=e.description?`<p><i>${esc(e.summary)}</i></p>`:''}<p style="white-space:pre-line">${esc(e.description||L('rec.no_desc'))}</p>
  ${extra.length?`<table>${extra.map(x=>`<tr><td class="muted">${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('')}</table>`:''}
- ${e.dvrUuid?`<p class="tag">${L('ev.planned')}</p>`:''}
- ${e.stop<=Date.now()/1000?`<p class="muted" style="margin-top:14px">${e.archived?L('ev.over_archived'):L('ev.over')}</p>`:`<div class="bar" style="margin-top:14px"><select id="evcfg">${cfg.map(o=>`<option value="${esc(o.key)}">${esc(o.val)}</option>`).join('')}</select>
+ ${d?`<p class="tag">${d.enabled===false?L('ev.skipped'):d.sched_status=='recording'?L('up.recording_now'):L('ev.planned')}</p>`:''}
+ ${e.stop<=Date.now()/1000?`<p class="muted" style="margin-top:14px">${e.archived?L('ev.over_archived'):L('ev.over')}</p>`:`<div class="bar" style="margin-top:14px">${d?'':`<select id="evcfg">${cfg.map(o=>`<option value="${esc(o.key)}">${esc(o.val)}</option>`).join('')}</select>`}
   ${e.start<=Date.now()/1000&&e.channelUuid?`<a class="b" style="text-decoration:none" href="${playHref(e.channelUuid)}" data-play="${e.channelUuid}" title="${L('live.play_tip')}">▶ ${L('common.play')}</a>
   <button class="b sec" data-ch="${e.channelUuid}" data-n="${esc(e.channelName||'')}" onclick="openTeletext(this.dataset.ch,this.dataset.n)">${L('common.teletext')}</button>`:''}
-  <button class="b" onclick="recordEvent(${e.eventId})">${L('ev.record')}</button>
+  ${!d?`<button class="b" onclick="recordEvent(${e.eventId})">${L('ev.record')}</button>`
+   :d.enabled===false?`<button class="b" onclick="evEnable()">${L('up.reenable')}</button>`
+   :`<button class="b bad" onclick="evCancel()">${d.sched_status=='recording'?L('up.stop'):d.autorec?L('up.skip'):L('common.delete')}</button>`}
   ${e.start>Date.now()/1000?`<button class="b sec" id="rembtn" onclick="toggleRemind(${e.eventId})">${remLabel(e.eventId)}</button>`:''}
   <button class="b sec" onclick="$('#serform').hidden=!$('#serform').hidden">${L('ev.series')} …</button></div>`}
  ${e.start<=Date.now()/1000?`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="findRepeats(${e.eventId},this)">🔁 ${L('ev.find_repeats')}</button></div><div id="reps"></div>`:''}
@@ -211,6 +214,13 @@ async function eventPoster(e,tries=0){if(EVENT!==e||!$('#dlg').open)return;
  const p=res[e.poster_key],box=$('#evposter');if(EVENT!==e||!box)return;
  if(p==='pending'){if(tries<30)setTimeout(()=>eventPoster(e,tries+1),2000);else box.innerHTML='';return}
  box.innerHTML=p?posterFig(p):''}
+// Geplante Aufnahme aus dem Detailfenster löschen, überspringen (Serie) oder stoppen – wie im Reiter „Geplant“
+async function evCancel(){const e=EVENT,d=e.dvr;
+ const q=d.sched_status=='recording'?L('up.confirm_stop',{t:e.title})
+  :L(d.autorec?'up.confirm_skip':'up.confirm_delete',{t:e.title,day:wday(e.start),time:hm(e.start)});
+ if(!confirm(q))return;try{await api('/api/upcoming-cancel',{uuid:d.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);if(cur=='epg')renderEpg()}catch(err){msg(err.message)}}
+async function evEnable(){const e=EVENT;
+ try{await api('/api/upcoming-enable',{uuid:e.dvr.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);if(cur=='epg')renderEpg()}catch(err){msg(err.message)}}
 async function recordEvent(id){try{const r=await api('/api/record',{event:id,config:$('#evcfg').value});$('#dlg').close();
  if(r.conflict)msg(L('up.planned',{t:EVENT.title})+'\n\n⚠ '+L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:r.tuners})+'\n'+r.conflict.titles.join(', '));
  else msg(L('up.planned',{t:EVENT.title}),true);if(cur=='epg')renderEpg()}catch(e){msg(e.message)}}

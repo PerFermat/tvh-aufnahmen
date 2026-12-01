@@ -13,7 +13,7 @@ from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
 from .epg import (alternatives, autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, check_uuid,
                   class_form, epg_day, epg_search, event_detail, move_recording, poster_status, record_event,
-                  record_manual, repeats, upcoming, upcoming_cancel)
+                  record_manual, repeats, upcoming, upcoming_cancel, upcoming_enable)
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
@@ -415,6 +415,8 @@ def make_handler(app):
                 self.run(lambda: move_recording(app.tvh, req['uuid'], req['event']))
             elif self.path == '/api/upcoming-cancel':
                 self.run(lambda: upcoming_cancel(app.tvh, req['uuid']))
+            elif self.path == '/api/upcoming-enable':
+                self.run(lambda: upcoming_enable(app.tvh, req['uuid']))
             elif self.path == '/api/jobs':
                 self.run(lambda: app.jobs.update(req))
             elif self.path == '/api/remind':

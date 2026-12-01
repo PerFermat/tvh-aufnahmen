@@ -1,7 +1,7 @@
 // Interner Player: Live-TV und Aufnahmen direkt im Browser (mpegts.js). Der Server liefert dafür
 // MPEG-TS mit H.264 und AAC (siehe player.py). Aufnahmen spulen über eine eigene Zeitleiste:
 // beim Springen startet der Server ab der neuen Stelle, die Anzeige rechnet den Versatz dazu.
-let PLAYER=null,POFF=0,PTIMER=null,PSUBT=null;
+let PLAYER=null,POFF=0,PTIMER=null,PSUBT=null,PCUR=null;  // PCUR: {live:Sender} oder {rec:Aufnahme}
 // Untertitel (Videotext): der Server schreibt sie je Wiedergabe mit (Kennung sid), hier werden sie als Spur angezeigt
 const subsOn=()=>store('subs')=='on';
 const subsBtn=()=>`<button class="b sec" id="psubbtn" onclick="toggleSubs()" title="${L('pl.subs_tip')}">${subsOn()?L('pl.subs_on'):L('pl.subs_off')}</button>`;
@@ -60,7 +60,7 @@ function pZoomState(){const w=$('#pwrap'),b=$('#pzb'),v=$('#pv');if(!w)return;co
  const pp=$('#ppp'),mu=$('#pmu');if(v&&pp){pp.textContent=v.paused?'▶':'⏸';mu.textContent=v.muted?'🔇':'🔊'}}
 function pZoomApply(){const w=$('#pwrap'),v=$('#pv');if(!w||!v)return;const fs=fsEl()===w;
  if(typeof PZ!='number'){w.style.height='';Object.assign(v.style,{position:'',width:'',height:'',left:'',top:'',maxHeight:''});return}
- const a=v.videoWidth?v.videoWidth/v.videoHeight:16/9,W=w.clientWidth,H=fs?w.clientHeight:Math.min(W/a,innerHeight*.7);
+ const a=v.videoWidth?v.videoWidth/v.videoHeight:16/9,W=w.clientWidth,H=fs?w.clientHeight:Math.min(W/a,POPUP?innerHeight-190:innerHeight*.7);
  w.style.height=fs?'':H+'px';  // Bildbereich behält seine Größe, auch wenn das Video größer wird
  Object.assign(v.style,{position:'absolute',maxHeight:'none',width:W*PZ+'px',height:H*PZ+'px',left:(W-W*PZ)/2+'px',top:(H-H*PZ)/2+'px'})}
 addEventListener('resize',()=>{if($('#pwrap'))pZoomApply()});
@@ -77,16 +77,24 @@ document.addEventListener('fullscreenchange',()=>{const w=$('#pwrap');if(w){w.cl
 function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">${esc(title)}</h2><div class="muted">${esc(sub)}</div>
  <div class="pwrap" id="pwrap" onmousemove="pControls()" ontouchstart="pControls()"><video id="pv" controls controlslist="nofullscreen" playsinline autoplay ondblclick="event.preventDefault();pFull()"></video>
   <div class="pctl"><div class="pbtns"><button class="b sec zc" id="ppp" onclick="pPlay()">⏸</button><button class="b sec zc" id="pmu" onclick="pMute()">🔊</button>
-   <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" onclick="pFull()" title="${L('pl.fs_tip')}">⛶</button></div>
+   <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" onclick="pFull()" title="${L('pl.fs_tip')}">⛶</button>${POPUP?'':`<button class="b sec" onclick="pPopout()" title="${L('pl.popout_tip')}">⧉</button>`}</div>
    <div class="pzs" id="pzs" hidden><input type="range" id="pzr" min="1" max="4" step="0.01" oninput="pZoomSet(+this.value)" title="${L('pl.z_slider')}"><span id="pzv"></span></div></div></div>${extra||''}
  <p class="muted small" id="pmsg">${L('pl.loading')}</p>`);pZoomState();
  ['play','pause','volumechange'].forEach(ev=>$('#pv').addEventListener(ev,pZoomState));
- $('#dlg').addEventListener('close',()=>{stopPlayer();PQ=null;PZ='fit';PZS=false},{once:true})}
+ $('#dlg').addEventListener('close',()=>{stopPlayer();PQ=null;PZ='fit';PZS=false;if(POPUP)window.close();else PCUR=null},{once:true});
+ if(POPUP)document.title=title}
+// In eigenem Browserfenster weiterschauen: das Hauptfenster bleibt bedienbar. Aufnahmen laufen an derselben
+// Stelle weiter. Ein neuer Aufruf ersetzt das vorige Player-Fenster (gleicher Name); der Zeitstempel in der
+// Adresse sorgt dafür, dass es neu lädt und nicht nur den Hash wechselt.
+function pPopout(){if(!PCUR)return;const v=$('#pv');let h;
+ if(PCUR.live)h='play/'+PCUR.live;else{const t=Math.floor(POFF+(v?v.currentTime:0));PLAST.t=t;h='playrec/'+PCUR.rec+'/'+t}
+ const w=window.open('/?w='+Date.now()+'#'+h+'/popup','tvh-player','popup,width=1024,height=680');
+ if(!w)return msg(L('pl.popout_blocked'));$('#dlg').close()}
 
-async function playLive(uuid){await qualities();const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||{name:L('common.channel')};
+async function playLive(uuid){await qualities();const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>x.uuid==uuid))||{name:L('common.channel')};
  playerDialog(c.name,'Live',`<div class="bar" style="margin:8px 0 0">${qualSel()}<button class="b sec" onclick="playLive('${uuid}')">${L('pl.reload')}</button>
   <a class="b sec" style="text-decoration:none" href="${playHref(uuid)}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>
-  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn()}</div>`);
+  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn()}</div>`);PCUR={live:uuid};
  startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid));
  $('#pv').addEventListener('playing',()=>$('#pmsg').textContent='',{once:true})}
 
@@ -110,7 +118,7 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
   ${adBlocks(uuid).length?`<label class="chk" title="${L('ads.skip_tip')}"><input type="checkbox" ${store('adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L('ads.skip')}</label>`:''}</div>`);
   $('#pseek').addEventListener('change',e=>playRec(uuid,+e.target.value));
   PLAST={uuid,t:POFF,saved:r.pos};$('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
-  $('#pseek').addEventListener('input',e=>$('#ptime').textContent=hms(+e.target.value))}
+  $('#pseek').addEventListener('input',e=>$('#ptime').textContent=hms(+e.target.value));PCUR={rec:uuid}}
  $('#pmsg').textContent=L('pl.loading_from',{t:hms(POFF)});
  if(resume)$('#pmsg').innerHTML=`${L('pl.resume',{t:hms(resume)})} <button class="b sec sm" onclick="playRec('${uuid}',0)">${L('pl.from_start')}</button>`;
  startPlayer(`/api/play-rec?uuid=${uuid}&q=${encodeURIComponent(pq())}&t=${Math.floor(POFF)}`,()=>{const v=$('#pv');playRec(uuid,POFF+(v?v.currentTime:0))});
@@ -123,4 +131,11 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
   if(document.activeElement!==s){s.value=t;$('#ptime').textContent=hms(t)}},500)}
 function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,r.stop-r.start-5)))}
 // Direktlink #play/<Sender> (Erinnerung per ntfy): gleich abspielen
-if(HASH[0]=='play'&&HASH[1])addEventListener('load',()=>{if(playerMode()=='intern'&&canPlayInline())playLive(HASH[1]);else location.href=playHref(HASH[1])});
+if(HASH[0]=='play'&&HASH[1])addEventListener('load',async()=>{if(POPUP){await READY;playLive(HASH[1])}
+ else if(playerMode()=='intern'&&canPlayInline())playLive(HASH[1]);else location.href=playHref(HASH[1])});
+// Player-Fenster für eine Aufnahme (#playrec/<Aufnahme>/<Sekunde>/popup)
+if(HASH[0]=='playrec'&&HASH[1])addEventListener('load',async()=>{await READY;if(R(HASH[1]))playRec(HASH[1],+HASH[2]||0);else msg(L('srv.rec_not_found'))});
+// Player-Fenster wird geschlossen (auch über das X des Browsers): Stand der Aufnahme noch sicher speichern
+if(POPUP)addEventListener('pagehide',()=>{if(!PCUR||!PCUR.rec||PLAST.uuid!=PCUR.rec||PLAST.t<=30)return;const r=R(PCUR.rec);if(!r)return;
+ const done=PLAST.t>=(r.stop-r.start)*.95;
+ fetch('/api/playpos',{method:'POST',keepalive:true,body:JSON.stringify({uuid:PCUR.rec,pos:done?0:Math.floor(PLAST.t),done})}).catch(()=>{})});

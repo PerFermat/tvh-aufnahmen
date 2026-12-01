@@ -13,7 +13,8 @@ function fillUpcoming(){const words=UPQ.toLowerCase().split(/\s+/).filter(Boolea
  $('#upbody').innerHTML=list.map(e=>`<tr><td style="white-space:nowrap">${esc(wday(e.start))}<br><span class="muted">${hm(e.start)}–${hm(e.stop)}</span></td>
  <td>${esc(e.channelname)}</td><td><b>${esc(e.disp_title)}</b>${e.disp_subtitle?'<br><span class="muted">'+esc(e.disp_subtitle.split('\n')[0])+'</span>':''}${e.sched_status=='recording'?`<br><span class="tag" style="color:var(--bad)">${L('up.recording_now')}</span>`:''}${e.enabled===false?`<br><span class="tag">${L('common.disabled')}</span>`:''}${e.conflict?`<br><span class="tag conflict">⚠ ${L('up.conflict_tag')}</span>`:''}</td>
  <td>${e.autorec?esc(e.autorec_caption||L('up.series')):`<span class="muted">${L('up.single')}</span>`}</td>
- <td><button class="b bad" onclick="cancelUpcoming('${e.uuid}')">${e.sched_status=='recording'?L('up.stop'):L('common.delete')}</button></td></tr>`).join('')}
+ <td>${e.enabled===false?`<button class="b sec" onclick="enableUpcoming('${e.uuid}')">${L('up.reenable')}</button>`
+  :`<button class="b bad" onclick="cancelUpcoming('${e.uuid}')">${e.sched_status=='recording'?L('up.stop'):e.autorec?L('up.skip'):L('common.delete')}</button>`}</td></tr>`).join('')}
 // Konflikt lösen: andere Ausstrahlungen derselben Sendung, je mit „frei“ oder dem, womit sie kollidieren würden
 async function altDialog(uuid){const e=UP.find(x=>x.uuid==uuid);
  dialog(`<h2 style="margin:0 90px 6px 0">${L('up.alt_title',{t:esc(e.disp_title)})}</h2><p class="muted">${esc(wday(e.start))} ${hm(e.start)} · ${esc(e.channelname)}</p><div id="altlist"><p class="muted">${L('common.loading')}</p></div>`);
@@ -29,8 +30,10 @@ async function altMove(uuid,event){try{const r=await api('/api/move-recording',{
   msg(r.conflict?L('up.alt_moved_clash'):L('up.alt_moved'),!r.conflict);renderUpcoming()}catch(err){msg(err.message)}}
 async function cancelUpcoming(uuid){const e=UP.find(x=>x.uuid==uuid);
  const q=e.sched_status=='recording'?L('up.confirm_stop',{t:e.disp_title})
-  :L('up.confirm_delete',{t:e.disp_title,day:wday(e.start),time:hm(e.start)})+(e.autorec?'\n'+L('up.autorec_stays'):'');
+  :L(e.autorec?'up.confirm_skip':'up.confirm_delete',{t:e.disp_title,day:wday(e.start),time:hm(e.start)});
  if(!confirm(q))return;try{await api('/api/upcoming-cancel',{uuid});msg(L('up.done',{t:e.disp_title}),true);renderUpcoming()}catch(err){msg(err.message)}}
+async function enableUpcoming(uuid){const e=UP.find(x=>x.uuid==uuid);
+ try{await api('/api/upcoming-enable',{uuid});msg(L('up.done',{t:e.disp_title}),true);renderUpcoming()}catch(err){msg(err.message)}}
 // Aufnahme von Hand: fester Sender, Titel und Zeitraum – unabhängig von den Programmdaten
 async function manualRecording(){const schema=await formSchema('dvrautorec');
  const chans=(schema.props.find(p=>p.id=='channel')||{enum:[]}).enum.filter(o=>o.key),cfgs=(schema.props.find(p=>p.id=='config_name')||{enum:[]}).enum;
