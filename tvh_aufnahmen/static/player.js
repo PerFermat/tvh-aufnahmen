@@ -86,9 +86,12 @@ function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">$
 // In eigenem Browserfenster weiterschauen: das Hauptfenster bleibt bedienbar. Aufnahmen laufen an derselben
 // Stelle weiter. Ein neuer Aufruf ersetzt das vorige Player-Fenster (gleicher Name); der Zeitstempel in der
 // Adresse sorgt dafür, dass es neu lädt und nicht nur den Hash wechselt.
-function pPopout(){if(!PCUR)return;const v=$('#pv');let h;
- if(PCUR.live)h='play/'+PCUR.live;else{const t=Math.floor(POFF+(v?v.currentTime:0));PLAST.t=t;h='playrec/'+PCUR.rec+'/'+t}
- const w=window.open('/?w='+Date.now()+'#'+h+'/popup','tvh-player','popup,width=1024,height=680');
+// Der Zustand geht mit: Qualität, Zoom, Ton, Lautstärke und – nur bei Aufnahmen – Stelle und Pause. Live bleibt live.
+function pPopout(){if(!PCUR)return;const v=$('#pv'),o=new URLSearchParams({w:Date.now()});let h;
+ if(PCUR.live)h='play/'+PCUR.live;else{const t=Math.floor(POFF+(v?v.currentTime:0));PLAST.t=t;h='playrec/'+PCUR.rec+'/'+t;if(v&&v.paused)o.set('p',1)}
+ if(PQ)o.set('q',PQ);if(PZ!='fit')o.set('z',PZ);
+ if(v){if(v.muted)o.set('m',1);if(v.volume<1)o.set('v',v.volume.toFixed(2))}
+ const w=window.open('/?'+o+'#'+h+'/popup','tvh-player','popup,width=1024,height=680');
  if(!w)return msg(L('pl.popout_blocked'));$('#dlg').close()}
 
 async function playLive(uuid){await qualities();const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>x.uuid==uuid))||{name:L('common.channel')};
@@ -131,10 +134,16 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
   if(document.activeElement!==s){s.value=t;$('#ptime').textContent=hms(t)}},500)}
 function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,r.stop-r.start-5)))}
 // Direktlink #play/<Sender> (Erinnerung per ntfy): gleich abspielen
-if(HASH[0]=='play'&&HASH[1])addEventListener('load',async()=>{if(POPUP){await READY;playLive(HASH[1])}
+// Im Player-Fenster: den Zustand aus dem Hauptfenster übernehmen (siehe pPopout)
+const POPQ=new URLSearchParams(location.search);
+function popupBefore(){if(POPQ.get('q'))PQ=POPQ.get('q');const z=POPQ.get('z');if(z){PZ=z=='fill'?'fill':+z||'fit';PZS=typeof PZ=='number'}}
+function popupAfter(rec){const v=$('#pv');if(!v)return;if(POPQ.has('m'))v.muted=true;if(POPQ.has('v'))v.volume=Math.max(0,Math.min(1,+POPQ.get('v')));
+ if(rec&&POPQ.has('p'))v.addEventListener('playing',()=>{v.pause();pZoomState()},{once:true});
+ v.addEventListener('loadedmetadata',pZoomApply,{once:true});pZoomState()}
+if(HASH[0]=='play'&&HASH[1])addEventListener('load',async()=>{if(POPUP){await READY;popupBefore();await playLive(HASH[1]);popupAfter(false)}
  else if(playerMode()=='intern'&&canPlayInline())playLive(HASH[1]);else location.href=playHref(HASH[1])});
 // Player-Fenster für eine Aufnahme (#playrec/<Aufnahme>/<Sekunde>/popup)
-if(HASH[0]=='playrec'&&HASH[1])addEventListener('load',async()=>{await READY;if(R(HASH[1]))playRec(HASH[1],+HASH[2]||0);else msg(L('srv.rec_not_found'))});
+if(HASH[0]=='playrec'&&HASH[1])addEventListener('load',async()=>{await READY;if(R(HASH[1])){popupBefore();await playRec(HASH[1],+HASH[2]||0);popupAfter(true)}else msg(L('srv.rec_not_found'))});
 // Player-Fenster wird geschlossen (auch über das X des Browsers): Stand der Aufnahme noch sicher speichern
 if(POPUP)addEventListener('pagehide',()=>{if(!PCUR||!PCUR.rec||PLAST.uuid!=PCUR.rec||PLAST.t<=30)return;const r=R(PCUR.rec);if(!r)return;
  const done=PLAST.t>=(r.stop-r.start)*.95;
