@@ -102,9 +102,16 @@ class Favorites:
         return hit
 
     def overview(self):
+        """Kategorien und Favoriten mit Trefferzahl; je Kategorie die Sendungen aller ihrer Stichwörter
+        zusammen – eine Sendung, die mehrere trifft, zählt einmal (wie in der Liste „Alle“)."""
         d = self.data
+        found = {}
         for it in d['items']:
-            it['count'] = len(self.matches(it))
+            hits = self.matches(it)
+            it['count'] = len(hits)
+            found.setdefault(it.get('cat'), set()).update(e['eventId'] for e in hits)
+        for c in d['cats']:
+            c['count'] = len(found.get(c['id'], ()))
         return d
 
     def hits(self, item_id=None, cat_id=None):

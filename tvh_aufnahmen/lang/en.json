@@ -771,5 +771,7 @@
   "fav.add": "Add to favourites",
   "fav.tmdb_tip": "Search for the title on The Movie Database (TMDB)",
   "fav.all": "All in “{name}”",
+  "fav.cat_tip": "{n} keywords – the number is the programmes found for all keywords together",
+  "fav.cat_tip1": "1 keyword – the number is the programmes found for it",
   "fav.hits_all": "{n} programmes for the {k} keywords of this category – ★ shows which keyword matches (hover)"
 }

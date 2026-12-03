@@ -771,5 +771,7 @@
   "fav.add": "Zu Favoriten",
   "fav.tmdb_tip": "Bei The Movie Database (TMDB) nach dem Titel suchen",
   "fav.all": "Alle in „{name}“",
+  "fav.cat_tip": "{n} Suchwörter – die Zahl sind die gefundenen Sendungen aller Suchwörter zusammen",
+  "fav.cat_tip1": "1 Suchwort – die Zahl sind die damit gefundenen Sendungen",
   "fav.hits_all": "{n} Sendungen zu den {k} Stichwörtern dieser Kategorie – ★ zeigt, welches Stichwort trifft (Maus darüber)"
 }

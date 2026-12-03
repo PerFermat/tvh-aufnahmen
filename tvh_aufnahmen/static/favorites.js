@@ -9,7 +9,7 @@ async function renderFav(){try{FAV=await api('/api/favorites')}catch(e){$('#main
  favLeft();favHits()}
 function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a.term.localeCompare(b.term));
  $('#favleft').innerHTML=FAV.cats.map(c=>`<details class="favcat" ${FOPEN.has(c.id)?'open':''} ontoggle="favToggle('${c.id}',this.open)">
-  <summary><b>${esc(c.name)}</b> <span class="muted">(${items(c).length})</span></summary>
+  <summary title="${L(items(c).length==1?'fav.cat_tip1':'fav.cat_tip',{n:items(c).length})}"><b>${esc(c.name)}</b> <span class="muted">(${c.count??0})</span></summary>
   <ul class="favlist">${items(c).length?`<li class="all${FSEL=='cat:'+c.id?' on':''}" onclick="favPick('cat:${c.id}')"><span>★ ${L('fav.all',{name:esc(c.name)})}</span></li>`:''}${items(c).map(i=>`<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span>${esc(i.term)}</span>${i.notify?' <span title="'+L('fav.notify_on')+'">🔔</span>':''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
   <div class="bar" style="margin:4px 0 0"><button class="b sec sm" onclick="favEdit(null,{cat:'${c.id}'})">＋ ${L('fav.new')}</button>
    <button class="b sec sm" onclick="favCatName('${c.id}')">${L('fav.rename')}</button><button class="b sec sm" onclick="favCatDel('${c.id}')">${L('common.delete')}</button></div></details>`).join('')
