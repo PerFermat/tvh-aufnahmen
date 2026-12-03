@@ -18,7 +18,7 @@ from .epg import (alternatives, autorec_delete, autorec_load, autorec_preview, a
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .player import live_source, recording_source, stream as player_stream, subtitles
+from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .status import status
 from .scan import scan_add, scan_cancel, scan_delete, scan_result, scan_start, scan_status
@@ -315,7 +315,9 @@ def make_handler(app):
                                                    int(q['s']) if q.get('s') not in (None, '') else None))
             elif url.path == '/api/play-live':
                 self.run(lambda: player_stream(self, *live_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
-                                               0, q.get('sid')))
+                                               0, q.get('sid'), busy=lambda: tuners_busy(app.tvh, q.get('uuid'))))
+            elif url.path == '/api/live-check':
+                self.run(lambda: live_check(app.tvh, q.get('uuid')))
             elif url.path == '/api/play-rec':
                 self.run(lambda: player_stream(self, *recording_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
                                                int(float(q.get('t') or 0)), q.get('sid')))

@@ -62,6 +62,40 @@ def probe_video(src):
     return out.split('\n')[0] if out else ''
 
 
+def tuners_busy(tvh, channel_uuid):
+    """Kann der Sender gerade nicht abgespielt werden, weil alle Tuner belegt sind (und keiner schon auf seinem
+    Transponder steht)? Dann eine Meldung, was die Tuner belegt und bis wann – sonst None."""
+    inputs = tvh.call('status/inputs').get('entries', [])
+    if not inputs or any(not i.get('subs') for i in inputs):
+        return None
+    tuned = {(i.get('stream') or '').split(' in ')[0] for i in inputs}
+    chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', []) if c['uuid'] == channel_uuid), {})
+    svcs = set(chan.get('services') or [])
+    muxes = {s.get('multiplex') for s in tvh.call('mpegts/service/grid', limit=100000).get('entries', [])
+             if s['uuid'] in svcs}
+    if muxes & tuned:
+        return None  # liegt auf einem schon abgestimmten Transponder – geht trotzdem
+    busy = [_('srv.busy_rec', t=e.get('disp_title') or '', ch=e.get('channelname') or '',
+              time=time.strftime('%H:%M', time.localtime(e.get('stop_real') or e.get('stop') or 0)))
+            for e in tvh.call('dvr/entry/grid_upcoming', limit=1000).get('entries', [])
+            if e.get('sched_status') == 'recording']
+    others = sum(1 for s in tvh.call('status/subscriptions').get('entries', [])
+                 if not (s.get('title') or '').startswith('DVR'))
+    if others:
+        busy.append(_('srv.busy_streams', n=others))
+    return _('srv.tuners_busy', list=', '.join(busy) or '–')
+
+
+def live_check(tvh, channel_uuid):
+    """Vor dem Abspielen: geht es gerade? (der Player kann die Fehlermeldung des Streams nicht lesen)"""
+    if not re.fullmatch(r'[0-9a-f]{32}', channel_uuid or ''):
+        raise ValueError(_('srv.bad_channel'))
+    msg = tuners_busy(tvh, channel_uuid)
+    if msg:
+        raise ValueError(msg)
+    return {'ok': True}
+
+
 def live_source(tvh, channel_uuid):
     """Stream-Adresse (mit Einmal-Ticket, unverändert), Video-Codec und Videotext-Auswahl eines Senders."""
     if not re.fullmatch(r'[0-9a-f]{32}', channel_uuid or ''):
@@ -94,8 +128,9 @@ def recording_source(tvh, uuid):
     return fn, probe_video(fn), teletext
 
 
-def stream(handler, src, video, teletext, quality, start=0, sid=None):
-    """ffmpeg starten und die Ausgabe an den Browser durchreichen, bis er abbricht.
+def stream(handler, src, video, teletext, quality, start=0, sid=None, busy=None):
+    """ffmpeg starten und die Ausgabe an den Browser durchreichen, bis er abbricht. busy: liefert beim
+    Fehlschlag eine genauere Meldung (z. B. alle Tuner belegt).
     Mit sid (und Videotext im Stream) werden die Untertitel nebenher in SUBS/<sid>.vtt geschrieben."""
     subs = None
     if sid and teletext:
@@ -114,7 +149,7 @@ def stream(handler, src, video, teletext, quality, start=0, sid=None):
                                 stderr=subprocess.DEVNULL)
         first = proc.stdout.read(188 * 64)
         if not first:
-            raise ValueError(_('srv.stream_failed'))
+            raise ValueError((busy and busy()) or _('srv.stream_failed'))
         handler.send_response(200)
         handler.send_header('Content-Type', 'video/mp2t')
         handler.send_header('Cache-Control', 'no-store')

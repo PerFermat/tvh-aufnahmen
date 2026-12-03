@@ -98,6 +98,8 @@ async function playLive(uuid){await qualities();const c=(LIVE&&LIVE.channels.fin
  playerDialog(c.name,'Live',`<div class="bar" style="margin:8px 0 0">${qualSel()}<button class="b sec" onclick="playLive('${uuid}')">${L('pl.reload')}</button>
   <a class="b sec" style="text-decoration:none" href="${playHref(uuid)}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>
   <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn()}</div>`);PCUR={live:uuid};
+ // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
+ try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')){$('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
  startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid));
  $('#pv').addEventListener('playing',()=>$('#pmsg').textContent='',{once:true})}
 
