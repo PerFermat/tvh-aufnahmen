@@ -768,5 +768,7 @@
   "fav.del": "Favorit „{t}“ löschen?",
   "fav.cat_missing": "Bitte eine Kategorie wählen oder anlegen",
   "fav.add": "Zu Favoriten",
-  "fav.tmdb_tip": "Bei The Movie Database (TMDB) nach dem Titel suchen"
+  "fav.tmdb_tip": "Bei The Movie Database (TMDB) nach dem Titel suchen",
+  "fav.all": "Alle in „{name}“",
+  "fav.hits_all": "{n} Sendungen zu den {k} Stichwörtern dieser Kategorie – ★ zeigt, welches Stichwort trifft (Maus darüber)"
 }

@@ -80,16 +80,32 @@ class Favorites:
             it['count'] = len(self.matches(it))
         return d
 
-    def hits(self, item_id):
-        item = next((i for i in self.data['items'] if i['id'] == item_id), None)
-        if not item:
-            raise ValueError(_('srv.fav_not_found'))
+    def hits(self, item_id=None, cat_id=None):
+        """Treffer eines Favoriten – oder mit cat_id aller Favoriten einer Kategorie zusammen; jede Sendung
+        trägt dann in „fav“ die Stichwörter, die sie treffen."""
+        d = self.data
+        if cat_id:
+            cat = next((c for c in d['cats'] if c['id'] == cat_id), None)
+            if not cat:
+                raise ValueError(_('srv.fav_not_found'))
+            items, item = [i for i in d['items'] if i.get('cat') == cat_id], {'id': cat_id, 'cat': cat, 'all': True}
+        else:
+            item = next((i for i in d['items'] if i['id'] == item_id), None)
+            if not item:
+                raise ValueError(_('srv.fav_not_found'))
+            items = [item]
+        found = {}
+        for it in items:
+            for e in self.matches(it):
+                found.setdefault(e['eventId'], (e, []))[1].append(it['term'])
         planned = upcoming_entries(self.app.tvh)
         by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
         by_time = {(e.get('channel'), e.get('start')) for e in planned}
         out = []
-        for e in sorted(self.matches(item), key=lambda e: e['start']):
+        for e, terms in sorted(found.values(), key=lambda x: x[0]['start']):
             ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
+            if cat_id:
+                ev['fav'] = terms
             if len(ev.get('description') or '') > 300:
                 ev['description'] = ev['description'][:300].rsplit(' ', 1)[0] + ' …'
             ev['planned'] = e['eventId'] in by_event or (e.get('channelUuid'), e.get('start')) in by_time

@@ -287,7 +287,7 @@ def make_handler(app):
             elif url.path == '/api/favorites':
                 self.run(app.favorites.overview)
             elif url.path == '/api/fav-hits':
-                self.run(lambda: app.favorites.hits(q.get('id')))
+                self.run(lambda: app.favorites.hits(q.get('id'), q.get('cat')))
             elif url.path == '/api/repeats':
                 self.run(lambda: repeats(app.tvh, app.archive, q['id']))
             elif url.path == '/api/epg/event':

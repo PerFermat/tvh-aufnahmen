@@ -768,5 +768,7 @@
   "fav.del": "Delete favourite “{t}”?",
   "fav.cat_missing": "Please choose or create a category",
   "fav.add": "Add to favourites",
-  "fav.tmdb_tip": "Search for the title on The Movie Database (TMDB)"
+  "fav.tmdb_tip": "Search for the title on The Movie Database (TMDB)",
+  "fav.all": "All in “{name}”",
+  "fav.hits_all": "{n} programmes for the {k} keywords of this category – ★ shows which keyword matches (hover)"
 }

@@ -4,13 +4,13 @@ let FAV=null,FSEL=store('favsel')||'',FCHANS=null;
 const FOPEN=new Set((store('favopen')||'').split(',').filter(Boolean));
 async function renderFav(){try{FAV=await api('/api/favorites')}catch(e){$('#main').innerHTML='<p class="muted">'+esc(e.message)+'</p>';return}
  if(cur!='fav')return;
- if(FSEL&&!FAV.items.some(i=>i.id==FSEL))FSEL='';
+ if(FSEL&&!(FSEL.startsWith('cat:')?FAV.cats.some(c=>'cat:'+c.id==FSEL):FAV.items.some(i=>i.id==FSEL)))FSEL='';
  $('#main').innerHTML=`<p class="muted" style="margin-top:0">${L('fav.hint')}</p><div class="favgrid"><div id="favleft"></div><div id="favright"></div></div>`;
  favLeft();favHits()}
 function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a.term.localeCompare(b.term));
  $('#favleft').innerHTML=FAV.cats.map(c=>`<details class="favcat" ${FOPEN.has(c.id)?'open':''} ontoggle="favToggle('${c.id}',this.open)">
   <summary><b>${esc(c.name)}</b> <span class="muted">(${items(c).length})</span></summary>
-  <ul class="favlist">${items(c).map(i=>`<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span>${esc(i.term)}</span>${i.notify?' <span title="'+L('fav.notify_on')+'">🔔</span>':''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
+  <ul class="favlist">${items(c).length?`<li class="all${FSEL=='cat:'+c.id?' on':''}" onclick="favPick('cat:${c.id}')"><span>★ ${L('fav.all',{name:esc(c.name)})}</span></li>`:''}${items(c).map(i=>`<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span>${esc(i.term)}</span>${i.notify?' <span title="'+L('fav.notify_on')+'">🔔</span>':''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
   <div class="bar" style="margin:4px 0 0"><button class="b sec sm" onclick="favEdit(null,{cat:'${c.id}'})">＋ ${L('fav.new')}</button>
    <button class="b sec sm" onclick="favCatName('${c.id}')">${L('fav.rename')}</button><button class="b sec sm" onclick="favCatDel('${c.id}')">${L('common.delete')}</button></div></details>`).join('')
   +`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="favCatName()">＋ ${L('fav.cat_new')}</button></div>`
@@ -20,8 +20,11 @@ function favPick(id){FSEL=id;store('favsel',id);favLeft();favHits();if(innerWidt
 async function favHits(){const box=$('#favright');if(!box)return;
  if(!FSEL){box.innerHTML=`<p class="muted">${L(FAV.items.length?'fav.pick':'fav.empty_items')}</p>`;return}
  box.innerHTML=`<p class="muted">${L('common.loading')}</p>`;
- let r;try{r=await api('/api/fav-hits?id='+FSEL)}catch(e){box.innerHTML='<p class="muted">'+esc(e.message)+'</p>';return}
- if(cur!='fav'||r.item.id!=FSEL)return;const it=r.item;
+ const isCat=FSEL.startsWith('cat:'),sel=FSEL;
+ let r;try{r=await api('/api/fav-hits?'+(isCat?'cat='+FSEL.slice(4):'id='+FSEL))}catch(e){box.innerHTML='<p class="muted">'+esc(e.message)+'</p>';return}
+ if(cur!='fav'||FSEL!=sel)return;const it=r.item;
+ if(isCat){box.innerHTML=`<div class="bar"><h3 style="margin:0">★ ${L('fav.all',{name:esc(it.cat.name)})}</h3></div>
+  <p class="muted">${L('fav.hits_all',{n:r.events.length,k:FAV.items.filter(i=>i.cat==it.cat.id).length})}</p>${r.events.length?evTable(r.events):''}`;return}
  box.innerHTML=`<div class="bar"><h3 style="margin:0">★ ${esc(it.term)}</h3><span class="muted">${favDesc(it)}</span>
   <button class="b sec sm" onclick="favEdit('${it.id}')">${L('common.edit')}</button><button class="b bad sm" onclick="favDel('${it.id}')">${L('common.delete')}</button></div>
   <p class="muted">${L('fav.hits',{n:r.events.length})}</p>${r.events.length?evTable(r.events):''}`}

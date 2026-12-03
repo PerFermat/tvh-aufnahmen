@@ -374,3 +374,4 @@ html.popup .pwrap video{max-height:calc(100vh - 190px)}
 .favchbox{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .ev.fav,.tnev.fav{box-shadow:inset 3px 0 0 #f59e0b}.ev.fav>b::before,.tnev.fav b::before{content:"★ ";color:#f59e0b}
 tr.hit.fav td:first-child{box-shadow:inset 3px 0 0 #f59e0b}.favstar{color:#f59e0b}
+.favlist li.all{border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;margin-bottom:2px}
