@@ -375,3 +375,6 @@ html.popup .pwrap video{max-height:calc(100vh - 190px)}
 .ev.fav,.tnev.fav{box-shadow:inset 3px 0 0 #f59e0b}.ev.fav>b::before,.tnev.fav b::before{content:"★ ";color:#f59e0b}
 tr.hit.fav td:first-child{box-shadow:inset 3px 0 0 #f59e0b}.favstar{color:#f59e0b}
 .favlist li.all{border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;margin-bottom:2px}
+td.acts{white-space:nowrap;text-align:right;vertical-align:top}td.acts>*{margin:0 0 4px 4px}
+@media (max-width:760px){.srch tr.hit,#favright tr.hit{display:grid;grid-template-columns:auto 1fr}.srch tr.hit td,#favright tr.hit td{width:auto!important}
+ .srch tr.hit td:nth-child(3),#favright tr.hit td:nth-child(3),td.acts{grid-column:1/-1;text-align:left}}

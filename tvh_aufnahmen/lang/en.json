@@ -642,6 +642,7 @@
   "ev.remind_off": "Reminder off",
   "ev.reminded": "Reminder set – a message arrives on your phone 5 minutes before the start",
   "ev.remind_removed": "Reminder removed",
+  "ev.quick_planned": "Recording scheduled",
   "srv.imported": "imported afterwards",
   "cli.description": "Web interface for TVHeadend: TV guide, recordings, live TV, backup. Folder and server can also be changed in the interface under “Settings”.",
   "cli.config": "configuration file (default: %(default)s)",

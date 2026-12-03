@@ -642,6 +642,7 @@
   "ev.remind_off": "Erinnerung aus",
   "ev.reminded": "Erinnerung gesetzt – 5 Minuten vor Beginn kommt eine Nachricht aufs Handy",
   "ev.remind_removed": "Erinnerung entfernt",
+  "ev.quick_planned": "Aufnahme geplant",
   "srv.imported": "nachträglich importiert",
   "cli.description": "Web-Oberfläche für TVHeadend: Programm, Aufnahmen, Live-TV, Sicherung. Ordner und Server lassen sich auch in der Oberfläche unter „Einstellungen“ ändern.",
   "cli.config": "Konfigurationsdatei (Standard: %(default)s)",
