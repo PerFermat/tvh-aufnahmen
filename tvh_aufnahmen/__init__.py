@@ -3,4 +3,4 @@ Konflikte, Werbeerkennung, Sender verwalten, Sicherung.
 
 Läuft auf dem TVHeadend-Rechner (Python 3, nur Standardbibliothek; ffmpeg für den Player).
 """
-__version__ = '1.0'
+__version__ = '1.1'

@@ -18,10 +18,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import __version__
+
 MIN_DURATION = 80 * 60  # in der Programmübersicht nur für lange Sendungen
 DE, EN = 'de.wikipedia.org', 'en.wikipedia.org'
 CACHE_VERSION = 5  # 2: Plakat aus der englischen Wikipedia, 3: Wikidata, Jahr, breitere Prüfung, 4: TVmaze, 5: Trakt deutsch
-USER_AGENT = 'tvh-aufnahmen/1.0 (https://github.com/PerFermat/tvh-aufnahmen)'  # Wikimedia verlangt Kontakt
+USER_AGENT = 'tvh-aufnahmen/%s (https://github.com/PerFermat/tvh-aufnahmen)' % __version__  # Wikimedia verlangt Kontakt
 # Art der Sendung in der Kurzbeschreibung des Artikels („Filmdrama von …“, „deutsche Kochsendung“).
 # „Fernsehsender“ zählt nicht, Personen („Filmschauspieler“, „Regisseur“), Spiele, Bücher, Musik o. Ä. auch nicht.
 KINDS = re.compile(r'film|serie|sendung|magazin|reihe|show|doku|drama|thriller|krimi|komödie|western|musical'
