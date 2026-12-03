@@ -364,6 +364,9 @@ html.popup dialog::backdrop{background:#000;backdrop-filter:none}
 html.popup .pwrap video{max-height:calc(100vh - 190px)}
 /* Favoriten */
 .favgrid{display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:18px;align-items:start}
+/* Kategorien bleiben beim Scrollen stehen (main darf dafür keinen eigenen Überlauf haben) */
+main.favpage{overflow:visible}
+@media (min-width:761px){#favleft{position:sticky;top:calc(var(--toph,64px) + 12px);max-height:calc(100vh - var(--toph,64px) - 24px);overflow-y:auto}}
 @media (max-width:760px){.favgrid{grid-template-columns:1fr}}
 .favcat{border:1px solid var(--line);border-radius:12px;background:var(--solid);padding:8px 12px;margin-bottom:8px}
 .favcat summary{cursor:pointer;padding:2px 0}

@@ -80,8 +80,11 @@ function navGroup(k){let open={};try{open=JSON.parse(store('navopen'))||{}}catch
  const el=$('#g-'+k);open[k]=!el.classList.contains('open');store('navopen',JSON.stringify(open));navState()}
 // Kopfzeile: „Gruppe › Seite“
 function curTab(){const g=navGroupOf(cur),t=$('#t-'+cur).textContent;$('#curtab').textContent=g?$('#g-'+g+' .nghead span').textContent+' › '+t:t}
+// Höhe der (klebenden) Kopfleiste als CSS-Variable – darunter bleiben z. B. die Favoriten-Kategorien stehen
+const topHeight=()=>document.documentElement.style.setProperty('--toph',$('#top').offsetHeight+'px');
+addEventListener('resize',topHeight);
 function tab(n){if(POPUP)return;if(!TABS[n])n='live';if(cur=='channels'&&n!=cur&&chDirty()&&!confirm(L('chn.leave')))return;cur=n;store('tab',n);document.querySelectorAll('nav button[id^="t-"]').forEach(b=>b.className=b.id=='t-'+n?'on':'');navState();
- curTab();toggleMenu(false);$('main').classList.toggle('tight',n=='epg');if(n!='epg')$('#hdrslot').innerHTML=HACTS[n]||'';render();toolsState()}
+ curTab();toggleMenu(false);$('main').classList.toggle('tight',n=='epg');$('main').classList.toggle('favpage',n=='fav');topHeight();if(n!='epg')$('#hdrslot').innerHTML=HACTS[n]||'';render();toolsState()}
 // Knöpfe im Kopf je Reiter (auf dem Handy nur „＋“)
 const newRecBtn=`<button class="b hact" onclick="manualRecording()" title="${L('hdr.new_rec_tip')}">＋<span class="lbl">&nbsp;${L('hdr.new_rec')}</span></button>`;
 const HACTS={autorec:`<button class="b hact" onclick="editAutorec()" title="${L('hdr.new_autorec_tip')}">＋<span class="lbl">&nbsp;${L('hdr.new_autorec')}</span></button>`,
