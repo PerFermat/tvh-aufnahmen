@@ -9,6 +9,7 @@ from .ads import Ads
 from .auth import Auth
 from .config import App, find_tvhconf, load_config
 from .epg_archive import EpgArchive
+from .favorites import Favorites
 from .i18n import _
 from .jobs import Jobs
 from .posters import Posters
@@ -76,6 +77,7 @@ def main():
     app.archive = EpgArchive()
     app.reception = Reception()
     app.ads = Ads(app)
+    app.favorites = Favorites(app)
     app.teletext = TeletextService(lambda: app.tvh)
     app.jobs = Jobs(app)
     app.auth = Auth(app)

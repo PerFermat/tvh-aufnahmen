@@ -214,6 +214,13 @@ class Jobs:
         self.save_state()
         return self.reminder_list()
 
+    def check_favorites(self):
+        """Stündlich: neue Treffer der Favoriten mit ntfy melden (siehe favorites.check_new)."""
+        fav = getattr(self.app, 'favorites', None)
+        if fav and self.settings()['notify']['url'] and time.time() - getattr(self, 'fav_at', 0) >= 3600:
+            self.fav_at = time.time()
+            fav.check_new(self)
+
     def check_reminders(self):
         now = time.time()
         rs, changed = [], False
@@ -235,8 +242,8 @@ class Jobs:
     def loop(self):
         while True:
             time.sleep(60)
-            for step in (self.check_reminders, self.sample_reception, self.find_ads, self.archive_epg, self.maybe_backup, self.check_recordings,
-                         self.check_disk):
+            for step in (self.check_reminders, self.check_favorites, self.sample_reception, self.find_ads,
+                         self.archive_epg, self.maybe_backup, self.check_recordings, self.check_disk):
                 try:
                     step()
                 except Exception as e:  # ein Fehler darf die anderen Aufgaben nicht stoppen

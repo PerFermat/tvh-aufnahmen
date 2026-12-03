@@ -1,0 +1,207 @@
+"""Favoriten: gespeicherte Stichwörter in frei anlegbaren Kategorien (Schauspieler, Filme, Serien …).
+
+Jeder Favorit sucht sein Stichwort als ganzes Wort ohne Groß-/Kleinschreibung – nur im Titel oder auch in
+Untertitel, Beschreibung, Mitwirkenden und Schlagwörtern – und filtert wie eine Serienaufnahme (Sender,
+Senderliste, Wochentage, Startzeit, Dauer; siehe epg.event_filter). Gespeichert in der Konfiguration
+(„favorites“), also auf dem Server für alle Geräte und mit in der Sicherung. Auf Wunsch meldet ntfy neue
+Treffer eines Favoriten (check_new, stündlich)."""
+import re
+import secrets
+import threading
+import time
+
+from .epg import EVENT_FIELDS, event_filter, upcoming_entries
+from .i18n import _
+
+CACHE_SECONDS = 60
+TEXT_FIELDS = ('subtitle', 'summary', 'description')
+ITEM_KEYS = ('cat', 'term', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
+             'maxduration', 'notify')
+
+
+def _text(value):
+    """credits/keyword kommen je nach EPG-Quelle als Text, Liste oder Wörterbuch."""
+    if isinstance(value, dict):
+        return ' '.join(' '.join(map(str, v)) if isinstance(v, list) else str(k) for k, v in value.items())
+    if isinstance(value, list):
+        return ' '.join(map(str, value))
+    return str(value or '')
+
+
+class Favorites:
+    def __init__(self, app):
+        self.app = app
+        self.lock = threading.Lock()
+        self.events, self.chans, self.loaded = [], [], 0
+
+    # ---------- Daten ----------
+    @property
+    def data(self):
+        d = self.app.cfg.get('favorites') or {}
+        return {'cats': list(d.get('cats') or []), 'items': list(d.get('items') or [])}
+
+    def store(self, data):
+        self.app.save(dict(self.app.cfg, favorites=data))
+
+    def epg(self):
+        """Alle künftigen Sendungen und die Sender, kurz zwischengespeichert (Seite, Zähler und Markierung
+        fragen oft kurz hintereinander)."""
+        with self.lock:
+            if time.time() - self.loaded > CACHE_SECONDS:
+                tvh = self.app.tvh
+                now = time.time()
+                self.events = [e for e in tvh.call('epg/events/grid', limit=100000).get('entries', [])
+                               if e.get('stop', 0) > now]
+                self.chans = tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
+                self.loaded = time.time()
+            return self.events, self.chans
+
+    # ---------- Treffer ----------
+    def matcher(self, item, chans):
+        rx = re.compile(r'(?<!\w)' + re.escape(item['term'].strip()) + r'(?!\w)', re.I)
+        ok = event_filter(item, chans)
+
+        def match(e):
+            text = e.get('title') or ''
+            if item.get('fulltext', True):
+                text = ' '.join([text] + [e.get(k) or '' for k in TEXT_FIELDS]
+                                + [_text(e.get('credits')), _text(e.get('keyword'))])
+            return bool(rx.search(text)) and ok(e)
+        return match
+
+    def matches(self, item):
+        events, chans = self.epg()
+        m = self.matcher(item, chans)
+        return [e for e in events if m(e)]
+
+    def overview(self):
+        d = self.data
+        for it in d['items']:
+            it['count'] = len(self.matches(it))
+        return d
+
+    def hits(self, item_id):
+        item = next((i for i in self.data['items'] if i['id'] == item_id), None)
+        if not item:
+            raise ValueError(_('srv.fav_not_found'))
+        planned = upcoming_entries(self.app.tvh)
+        by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
+        by_time = {(e.get('channel'), e.get('start')) for e in planned}
+        out = []
+        for e in sorted(self.matches(item), key=lambda e: e['start']):
+            ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
+            if len(ev.get('description') or '') > 300:
+                ev['description'] = ev['description'][:300].rsplit(' ', 1)[0] + ' …'
+            ev['planned'] = e['eventId'] in by_event or (e.get('channelUuid'), e.get('start')) in by_time
+            out.append(ev)
+        return {'item': item, 'events': out}
+
+    def marked(self, res):
+        """Antwort von epg_day/epg_search mit Markierung zurückgeben."""
+        self.marks(res['events'])
+        return res
+
+    def marks(self, events):
+        """Hängt an Sendungen (Programm, Suche) „fav“ an: die Stichwörter der Favoriten, die sie treffen."""
+        items = self.data['items']
+        if not items:
+            return
+        cached, chans = self.epg()
+        known = {e['eventId'] for e in cached}
+        by_id = {}
+        for it in items:
+            for e in self.matches(it):
+                by_id.setdefault(e['eventId'], []).append(it['term'])
+        ms = [(it['term'], self.matcher(it, chans)) for it in items]
+        for e in events:
+            if e.get('eventId') in known and not e.get('archived'):
+                hit = by_id.get(e['eventId'])
+            else:  # vorbei oder aus dem Archiv – direkt prüfen
+                hit = [t for t, m in ms if e.get('start') and e.get('stop') and m(e)]
+            if hit:
+                e['fav'] = hit
+
+    # ---------- Ändern ----------
+    def save_cat(self, req):
+        name = (req.get('name') or '').strip()
+        if not name or len(name) > 40:
+            raise ValueError(_('srv.fav_cat_name'))
+        d = self.data
+        if any(c['name'].lower() == name.lower() and c['id'] != req.get('id') for c in d['cats']):
+            raise ValueError(_('srv.fav_cat_exists', name=name))
+        cat = next((c for c in d['cats'] if c['id'] == req.get('id')), None)
+        if cat:
+            cat['name'] = name
+        else:
+            cat = {'id': secrets.token_hex(6), 'name': name}
+            d['cats'].append(cat)
+        self.store(d)
+        return dict(self.overview(), saved=cat['id'])
+
+    def delete_cat(self, cat_id):
+        d = self.data
+        d['cats'] = [c for c in d['cats'] if c['id'] != cat_id]
+        d['items'] = [i for i in d['items'] if i.get('cat') != cat_id]
+        self.store(d)
+        return self.overview()
+
+    def save_item(self, req):
+        d = self.data
+        item = {k: req.get(k) for k in ITEM_KEYS}
+        item['term'] = (item['term'] or '').strip()
+        if len(item['term']) < 2 or len(item['term']) > 80:
+            raise ValueError(_('srv.fav_term'))
+        if not any(c['id'] == item['cat'] for c in d['cats']):
+            raise ValueError(_('srv.fav_cat_missing'))
+        item['fulltext'] = item['fulltext'] is not False
+        item['notify'] = bool(item['notify'])
+        item['channels'] = [c for c in item['channels'] or [] if isinstance(c, str)]
+        item['weekdays'] = sorted({int(w) for w in item['weekdays'] or [] if 1 <= int(w) <= 7}) or list(range(1, 8))
+        for k in ('minduration', 'maxduration'):
+            item[k] = max(0, int(item[k] or 0))
+        for k in ('start', 'start_window'):
+            item[k] = item[k] if re.fullmatch(r'\d{1,2}:\d{2}', str(item[k] or '')) else ''
+        old = next((i for i in d['items'] if i['id'] == req.get('id')), None)
+        if old:
+            old.update(item)
+            item = old
+        else:
+            item['id'] = secrets.token_hex(6)
+            d['items'].append(item)
+        self.store(d)
+        return dict(self.overview(), saved=item['id'])
+
+    def delete_item(self, item_id):
+        d = self.data
+        d['items'] = [i for i in d['items'] if i['id'] != item_id]
+        self.store(d)
+        return self.overview()
+
+    # ---------- ntfy ----------
+    def check_new(self, jobs):
+        """Neue Treffer der Favoriten mit „notify“ melden. Gesehene Sendungen merkt sich der Job-Zustand;
+        beim ersten Lauf eines Favoriten wird nur gemerkt, damit nicht alles Vorhandene als neu gilt."""
+        items = [i for i in self.data['items'] if i.get('notify')]
+        seen = jobs.state.setdefault('fav_seen', {})
+        changed = False
+        for it in items:
+            hits = self.matches(it)
+            ids = {str(e['eventId']) for e in hits}
+            first = it['id'] not in seen
+            known = set(seen.get(it['id'], []))
+            fresh = [e for e in sorted(hits, key=lambda e: e['start']) if str(e['eventId']) not in known]
+            if fresh and not first:
+                lines = ['%s %s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])), e.get('title') or '',
+                                         e.get('channelName') or '') for e in fresh[:5]]
+                if len(fresh) > 5:
+                    lines.append(_('srv.fav_n_more', n=len(fresh) - 5))
+                jobs.notify(_('srv.fav_n_title', term=it['term'], n=len(fresh)), '\n'.join(lines), 'star', 3, click='#fav')
+            if first or fresh or known - ids:
+                seen[it['id']] = sorted(ids | (known & ids))
+                changed = True
+        for k in list(seen):  # gelöschte Favoriten oder ntfy wieder aus
+            if k not in {i['id'] for i in items}:
+                del seen[k]
+                changed = True
+        if changed:
+            jobs.save_state()

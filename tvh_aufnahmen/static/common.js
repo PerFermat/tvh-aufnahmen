@@ -70,7 +70,7 @@ function listSel(after){const own=TAGS.filter(t=>t.own),other=TAGS.filter(t=>!t.
  return `<select class="chlist" data-after="${esc(after)}" title="${L('chn.list_tip')}" onchange="CHL=this.value;store('chlist',CHL);${after};toolsState()"><option value="">${L('epg.all_channels')}</option>
  ${own.length?`<optgroup label="${L('chn.own_lists')}">${own.map(o).join('')}</optgroup>`:''}${other.length?`<optgroup label="${L('chn.tvh_tags')}">${other.map(o).join('')}</optgroup>`:''}</select>`}
 loadTags();
-const TABS={live:()=>renderLive(),epg:()=>renderEpg(),tonight:()=>renderTonight(),autorec:()=>renderAutorecs(),upcoming:()=>renderUpcoming(),rec:()=>renderRecordings(),unknown:()=>renderUnknown(),missing:()=>renderMissing(),config:()=>renderConfig(),backup:()=>renderBackup(),scan:()=>renderScan(),channels:()=>renderChannels(),status:()=>renderStatus()};
+const TABS={live:()=>renderLive(),epg:()=>renderEpg(),tonight:()=>renderTonight(),fav:()=>renderFav(),autorec:()=>renderAutorecs(),upcoming:()=>renderUpcoming(),rec:()=>renderRecordings(),unknown:()=>renderUnknown(),missing:()=>renderMissing(),config:()=>renderConfig(),backup:()=>renderBackup(),scan:()=>renderScan(),channels:()=>renderChannels(),status:()=>renderStatus()};
 // Menü: EPG-Seiten oben, darunter die Gruppen „Aufnahmen“ und „Einstellungen“ zum Aufklappen. Die Gruppe der
 // aktuellen Seite ist offen; was man selbst auf- oder zuklappt, merkt sich das Gerät.
 const navGroupOf=n=>document.getElementById('t-'+n)?.closest('.ngrp')?.id.slice(2);
@@ -99,7 +99,7 @@ function toggleMenu(open){const t=$('#top'),o=open??!t.classList.contains('open'
  document.body.classList.toggle('menu-open',o);$('.menu').setAttribute('aria-expanded',o)}
 addEventListener('keydown',e=>{if(e.key=='Escape')toggleMenu(false)})
 // Reiter, die ihre Daten selbst laden – sie brauchen S (/api/state) nicht und werden nach load() nicht neu gezeichnet
-const SELF_TABS=['live','epg','tonight','autorec','upcoming','config','backup','scan','channels','status'];
+const SELF_TABS=['live','epg','tonight','fav','autorec','upcoming','config','backup','scan','channels','status'];
 function render(){if(SELF_TABS.includes(cur))return TABS[cur]();if(!S){$('#main').innerHTML=`<p class="muted">${L('common.no_data')}</p>`;return}
  TABS[cur]()}
 // Formulare aus der Klassenbeschreibung von TVHeadend (/api/form) – zeigt alle Optionen einer Klasse

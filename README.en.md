@@ -7,8 +7,9 @@ Web interface for Tvheadend 4.3 (German and English, more languages via a JSON f
 - show the **TV guide** like a printed TV magazine – a whole day, channels as columns, six rows of 4 hours each with all programmes starting in them (if a programme runs past a block boundary, its box, text and image simply continue in the next row; at the start of the day it appears with its title as a continuation); the quick selection jumps to a block – and click a programme to see all EPG details and schedule a recording or a series recording (with all Tvheadend options),
 - **search across all days** of the guide (titles, optionally descriptions too); running programmes are highlighted, past ones greyed out,
 - **“Tonight”**: per channel the programme at 20:15 and the one after it, with poster, for today and the next six days,
+- **Favourites**: store keywords (actors, films, series …) in categories of your own; one click shows all matching programmes, searched in the title or also in the description and filtered like a series rule (channels, channel list, weekdays, time, length). Matches are marked with ★ in the TV guide, the search and “Tonight”; per favourite, new matches can be reported via ntfy. In a programme's detail window: “☆ Add to favourites” and a link to the TMDB search,
 - get a **reminder** for a programme – 5 minutes before it starts an ntfy message arrives; tapping it opens the channel in the player,
-- create and fill **channel lists** (favourites); Live TV, TV guide and “Tonight” can show only the channels of one list (stored as channel tags in Tvheadend, so Kodi & co. see them too),
+- create and fill **channel lists**; Live TV, TV guide and “Tonight” can show only the channels of one list (stored as channel tags in Tvheadend, so Kodi & co. see them too),
 - see the **status**: tuners with signal and errors, running recordings and streams, temperature, load and memory of the computer, plus the **reception history** per transponder (SNR and errors per hour, recordings with errors) – so you can tell whether it is the weather, the dish or a single transponder,
 - detect **conflicts** when more recordings on different transponders are scheduled at the same time than there are tuners – and **resolve** them: repeats of the same programme are offered as alternatives, each telling whether enough tuners are free then; one click moves the recording,
 - find **duplicate recordings** (“Duplicates” view under Recordings: same title and subtitle, without subtitle the same description) – the HD or error-free, longest version is kept, the others are preselected for deletion,
@@ -199,6 +200,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/posters.py` | Images for long programmes from Wikipedia, TVmaze (series) and Trakt, searched in the background and cached |
 | `tvh_aufnahmen/scan.py` | Channel scan, evaluation, add new channels, delete vanished ones |
 | `tvh_aufnahmen/channels.py` | Arrange channels: channel list, check and save new numbers, channel lists (tags) |
+| `tvh_aufnahmen/favorites.py` | Favourites: keywords in categories, matches, marking in the TV guide, ntfy for new matches |
 | `tvh_aufnahmen/reception.py` | Reception history: per-minute measurement of the working tuners (SQLite) and recording errors per transponder |
 | `tvh_aufnahmen/ads.py` | Ad detection: comskip in the background, ad breaks per recording |
 | `tvh_aufnahmen/status.py` | Status page: tuners, running recordings and streams, computer |

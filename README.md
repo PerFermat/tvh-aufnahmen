@@ -7,8 +7,9 @@ Web-Oberfläche für TVHeadend 4.3 (deutsch und englisch, weitere Sprachen als J
 - das **Programm** wie eine Fernsehzeitschrift zu zeigen – ein ganzer Tag, Sender als Spalten, sechs Zeilen zu je 4 Stunden mit allen Sendungen, die darin beginnen (läuft eine Sendung über die Blockgrenze, gehen ihr Kasten, ihr Text und ihr Bild in der nächsten Zeile einfach weiter; am Tagesanfang steht sie mit Titel als Fortsetzung); die Schnellauswahl springt zum Block – und per Klick auf eine Sendung alle EPG-Angaben zu sehen, eine Aufnahme oder eine Serienaufnahme (mit allen Optionen von TVHeadend) zu planen,
 - im Programm **über alle Tage zu suchen** (Titel, auf Wunsch auch Beschreibungen); laufende Sendungen sind markiert, vorbeigelaufene grau,
 - **„Heute Abend“**: je Sender die Sendung um 20:15 und die danach, mit Plakat, für heute und die nächsten sechs Tage,
+- **Favoriten**: Stichwörter (Schauspieler, Filme, Serien …) in frei anlegbaren Kategorien speichern; ein Klick zeigt alle passenden Sendungen, gesucht im Titel oder auch in der Beschreibung und gefiltert wie eine Serienaufnahme (Sender, Senderliste, Wochentage, Uhrzeit, Dauer). Treffer sind im Programm, in der Suche und in „Heute Abend“ mit ★ markiert; je Favorit lassen sich neue Treffer per ntfy melden. Im Detailfenster einer Sendung: „☆ Zu Favoriten“ und ein Link zur Suche bei TMDB,
 - sich an eine Sendung **erinnern** zu lassen – 5 Minuten vor Beginn kommt eine ntfy-Nachricht; Antippen öffnet den Sender im Player,
-- **Senderlisten** (Favoriten) anzulegen und zu füllen; Live-TV, Programm und „Heute Abend“ zeigen auf Wunsch nur die Sender einer Liste (gespeichert als Sender-Tags in TVHeadend, Kodi & Co. sehen sie also auch),
+- **Senderlisten** anzulegen und zu füllen; Live-TV, Programm und „Heute Abend“ zeigen auf Wunsch nur die Sender einer Liste (gespeichert als Sender-Tags in TVHeadend, Kodi & Co. sehen sie also auch),
 - den **Status** zu sehen: Tuner mit Signal und Fehlern, laufende Aufnahmen und Streams, Temperatur, Last und Speicher des Rechners, dazu den **Empfangsverlauf** je Transponder (SNR und Fehler je Stunde, Aufnahmen mit Fehlern) – so sieht man, ob es am Wetter, an der Schüssel oder an einem Transponder liegt,
 - **Konflikte** zu erkennen, wenn mehr Aufnahmen gleichzeitig auf verschiedenen Transpondern geplant sind, als es Tuner gibt – und sie zu **lösen**: Wiederholungen derselben Sendung werden als Ausweichtermin angeboten, jeweils mit der Angabe, ob dort genug Tuner frei sind; ein Klick verlegt die Aufnahme,
 - **doppelte Aufnahmen** zu finden (Ansicht „Doppelte“ bei Aufnahmen: gleicher Titel und Untertitel, ohne Untertitel gleiche Beschreibung) – behalten wird die HD- bzw. fehlerfreie, längste Fassung, die übrigen sind zum Löschen vorausgewählt,
@@ -197,6 +198,7 @@ Empfohlener Ablauf nach einer Neuinstallation:
 | `tvh_aufnahmen/posters.py` | Bilder zu langen Sendungen aus der Wikipedia, von TVmaze (Serien) und Trakt, im Hintergrund gesucht und zwischengespeichert |
 | `tvh_aufnahmen/scan.py` | Sendersuchlauf, Auswertung, neue Sender anlegen, verschwundene löschen |
 | `tvh_aufnahmen/channels.py` | Sender ordnen: Senderliste, neue Nummern prüfen und speichern, Senderlisten (Tags) |
+| `tvh_aufnahmen/favorites.py` | Favoriten: Stichwörter in Kategorien, Treffer, Markierung im Programm, ntfy bei neuen Treffern |
 | `tvh_aufnahmen/reception.py` | Empfangsverlauf: minütliche Messung der arbeitenden Tuner (SQLite) und Fehler der Aufnahmen je Transponder |
 | `tvh_aufnahmen/ads.py` | Werbung erkennen: comskip im Hintergrund, Werbeblöcke je Aufnahme |
 | `tvh_aufnahmen/status.py` | Status-Seite: Tuner, laufende Aufnahmen und Streams, Rechner |

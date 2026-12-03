@@ -75,10 +75,10 @@ const blockAt=h=>{const d=new Date(EPGS*1000);d.setHours(h,0,0,0);return d.getTi
 // der erste Teil auf einer anderen Seite steht, kommt der Titel als Fortsetzung (cont='title').
 function evHtml(e,cont,spill){const a=`data-s="${e.start}" data-e="${e.stop}" data-id="${e.eventId}" onclick="showEvent(${e.eventId})"`;
  if(cont=='blank')return `<div class="ev cont blank${spill?' spill':''}" ${a} title="${esc(e.title)} · ${hm(e.start)}–${hm(e.stop)}"></div>`;
- if(cont)return `<div class="ev cont${e.planned?' pl':''}${spill?' spill':''}" ${a}>
+ if(cont)return `<div class="ev cont${e.planned?' pl':''}${e.fav?' fav':''}${spill?' spill':''}" ${a}${favTip(e)}>
   <b>${esc(e.title)}</b><div class="muted tt">${hm(e.start)}–${hm(e.stop)} · ${L('epg.cont')}</div>
   ${e.subtitle&&e.subtitle!=e.title?`<div class="st">${esc(e.subtitle)}</div>`:''}</div>`;
- return `<div class="ev${e.planned?' pl':''}${spill?' spill':''}" ${a}>
+ return `<div class="ev${e.planned?' pl':''}${e.fav?' fav':''}${spill?' spill':''}" ${a}${favTip(e)}>
   ${e.poster?`<img class="poster" src="${esc(e.poster.thumb)}" alt="" loading="lazy" hidden onerror="this.remove()" onload="clearTimeout(EPGSEAM);EPGSEAM=setTimeout(epgSeams,200)">`:''}
   <b>${esc(e.title)}</b><div class="muted tt">${hm(e.start)}–${hm(e.stop)}${e.hd?' · HD':''}</div>
   ${e.subtitle&&e.subtitle!=e.title?`<div class="st">${esc(e.subtitle)}</div>`:''}${e.description?`<div class="ds" hidden>${esc(e.description)}</div>`:''}</div>`}
@@ -203,6 +203,8 @@ async function showEvent(id){let e;try{e=await api('/api/epg/event?id='+id)}catc
   ${e.start>Date.now()/1000?`<button class="b sec" id="rembtn" onclick="toggleRemind(${e.eventId})">${remLabel(e.eventId)}</button>`:''}
   <button class="b sec" onclick="$('#serform').hidden=!$('#serform').hidden">${L('ev.series')} …</button></div>`}
  ${e.start<=Date.now()/1000?`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="findRepeats(${e.eventId},this)">🔁 ${L('ev.find_repeats')}</button></div><div id="reps"></div>`:''}
+ <div class="bar" style="margin-top:8px"><button class="b sec" onclick="favFromEvent()">☆ ${L('fav.add')}</button>
+  <a class="b sec" style="text-decoration:none" href="https://www.themoviedb.org/search?query=${encodeURIComponent(e.title)}" target="_blank" rel="noopener" title="${L('fav.tmdb_tip')}">TMDB ↗</a></div>
  <form id="serform" hidden onsubmit="event.preventDefault();saveSeries(this)"><h3>${L('ev.series')}</h3>
   ${idnodeForm(schema,{name:e.title,title:'^'+e.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$',channel:e.channelUuid,weekdays:[wdv]})}
   <div class="bar" style="margin-top:12px"><button class="b">${L('ev.series_create')}</button>${previewBtn}</div><div class="arprev"></div></form>`)}
@@ -239,13 +241,16 @@ async function epgSearch(full){const q=EPGQ.trim();if(q.length<2)return msg(L('e
  if(!$('#epgwrap .srch'))$('#epgwrap').innerHTML=`<p class="muted" style="padding:12px">${L('epg.searching')}</p>`;  // alte Treffer bis zu den neuen stehen lassen
  let r;try{r=await api('/api/epg-search?q='+encodeURIComponent(q)+(full?'&full=1':''))}catch(e){if(seq===EPGRSEQ)msg(e.message);return}
  if(cur!='epg'||seq!==EPGRSEQ)return;EPGR=r;  // inzwischen weitergetippt – veraltetes Ergebnis verwerfen
- const days={};r.events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
  $('#epgwrap').innerHTML=`<div class="srch"><div class="bar"><button class="b sec" onclick="epgBack()">‹ ${L('epg.back')}</button>
   <span class="muted">${L('epg.hits',{n:r.events.length,q:esc(q)})}${full?' ('+L('epg.hits_full')+')':''}</span>
 </div>
-  ${r.events.length?Object.entries(days).map(([d,evs])=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit" onclick="showEvent(${e.eventId})">
+  ${r.events.length?evTable(r.events):`<p class="muted">${L('epg.nothing')}</p>`}</div>`}
+// Trefferliste nach Tagen (Programmsuche, Favoriten); ★ = trifft einen Favoriten
+const favTip=e=>e.fav?` title="★ ${esc(e.fav.join(', '))}"`:'';
+function evTable(events){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
+ return Object.values(days).map(evs=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?' fav':''}" onclick="showEvent(${e.eventId})"${favTip(e)}>
    <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td><td style="width:180px">${esc(e.channelName||'')}</td>
-   <td><b>${e.planned?'<span class="dot"></span>':''}${esc(e.title)}</b>${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td></tr>`).join('')}</table>`).join(''):`<p class="muted">${L('epg.nothing')}</p>`}</div>`}
+   <td><b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(e.title)}</b>${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td></tr>`).join('')}</table>`).join('')}
 let EPGR=null;
 
 // Wiederholungen einer laufenden oder vergangenen Sendung in den kommenden Tagen

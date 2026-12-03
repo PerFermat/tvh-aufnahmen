@@ -362,3 +362,15 @@ html.popup body{background:#000}
 html.popup dialog{max-width:none;width:100%;height:100%;max-height:none;margin:0;border:0;border-radius:0;padding:10px 14px;animation:none}
 html.popup dialog::backdrop{background:#000;backdrop-filter:none}
 html.popup .pwrap video{max-height:calc(100vh - 190px)}
+/* Favoriten */
+.favgrid{display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:18px;align-items:start}
+@media (max-width:760px){.favgrid{grid-template-columns:1fr}}
+.favcat{border:1px solid var(--line);border-radius:12px;background:var(--solid);padding:8px 12px;margin-bottom:8px}
+.favcat summary{cursor:pointer;padding:2px 0}
+.favlist{list-style:none;margin:6px 0 0;padding:0}
+.favlist li{display:flex;gap:8px;align-items:center;padding:5px 8px;border-radius:8px;cursor:pointer}
+.favlist li span:first-child{flex:1}.favlist li:hover{background:var(--hover)}
+.favlist li.on{background:color-mix(in srgb,var(--acc) 14%,transparent);font-weight:600}
+.favchbox{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.ev.fav,.tnev.fav{box-shadow:inset 3px 0 0 #f59e0b}.ev.fav>b::before,.tnev.fav b::before{content:"★ ";color:#f59e0b}
+tr.hit.fav td:first-child{box-shadow:inset 3px 0 0 #f59e0b}.favstar{color:#f59e0b}

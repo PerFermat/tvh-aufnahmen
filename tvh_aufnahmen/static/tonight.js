@@ -15,7 +15,7 @@ function fillTonight(){const day=TNDAY,t=day.start+TNSLOT*60+60,by=new Map();
   const b=evs.find(e=>e.start>=a.stop);
   return `<div class="tncard"><div class="tnch">${c.icon?`<img src="${c.icon}" alt="" loading="lazy">`:''}<b>${esc(c.name)}</b></div>${tnItem(a)}${b?tnItem(b,true):''}</div>`}).join('');
  $('#tngrid').innerHTML=rows||`<p class="muted">${L('tn.none')}</p>`}
-const tnItem=(e,later)=>`<a class="tnev${later?' later':''}" onclick="showEvent(${e.eventId})">
+const tnItem=(e,later)=>`<a class="tnev${later?' later':''}${e.fav?' fav':''}" onclick="showEvent(${e.eventId})"${favTip(e)}>
  ${e.poster&&!later?`<img class="tnp" src="${esc(e.poster.thumb)}" alt="" loading="lazy" onerror="this.remove()">`:''}
  <span class="muted">${hm(e.start)}–${hm(e.stop)}</span>${e.planned?` <span class="tag conflict">● ${L('tn.rec')}</span>`:''}
  <b>${esc(e.title)}</b>${e.subtitle?`<span class="muted st">${esc(e.subtitle.split('\n')[0])}</span>`:''}</a>`;

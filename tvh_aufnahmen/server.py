@@ -281,9 +281,13 @@ def make_handler(app):
             elif url.path == '/api/export':
                 self.run(self.export)
             elif url.path == '/api/epg':
-                self.run(lambda: epg_day(app.tvh, app.posters, app.archive, q.get('start')))
+                self.run(lambda: app.favorites.marked(epg_day(app.tvh, app.posters, app.archive, q.get('start'))))
             elif url.path == '/api/epg-search':
-                self.run(lambda: epg_search(app.tvh, q.get('q'), q.get('full') == '1'))
+                self.run(lambda: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')))
+            elif url.path == '/api/favorites':
+                self.run(app.favorites.overview)
+            elif url.path == '/api/fav-hits':
+                self.run(lambda: app.favorites.hits(q.get('id')))
             elif url.path == '/api/repeats':
                 self.run(lambda: repeats(app.tvh, app.archive, q['id']))
             elif url.path == '/api/epg/event':
@@ -392,6 +396,14 @@ def make_handler(app):
                 self.run(lambda: scan_add(app.tvh, req.get('uuids') or []))
             elif self.path == '/api/scan-delete':
                 self.run(lambda: scan_delete(app.tvh, req.get('uuids') or []))
+            elif self.path == '/api/fav-cat':
+                self.run(lambda: app.favorites.save_cat(req))
+            elif self.path == '/api/fav-cat-delete':
+                self.run(lambda: app.favorites.delete_cat(req.get('id')))
+            elif self.path == '/api/fav-item':
+                self.run(lambda: app.favorites.save_item(req))
+            elif self.path == '/api/fav-item-delete':
+                self.run(lambda: app.favorites.delete_item(req.get('id')))
             elif self.path == '/api/ads-config':
                 self.run(lambda: app.ads.configure(req))
             elif self.path == '/api/ads-scan':
