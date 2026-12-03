@@ -215,8 +215,10 @@ class Jobs:
         return self.reminder_list()
 
     def check_favorites(self):
-        """Stündlich: neue Treffer der Favoriten mit ntfy melden (siehe favorites.check_new)."""
+        """Treffer der Favoriten vorhalten (warm) und stündlich neue mit ntfy melden (siehe favorites.check_new)."""
         fav = getattr(self.app, 'favorites', None)
+        if fav:
+            fav.warm()
         if fav and self.settings()['notify']['url'] and time.time() - getattr(self, 'fav_at', 0) >= 3600:
             self.fav_at = time.time()
             fav.check_new(self)

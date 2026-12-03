@@ -13,7 +13,7 @@ import time
 from .epg import EVENT_FIELDS, event_filter, upcoming_entries
 from .i18n import _
 
-CACHE_SECONDS = 60
+CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
 ITEM_KEYS = ('cat', 'term', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
              'maxduration', 'notify')
@@ -33,6 +33,8 @@ class Favorites:
         self.app = app
         self.lock = threading.Lock()
         self.events, self.chans, self.loaded = [], [], 0
+        self.texts = {}  # eventId → (Titel, Volltext), kleingeschrieben – einmal je Abruf gebaut
+        self.hit_cache = {}  # (Abrufzeit, Favorit) → Treffer
 
     # ---------- Daten ----------
     @property
@@ -53,26 +55,51 @@ class Favorites:
                 self.events = [e for e in tvh.call('epg/events/grid', limit=100000).get('entries', [])
                                if e.get('stop', 0) > now]
                 self.chans = tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
+                self.texts = {e['eventId']: self.text_of(e) for e in self.events}
+                self.hit_cache = {}
                 self.loaded = time.time()
             return self.events, self.chans
 
+    def warm(self):
+        """Im Hintergrund (jede Minute aufgerufen): Programmdaten und Treffer neu aufbauen, kurz bevor sie
+        ablaufen – so wartet keine Seite auf den Neuabruf."""
+        items = self.data['items']
+        if not items or time.time() - self.loaded < CACHE_SECONDS - 90:
+            return
+        with self.lock:
+            self.loaded = 0
+        for it in items:
+            self.matches(it)
+
+    @staticmethod
+    def text_of(e):
+        """Suchtexte einer Sendung: nur Titel und Volltext (Untertitel, Beschreibung, Mitwirkende, Schlagwörter)."""
+        title = e.get('title') or ''
+        full = ' '.join([title] + [e.get(k) or '' for k in TEXT_FIELDS] + [_text(e.get('credits')), _text(e.get('keyword'))])
+        return title, full
+
     # ---------- Treffer ----------
-    def matcher(self, item, chans):
+    def matcher(self, item, chans, texts=None):
+        """Prüffunktion für einen Favoriten. texts: vorberechnete Suchtexte je eventId (siehe text_of)."""
         rx = re.compile(r'(?<!\w)' + re.escape(item['term'].strip()) + r'(?!\w)', re.I)
         ok = event_filter(item, chans)
+        full = item.get('fulltext', True)
 
         def match(e):
-            text = e.get('title') or ''
-            if item.get('fulltext', True):
-                text = ' '.join([text] + [e.get(k) or '' for k in TEXT_FIELDS]
-                                + [_text(e.get('credits')), _text(e.get('keyword'))])
-            return bool(rx.search(text)) and ok(e)
+            t = (texts or {}).get(e.get('eventId')) or self.text_of(e)
+            return bool(rx.search(t[1] if full else t[0])) and ok(e)
         return match
 
     def matches(self, item):
+        """Künftige Sendungen, die ein Favorit trifft – gemerkt, bis die Programmdaten neu geladen werden oder
+        sich der Favorit ändert (der Abgleich über ~40 000 Sendungen kostet sonst bei jeder Seite gut eine Sekunde)."""
         events, chans = self.epg()
-        m = self.matcher(item, chans)
-        return [e for e in events if m(e)]
+        key = (self.loaded, tuple((k, str(item.get(k))) for k in ITEM_KEYS))
+        hit = self.hit_cache.get(key)
+        if hit is None:
+            m = self.matcher(item, chans, self.texts)
+            hit = self.hit_cache[key] = [e for e in events if m(e)]
+        return hit
 
     def overview(self):
         d = self.data
@@ -128,11 +155,14 @@ class Favorites:
         for it in items:
             for e in self.matches(it):
                 by_id.setdefault(e['eventId'], []).append(it['term'])
-        ms = [(it['term'], self.matcher(it, chans)) for it in items]
+        one = {}  # Suchtext der gerade geprüften Sendung – je Sendung nur einmal gebaut, für alle Favoriten
+        ms = [(it['term'], self.matcher(it, chans, one)) for it in items]
         for e in events:
             if e.get('eventId') in known and not e.get('archived'):
                 hit = by_id.get(e['eventId'])
             else:  # vorbei oder aus dem Archiv – direkt prüfen
+                one.clear()
+                one[e.get('eventId')] = self.text_of(e)
                 hit = [t for t, m in ms if e.get('start') and e.get('stop') and m(e)]
             if hit:
                 e['fav'] = hit
