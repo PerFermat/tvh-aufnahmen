@@ -21,7 +21,7 @@ from .live import channel_icon, channel_playlist, live_channels, qualities
 from .player import live_source, recording_source, stream as player_stream, subtitles
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .status import status
-from .scan import scan_add, scan_delete, scan_result, scan_start, scan_status
+from .scan import scan_add, scan_cancel, scan_delete, scan_result, scan_start, scan_status
 from .state import build_state
 from .thumbs import thumbnail
 from .transfer import export_all, plan_import
@@ -392,6 +392,8 @@ def make_handler(app):
                 self.run(lambda: poster_status(app.posters, req.get('keys') or [], bool(req.get('urgent'))))
             elif self.path == '/api/scan-start':
                 self.run(lambda: scan_start(app.tvh))
+            elif self.path == '/api/scan-cancel':
+                self.run(lambda: scan_cancel(app.tvh))
             elif self.path == '/api/scan-add':
                 self.run(lambda: scan_add(app.tvh, req.get('uuids') or []))
             elif self.path == '/api/scan-delete':

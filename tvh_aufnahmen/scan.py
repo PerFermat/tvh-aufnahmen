@@ -66,8 +66,25 @@ def scan_status(tvh):
     # Erfolgreich gescannt: neues Datum. Ohne Empfang setzt TVHeadend kein neues Datum, nur das Ergebnis „fehlgeschlagen“.
     done = sum(1 for m in muxes if t0 and (m.get('scan_last') or 0) >= t0)
     failed = sorted({m['name'] for m in muxes if m.get('scan_result') == 2 and (m.get('scan_last') or 0) < t0})
+    running = bool(t0) and (queued > 0 or active > 0)
+    # Wartet der Suchlauf (nichts aktiv, aber Warteschlange voll), sind meist alle Tuner mit Aufnahmen belegt –
+    # TVHeadend gibt Aufnahmen Vorrang. Dann sagen, welche und bis wann.
+    waiting = []
+    if running and not active:
+        waiting = [{'title': e.get('disp_title') or '', 'channel': e.get('channelname') or '',
+                    'stop': e.get('stop_real') or e.get('stop')}
+                   for e in tvh.call('dvr/entry/grid_upcoming', limit=1000).get('entries', [])
+                   if e.get('sched_status') == 'recording']
     return {'started': t0, 'muxes': len(muxes), 'scanned': done, 'queued': queued, 'active': active,
-            'running': bool(t0) and (queued > 0 or active > 0), 'failed': failed}
+            'running': running, 'failed': failed, 'waiting': waiting}
+
+
+def scan_cancel(tvh):
+    """Suchlauf abbrechen: Transponder, die noch warten oder gerade gescannt werden, auf „inaktiv“ setzen."""
+    for m in grid(tvh, 'mpegts/mux/grid'):
+        if m.get('scan_state') in (1, 2, 3):
+            tvh.call('idnode/save', node=json.dumps({'uuid': m['uuid'], 'scan_state': 0}))
+    return scan_status(tvh)
 
 
 def alive(s, fresh):
@@ -81,11 +98,11 @@ def base_name(name):
     return re.sub(r'\s+(hd|uhd|sd)$', '', (name or '').lower().strip())
 
 
-def candidates(tvh, t0, chans, svcs):
+def candidates(tvh, t0, chans, svcs, cache=True):
     """Alle TV-Dienste ohne Sender, die beim Suchlauf gesehen wurden, mit Sprache und Verschlüsselung.
     Gruppe: new (neu), other (andere Fassung eines vorhandenen Senders), unknown (Tonspur ohne Sprache),
     adult (Erotik/Kontakt)."""
-    if t0 in CACHE:
+    if cache and t0 in CACHE:
         return CACHE[t0]
     fresh = t0 - SEEN_SLACK
     names = {(c.get('name') or '').lower() for c in chans} | {base_name(c.get('name')) for c in chans}
@@ -119,9 +136,11 @@ def candidates(tvh, t0, chans, svcs):
                       'hd': (video[0].get('height') or 0) >= 700 or s['dvb_servicetype'] in (17, 25, 31, 32)})
         seen.add((name.lower(), enc))  # gleicher Name auf mehreren Transpondern: nur einmal
     key = lambda x: (x['provider'].lower(), x['name'].lower())
-    CACHE.clear()
-    CACHE[t0] = sorted(items, key=key)
-    return CACHE[t0]
+    items.sort(key=key)
+    if cache:  # Zwischenergebnis eines noch laufenden Suchlaufs nicht merken
+        CACHE.clear()
+        CACHE[t0] = items
+    return items
 
 
 def scan_result(tvh):
@@ -134,7 +153,8 @@ def scan_result(tvh):
     status = scan_status(tvh)
     chans = grid(tvh, 'channel/grid')
     svcs = {s['uuid']: s for s in grid(tvh, 'mpegts/service/grid')}
-    items = [i for i in candidates(tvh, t0, chans, svcs) if not (svcs.get(i['uuid']) or {}).get('channel')]
+    items = [i for i in candidates(tvh, t0, chans, svcs, not status['running'])
+             if not (svcs.get(i['uuid']) or {}).get('channel')]
     languages = {}
     for i in items:
         if i['lang']:

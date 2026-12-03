@@ -12,13 +12,17 @@ async function renderScan(){let st;try{st=await api('/api/scan-status')}catch(e)
  if(cur!='scan')return;
  const pct=st.muxes?Math.round(st.scanned/st.muxes*100):0;
  $('#main').innerHTML=`<div class="bar"><button class="b" onclick="scanStart()" ${st.running?'disabled':''}>${L('scan.start')}</button>
- <button class="b sec" onclick="scanEval()" ${!st.started||st.running?'disabled':''}>${L('scan.eval')}</button>
+ <button class="b sec" onclick="scanEval()" ${!st.started?'disabled':''} title="${st.running?L('scan.eval_partial'):''}">${L('scan.eval')}</button>
+ ${st.running?`<button class="b bad" onclick="scanCancel()">${L('scan.cancel')}</button>`:''}
  <span class="muted">${st.started?L('scan.last',{t:fmt(st.started),n:st.scanned,total:st.muxes})+(st.running?' · '+L('scan.running',{n:st.queued}):st.failed.length?' · '+L('scan.no_signal_n',{n:st.failed.length}):''):L('scan.never')}</span></div>
  ${st.running?`<div class="prog" style="max-width:none"><div style="width:${pct}%"></div></div>`:''}
+ ${st.waiting&&st.waiting.length?`<p class="alert">⏳ ${L('scan.waiting',{list:st.waiting.map(w=>esc(w.title)+' ('+esc(w.channel)+', '+L('scan.until',{t:hm(w.stop)})+')').join(', ')})}</p>`:''}
  <p class="muted">${L('scan.hint')}</p>
  <div id="scanres"></div>`;
  if(SCANR)showScan();
  clearTimeout(scanTimer);if(st.running)scanTimer=setTimeout(()=>{if(cur=='scan')renderScan()},10000)}
+async function scanCancel(){if(!confirm(L('scan.cancel_confirm')))return;
+ try{await api('/api/scan-cancel',{});msg(L('scan.cancelled'),true);renderScan()}catch(e){msg(e.message)}}
 async function scanStart(){if(!confirm(L('scan.confirm')))return;
  try{await api('/api/scan-start',{});SCANR=null;msg(L('scan.started'),true);renderScan()}catch(e){msg(e.message)}}
 async function scanEval(){$('#scanres').innerHTML=`<p class="muted">${L('scan.evaluating')}</p>`;
