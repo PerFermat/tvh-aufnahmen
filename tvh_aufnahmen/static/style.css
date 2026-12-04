@@ -381,3 +381,11 @@ tr.hit.fav td:first-child{box-shadow:inset 3px 0 0 #f59e0b}.favstar{color:#f59e0
 td.acts{white-space:nowrap;text-align:right;vertical-align:top}td.acts>*{margin:0 0 4px 4px}
 @media (max-width:760px){.srch tr.hit,#favright tr.hit{display:grid;grid-template-columns:auto 1fr}.srch tr.hit td,#favright tr.hit td{width:auto!important}
  .srch tr.hit td:nth-child(3),#favright tr.hit td:nth-child(3),td.acts{grid-column:1/-1;text-align:left}}
+/* Aktualisierung: schwebender Knopf oben rechts (update.js) */
+.updbtn{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:30;display:flex;align-items:center;gap:6px;
+ padding:8px 14px;border:0;border-radius:999px;font:inherit;font-weight:600;color:#fff;cursor:pointer;
+ background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 4px 16px rgba(0,0,0,.28)}
+.updbtn svg{width:16px;height:16px}
+.updbtn:hover{filter:brightness(1.08)}
+.updlist{margin:4px 0 8px;padding-left:20px;max-height:40vh;overflow:auto}
+.updnotes{white-space:pre-wrap;max-height:40vh;overflow:auto;margin-bottom:8px}

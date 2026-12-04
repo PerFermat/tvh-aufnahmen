@@ -22,7 +22,8 @@ async function renderConfig(){let c;try{c=await api('/api/config')}catch(e){$('#
  <div id="notifycfg"></div>
  <div id="traktcfg"></div>
  <div id="adscfg"></div>
- <div id="authcfg"></div>`;renderQuality();renderNotify();renderTrakt(c);renderAuth();renderAdsCfg()}
+ <div id="authcfg"></div>
+ <div id="updcfg"></div>`;renderQuality();renderNotify();renderTrakt(c);renderAuth();renderAdsCfg();renderUpdCfg()}
 async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}if(!$('#adscfg'))return;const n=Object.keys(a.results).length;
  $('#adscfg').innerHTML=`<h3>${L('cfg.ads')}</h3><p class="muted">${L('cfg.ads_hint')}</p>${a.comskip?
   `<form class="ed" onsubmit="event.preventDefault();saveAdsCfg(this)">

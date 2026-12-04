@@ -166,8 +166,12 @@ else
               | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || true)
     [ -n "$VERSION" ] || VERSION=main
   fi
+  # genauer Commit – die Oberfläche vergleicht damit bei der Suche nach Aktualisierungen (build.json)
+  SHA=$(curl -fsSL "https://api.github.com/repos/$REPO/commits/$VERSION" \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])' 2>/dev/null || true)
   case "$VERSION" in main|master) URL="https://github.com/$REPO/archive/refs/heads/$VERSION.tar.gz" ;;
                      *) URL="https://github.com/$REPO/archive/refs/tags/$VERSION.tar.gz" ;; esac
+  [ -n "$SHA" ] && URL="https://github.com/$REPO/archive/$SHA.tar.gz"
   say "Lade $VERSION von GitHub …" "Downloading $VERSION from GitHub …"
   curl -fsSL "$URL" | tar xz -C "$TMP" || die "Download fehlgeschlagen: $URL" "Download failed: $URL"
   SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n1); LABEL="$VERSION"
@@ -181,6 +185,8 @@ cp -a "$SRC/tvh_aufnahmen" "$DIR/tvh_aufnahmen.neu"
 find "$DIR/tvh_aufnahmen.neu" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -rf "$DIR/tvh_aufnahmen"; mv "$DIR/tvh_aufnahmen.neu" "$DIR/tvh_aufnahmen"
 cp "$SRC/tvh-aufnahmen.py" "$DIR/"
+[ -n "${SHA:-}" ] && printf '{"sha": "%s", "ref": "%s", "installed": %s}\n' "$SHA" "$VERSION" "$(date +%s)" \
+  > "$DIR/tvh_aufnahmen/build.json"
 [ -f "$SRC/install.sh" ] && cp "$SRC/install.sh" "$DIR/"
 chown -R "$TVH_USER:" "$DIR"
 VER=$(cd "$DIR" && python3 -c 'import tvh_aufnahmen; print(tvh_aufnahmen.__version__)' 2>/dev/null || echo "$LABEL")

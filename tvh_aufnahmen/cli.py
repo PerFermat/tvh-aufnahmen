@@ -16,6 +16,7 @@ from .posters import Posters
 from .reception import Reception
 from .server import make_handler
 from .teletext import TeletextService
+from .updater import Updater
 
 
 class DualStackServer(ThreadingHTTPServer):
@@ -79,6 +80,7 @@ def main():
     app.ads = Ads(app)
     app.favorites = Favorites(app)
     app.teletext = TeletextService(lambda: app.tvh)
+    app.updater = Updater(app)
     app.jobs = Jobs(app)
     app.auth = Auth(app)
     srv = make_server(a.bind, a.port, make_handler(app))
