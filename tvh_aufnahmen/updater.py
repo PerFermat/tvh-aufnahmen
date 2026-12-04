@@ -172,6 +172,8 @@ class Updater:
                     raise ValueError(_('srv.upd_broken', err=(p.stderr.strip().splitlines() or ['?'])[-1]))
                 old = os.path.join(BASE, 'tvh_aufnahmen.alt')
                 shutil.rmtree(old, ignore_errors=True)
+                if os.path.exists(old):  # z. B. Dateien von root darin – dann eben daneben
+                    old += '-%d' % time.time()
                 os.rename(PKG, old)
                 os.rename(os.path.join(src, 'tvh_aufnahmen'), PKG)
                 for name in ('tvh-aufnahmen.py', 'install.sh'):

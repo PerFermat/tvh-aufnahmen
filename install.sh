@@ -189,7 +189,8 @@ cp "$SRC/tvh-aufnahmen.py" "$DIR/"
   > "$DIR/tvh_aufnahmen/build.json"
 [ -f "$SRC/install.sh" ] && cp "$SRC/install.sh" "$DIR/"
 chown -R "$TVH_USER:" "$DIR"
-VER=$(cd "$DIR" && python3 -c 'import tvh_aufnahmen; print(tvh_aufnahmen.__version__)' 2>/dev/null || echo "$LABEL")
+# -B: als root keinen __pycache__ anlegen – den könnte der Dienst beim nächsten Update nicht löschen
+VER=$(cd "$DIR" && python3 -B -c 'import tvh_aufnahmen; print(tvh_aufnahmen.__version__)' 2>/dev/null || echo "$LABEL")
 say "tvh-aufnahmen $VER installiert." "tvh-aufnahmen $VER installed."
 
 # ---------- Recht, TVHeadend für das Einspielen einer Komplettsicherung zu stoppen/starten ----------
