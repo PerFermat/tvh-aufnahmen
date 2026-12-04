@@ -63,11 +63,15 @@ def probe_video(src):
     return out.split('\n')[0] if out else ''
 
 
+# Gewichtung einer Wiedergabe in TVHeadend; Belegungen darunter (EPG-Sammler 4, Suchlauf) verdrängt sie einfach
+STREAM_WEIGHT = 100
+
+
 def tuners_busy(tvh, channel_uuid):
     """Kann der Sender gerade nicht abgespielt werden, weil alle Tuner belegt sind (und keiner schon auf seinem
     Transponder steht)? Dann eine Meldung, was die Tuner belegt und bis wann – sonst None."""
     inputs = tvh.call('status/inputs').get('entries', [])
-    if not inputs or any(not i.get('subs') for i in inputs):
+    if not inputs or any(not i.get('subs') or (i.get('weight') or 0) < STREAM_WEIGHT for i in inputs):
         return None
     tuned = {mux_name(i.get('stream')) for i in inputs}
     chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', []) if c['uuid'] == channel_uuid), {})
@@ -80,7 +84,7 @@ def tuners_busy(tvh, channel_uuid):
               time=time.strftime('%H:%M', time.localtime(e.get('stop_real') or e.get('stop') or 0)))
             for e in running_recordings(tvh)]
     others = sum(1 for s in tvh.call('status/subscriptions').get('entries', [])
-                 if not (s.get('title') or '').startswith('DVR'))
+                 if not (s.get('title') or '').startswith('DVR') and s.get('title') not in ('epggrab', 'scan'))
     if others:
         busy.append(_('srv.busy_streams', n=others))
     return _('srv.tuners_busy', list=', '.join(busy) or '–')
