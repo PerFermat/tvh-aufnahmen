@@ -22,7 +22,8 @@ async function renderScan(){let st;try{st=await api('/api/scan-status')}catch(e)
  ${st.waiting&&st.waiting.length?`<p class="alert">⏳ ${L('scan.waiting',{list:st.waiting.map(w=>esc(w.title)+' ('+esc(
   w.channel)+', '+L('scan.until',{t:hm(w.stop)})+')').join(', ')})}</p>`:''}
  <p class="muted">${L('scan.hint')}</p>
- <div id="scanres"></div>`;
+ <div id="scandup"></div><div id="scanres"></div>`;
+ scanDups();
  if(SCANR)showScan();
  clearTimeout(scanTimer);if(st.running)scanTimer=setTimeout(()=>{if(cur=='scan')renderScan()},10000)}
 async function scanCancel(){if(!confirm(L('scan.cancel_confirm')))return;
@@ -97,3 +98,21 @@ async function scanDelete(){const uuids=[...document.querySelectorAll('.sd:check
  if(!confirm(L('scan.del_confirm',{n:uuids.length})+`\n\n${names.map(d=>d.name).slice(0,15).join(
   ', ')}${names.length>15?' …':''}`+(ar.length?'\n\n'+L('scan.del_autorec',{n:ar.length}):'')+'\n\n'+L('scan.del_keep')))return;
  try{const r=await api('/api/scan-delete',{uuids});msg(L('scan.deleted',{n:r.deleted.length}),true);await scanEval()}catch(e){msg(e.message)}}
+// ---------- Sender mit gleichem Namen ----------
+// Anspielen, um zu sehen, ob sie wirklich gleich sind, und einen davon entfernen
+async function scanDups(){let r;try{r=await api('/api/scan-dups')}catch(e){return}const box=$('#scandup');if(!box||cur!='scan')return;
+ if(!r.groups.length){box.innerHTML='';return}
+ const ago=t=>t?fmt(t):L('scan.never_seen');
+ box.innerHTML=`<details class="dupbox" open><summary><b>${L('scan.dups',{n:r.groups.length})}</b> <span class="muted">– ${L('scan.dups_hint')}</span></summary>
+ ${r.groups.map(g=>`<h4>${esc(g.name)} <span class="muted">(${g.channels.length}×)</span></h4><table><thead><tr><th>${L('scan.nr')}</th><th>${L('scan.mux')}</th><th>${L('scan.provider')}</th><th>${L('scan.video')}</th><th>${L('scan.last_seen')}</th><th>${L('scan.note')}</th><th></th></tr></thead><tbody>
+  ${g.channels.map(c=>`<tr${c.enabled?'':' class="muted"'}><td><b>${c.number||'–'}</b>${c.enabled?'':` <span class="tag">${L('common.disabled')}</span>`}</td>
+   <td>${c.services.map(s=>esc(s.mux)+(s.sid!=null?` <span class="muted small">SID ${s.sid}</span>`:'')).join('<br>')||'–'}</td>
+   <td>${c.services.map(s=>esc(s.provider)).join('<br>')}</td>
+   <td>${c.services.map(s=>(s.hd?'HD':'SD')+(s.encrypted?' 🔒':'')).join('<br>')}</td>
+   <td>${c.services.map(s=>ago(s.last_seen)+(s.missing?` <span class="tag">${L('scan.missing')}</span>`:'')+(s.enabled?'':` <span class="tag">${L('common.disabled')}</span>`)).join('<br>')}</td>
+   <td>${c.autorecs.length?`<span class="tag" style="color:var(--bad)">${L('scan.has_autorec',{t:esc(c.autorecs.join(', '))})}</span> `:''}${c.planned?`<span class="tag">${L('scan.dup_planned',{n:c.planned})}</span>`:''}</td>
+   <td style="white-space:nowrap"><a class="b sec sm" style="text-decoration:none" href="${playHref(c.uuid)}" data-play="${c.uuid}">▶ ${L('scan.dup_play')}</a>
+    <button class="b bad sm" onclick="scanDupDel('${c.uuid}',${c.number||0},this.dataset.n,${c.autorecs.length+c.planned})" data-n="${esc(c.name)}">${L('scan.dup_remove')}</button></td></tr>`).join('')}</tbody></table>`).join('')}</details>`}
+async function scanDupDel(uuid,nr,name,busy){
+ if(!confirm(L('scan.dup_confirm',{name,nr})+(busy?'\n\n'+L('scan.dup_busy'):'')+'\n\n'+L('chn.del_keep')))return;
+ try{await api('/api/scan-delete',{uuids:[uuid]});msg(L('scan.dup_removed',{name,nr}),true);scanDups()}catch(e){msg(e.message)}}

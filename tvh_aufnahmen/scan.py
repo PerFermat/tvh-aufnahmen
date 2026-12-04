@@ -226,3 +226,38 @@ def scan_delete(tvh, uuids):
             tvh.call('idnode/save', node=json.dumps({'uuid': m['uuid'], 'epg': 0}))
             epg_off.append(m.get('name'))
     return {'deleted': deleted, 'epg_off': epg_off}
+
+
+def scan_duplicates(tvh):
+    """Sender mit genau gleichem Namen (z. B. nach einem Suchlauf doppelt angelegt) – mit allem, woran man sie
+    unterscheiden kann: Transponder, Anbieter, Auflösung, Verschlüsselung, zuletzt gesehen, Serienaufnahmen."""
+    chans = grid(tvh, 'channel/grid')
+    by_name = {}
+    for c in chans:
+        by_name.setdefault((c.get('name') or '').strip(), []).append(c)
+    groups = {n: cs for n, cs in by_name.items() if n and len(cs) > 1}
+    if not groups:
+        return {'groups': []}
+    svcs = {s['uuid']: s for s in grid(tvh, 'mpegts/service/grid')}
+    autorecs = {}
+    for a in grid(tvh, 'dvr/autorec/grid'):
+        autorecs.setdefault(a.get('channel'), []).append(a.get('name') or a.get('title') or '')
+    planned = {}
+    for e in tvh.call('dvr/entry/grid_upcoming', limit=100000).get('entries', []):
+        planned[e.get('channel')] = planned.get(e.get('channel'), 0) + 1
+    out = []
+    for name, cs in sorted(groups.items(), key=lambda g: g[0].lower()):
+        items = []
+        for c in sorted(cs, key=lambda c: c.get('number') or 1 << 30):
+            ss = [svcs[u] for u in c.get('services', []) if u in svcs]
+            items.append({'uuid': c['uuid'], 'name': name, 'number': c.get('number') or 0,
+                          'enabled': c.get('enabled', True),
+                          'services': [{'mux': s.get('multiplex') or '', 'provider': s.get('provider') or '',
+                                        'svcname': s.get('svcname') or '', 'sid': s.get('sid'),
+                                        'hd': s.get('dvb_servicetype') in (17, 25, 31, 32),
+                                        'encrypted': bool(s.get('encrypted')), 'enabled': bool(s.get('enabled')),
+                                        'missing': s.get('auto') == 2, 'last_seen': s.get('last_seen') or 0}
+                                       for s in ss],
+                          'autorecs': autorecs.get(c['uuid'], []), 'planned': planned.get(c['uuid'], 0)})
+        out.append({'name': name, 'channels': items})
+    return {'groups': out}

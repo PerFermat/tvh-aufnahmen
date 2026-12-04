@@ -402,3 +402,5 @@ td.acts{white-space:nowrap;text-align:right;vertical-align:top}td.acts>*{margin:
 @keyframes recpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--bad) 10%,transparent)}}
 /* Videotext im eigenen Fenster: so groß, wie die Fensterhöhe erlaubt (Seite 40×25 Zeichen, Seitenverhältnis 0,96) */
 html.popup .ttwrap{max-width:min(100%,calc((100vh - 150px) * .96))}
+.dupbox{border:1px solid var(--line);border-radius:12px;background:var(--solid);padding:10px 14px;margin:0 0 14px}
+.dupbox summary{cursor:pointer}.dupbox h4{margin:14px 0 4px}

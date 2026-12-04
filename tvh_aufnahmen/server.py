@@ -18,7 +18,7 @@ from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
-from .scan import scan_add, scan_cancel, scan_delete, scan_result, scan_start, scan_status
+from .scan import scan_add, scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start, scan_status
 from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
                        upcoming_enable, upcoming_load, upcoming_save)
 from .state import build_state
@@ -77,6 +77,7 @@ def make_handler(app):
             int(float(q.get('t') or 0)), q.get('sid')),
         '/api/subs': lambda h, q: subtitles(q.get('sid')),
         '/api/scan-status': lambda h, q: scan_status(app.tvh),
+        '/api/scan-dups': lambda h, q: scan_duplicates(app.tvh),
         '/api/scan-result': lambda h, q: scan_result(app.tvh),
         '/api/channels': lambda h, q: channel_list(app.tvh),
         '/api/ads': lambda h, q: app.ads.summary(),
