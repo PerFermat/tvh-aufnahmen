@@ -396,3 +396,7 @@ td.acts{white-space:nowrap;text-align:right;vertical-align:top}td.acts>*{margin:
 .updlist{margin:4px 0 8px;padding-left:20px;max-height:40vh;overflow:auto}
 .updnotes{white-space:pre-wrap;max-height:40vh;overflow:auto;margin-bottom:8px}
 .tag.arch{opacity:.75;font-style:italic}
+/* Live-TV: laufende Aufnahme – roter Punkt vor der Sendernummer */
+.recdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:middle;
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 25%,transparent);animation:recpulse 2s ease-in-out infinite}
+@keyframes recpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--bad) 10%,transparent)}}

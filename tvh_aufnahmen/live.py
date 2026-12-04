@@ -5,7 +5,7 @@ import time
 import urllib.parse
 
 from .i18n import _
-from .tvh import icon_url
+from .tvh import icon_url, running_recordings
 
 EPG_HOURS = 8  # so weit voraus werden Sendungen geladen
 LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
@@ -33,6 +33,9 @@ def live_channels(tvh, archive=None, upcoming=3):
             if key[0] and key[0] not in have and key not in seen and e.get('stop', 0) > now:
                 seen.add(key)
                 events.setdefault(key[0], []).append(_brief(e, archived=True))
+    rec = {}  # Sender → Titel der laufenden Aufnahme(n)
+    for r in running_recordings(tvh):
+        rec.setdefault(r.get('channel'), []).append(r.get('disp_title') or '')
     chans = []
     for c in tvh.call('channel/grid', limit=100000).get('entries', []):
         if not c.get('enabled', True):
@@ -42,7 +45,7 @@ def live_channels(tvh, archive=None, upcoming=3):
         chans.append({'uuid': c['uuid'], 'name': c.get('name') or '', 'number': c.get('number') or 0,
                       'tagids': c.get('tags') or [],
                       'icon': icon_url(c),
-                      'now': current, 'next': evs[1 if current else 0:][:upcoming]})
+                      'now': current, 'next': evs[1 if current else 0:][:upcoming], 'rec': rec.get(c['uuid'])})
     chans.sort(key=lambda c: (c['number'] or 1 << 30, c['name'].lower()))
     return {'time': now, 'channels': chans}
 

@@ -15,8 +15,9 @@ function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),no
  $('#lcount').textContent=L('live.count',{n:list.length,total:LIVE.channels.length});
  $('#lbody').innerHTML=list.map(c=>{const n=c.now,p=n?Math.min(100,Math.max(0,(now-n.start)/(n.stop-n.start)*100)):0;
   // Spalten: Nr. | Logo | Sender | Zeit | laufende Sendung | danach | Abspielen (auf dem Handy: Nr./Zeit inline)
-  return `<tr><td class="lnr">${c.number||''}</td><td class="logo">${c.icon?`<img src="${c.icon}" alt="" loading="lazy">`:''}</td>
- <td class="lname"><span class="mnum">${c.number?c.number+' ':''}</span><b>${esc(c.name)}</b></td>
+  const rec=c.rec?`<span class="recdot" title="${esc(L('live.recording',{t:c.rec.join(', ')}))}"></span>`:'';
+  return `<tr><td class="lnr">${rec}${c.number||''}</td><td class="logo">${c.icon?`<img src="${c.icon}" alt="" loading="lazy">`:''}</td>
+ <td class="lname"><span class="mnum">${rec}${c.number?c.number+' ':''}</span><b>${esc(c.name)}</b></td>
  <td class="ltime">${n?`${hm(n.start)}–${hm(n.stop)}`:''}</td>
  <td>${n?`<a class="evl" onclick="showEvent(${n.eventId})" title="${L('common.details')}"><b>${esc(
   n.title)}</b></a> <span class="muted mtime">${hm(n.start)}–${hm(n.stop)}</span>${n.archived?
