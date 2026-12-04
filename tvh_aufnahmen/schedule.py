@@ -1,0 +1,180 @@
+"""Aufnahmen planen: einzeln aus dem Programm oder von Hand, Tuner-Konflikte mit Ausweichterminen,
+geplante Aufnahmen ansehen, bearbeiten, überspringen und löschen."""
+import json
+import time
+
+from .epg import check_uuid, repeats, upcoming_entries
+from .i18n import _
+
+
+def record_event(tvh, event_id, config_uuid=''):
+    res = tvh.call('dvr/entry/create_by_event', event_id=int(event_id), config_uuid=config_uuid or '')
+    uuids = res.get('uuid') or []
+    if not uuids:
+        raise ValueError(_('srv.rec_not_created'))
+    uuid = uuids[0] if isinstance(uuids, list) else uuids
+    c = conflicts(tvh)
+    return {'uuid': uuid, 'conflict': next((g for g in c['groups'] if uuid in g['uuids']), None), 'tuners': c['tuners']}
+
+
+def record_manual(tvh, lang, req):
+    """Aufnahme von Hand: fester Sender, Titel und Zeitraum (ohne Programmdaten)."""
+    title = (req.get('title') or '').strip()
+    start, stop = int(req.get('start') or 0), int(req.get('stop') or 0)
+    if not title:
+        raise ValueError(_('srv.need_title'))
+    if not req.get('channel'):
+        raise ValueError(_('srv.need_channel'))
+    if stop <= start:
+        raise ValueError(_('srv.end_after_start'))
+    if stop <= time.time():
+        raise ValueError(_('srv.end_in_past'))
+    if stop - start > 12 * 3600:
+        raise ValueError(_('srv.too_long'))
+    conf = {'enabled': True, 'channel': req['channel'], 'start': start, 'stop': stop, 'title': {lang: title},
+            'comment': 'von Hand angelegt', 'start_extra': max(0, int(req.get('start_extra') or 0)),
+            'stop_extra': max(0, int(req.get('stop_extra') or 0))}
+    if (req.get('subtitle') or '').strip():
+        conf['subtitle'] = {lang: req['subtitle'].strip()}
+    if req.get('config'):
+        conf['config_name'] = req['config']
+    uuid = tvh.call('dvr/entry/create', conf=json.dumps(conf)).get('uuid')
+    if not uuid:
+        raise ValueError(_('srv.manual_not_created'))
+    c = conflicts(tvh)
+    return {'uuid': uuid, 'conflict': next((g for g in c['groups'] if uuid in g['uuids']), None), 'tuners': c['tuners']}
+
+
+def tuner_context(tvh):
+    """Anzahl der Tuner und Transponder je Sender – Grundlage für die Konfliktprüfung."""
+    tuners = len(tvh.call('status/inputs').get('entries', [])) or 1
+    svc_mux = {s['uuid']: s.get('multiplex_uuid') for s in
+               tvh.call('mpegts/service/grid', limit=100000, all=1).get('entries', [])}
+    chan_mux = {c['uuid']: next((svc_mux.get(u) for u in c.get('services', []) if svc_mux.get(u)), c['uuid'])
+                for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', [])}
+    return tuners, chan_mux
+
+
+def conflicts(tvh, entries=None, ctx=None):
+    """Zeiten, in denen mehr Transponder gleichzeitig gebraucht werden, als es Tuner gibt.
+    Mehrere Sender auf demselben Transponder teilen sich einen Tuner. Vor- und Nachlauf zählen mit."""
+    entries = upcoming_entries(tvh) if entries is None else entries
+    tuners, chan_mux = ctx or tuner_context(tvh)
+    span = lambda e: (e.get('start_real') or e.get('start') or 0, e.get('stop_real') or e.get('stop') or 0)
+    active = [e for e in entries if e.get('enabled', True) is not False]
+    groups = []
+    for t in sorted({span(e)[0] for e in active}):
+        now = [e for e in active if span(e)[0] <= t < span(e)[1]]
+        muxes = {chan_mux.get(e.get('channel'), e.get('channel')) for e in now}
+        if len(muxes) > tuners:
+            uu = sorted(e['uuid'] for e in now)
+            if not groups or groups[-1]['uuids'] != uu:
+                groups.append({'start': t, 'uuids': uu, 'titles': [e.get('disp_title') or '' for e in now],
+                               'muxes': len(muxes)})
+    return {'tuners': tuners, 'groups': groups, 'uuids': sorted({u for g in groups for u in g['uuids']})}
+
+
+def upcoming(tvh):
+    out = []
+    for e in upcoming_entries(tvh):
+        out.append({k: e.get(k) for k in ('uuid', 'disp_title', 'disp_subtitle', 'channelname', 'start', 'stop',
+                                          'start_real', 'stop_real', 'sched_status', 'status', 'autorec',
+                                          'autorec_caption', 'enabled', 'config_name', 'broadcast')})
+    out.sort(key=lambda e: e.get('start') or 0)
+    c = conflicts(tvh)
+    for e in out:
+        e['conflict'] = e['uuid'] in c['uuids']
+    return {'upcoming': out, 'tuners': c['tuners'], 'conflicts': c['groups']}
+
+
+def alternatives(tvh, archive, uuid):
+    """Ausweichtermine für eine geplante Aufnahme: weitere Ausstrahlungen derselben Sendung (siehe repeats),
+    jeweils mit der Angabe, ob sie mit den übrigen Aufnahmen ohne Konflikt aufgenommen werden könnten."""
+    entries = upcoming_entries(tvh)
+    entry = next((e for e in entries if e['uuid'] == check_uuid(uuid)), None)
+    if not entry:
+        raise ValueError(_('srv.not_scheduled'))
+    if not entry.get('broadcast'):
+        return {'title': entry.get('disp_title'), 'alternatives': []}
+    pre = (entry.get('start') or 0) - (entry.get('start_real') or entry.get('start') or 0)
+    post = (entry.get('stop_real') or entry.get('stop') or 0) - (entry.get('stop') or 0)
+    others = [e for e in entries if e['uuid'] != entry['uuid']]
+    ctx = tuner_context(tvh)
+    out = []
+    for r in repeats(tvh, archive, entry['broadcast'])['repeats']:
+        if r['planned']:
+            continue
+        probe = {'uuid': '-', 'channel': r['channelUuid'], 'start_real': r['start'] - pre, 'stop_real': r['stop'] + post,
+                 'disp_title': r['title']}
+        clash = [g for g in conflicts(tvh, others + [probe], ctx)['groups'] if '-' in g['uuids']]
+        out.append(dict(r, free=not clash, clash=sorted({t for g in clash for t in g['titles'] if t != r['title']})))
+    return {'title': entry.get('disp_title'), 'alternatives': out}
+
+
+def move_recording(tvh, uuid, event_id):
+    """Aufnahme auf eine andere Ausstrahlung verlegen: neue anlegen (gleiches Profil), die alte löschen –
+    stammt sie aus einer Serienaufnahme, wird sie nur abgeschaltet, sonst legt die Serienaufnahme sie neu an."""
+    entry = next((e for e in upcoming_entries(tvh) if e['uuid'] == check_uuid(uuid)), None)
+    if not entry:
+        raise ValueError(_('srv.not_scheduled'))
+    if entry.get('sched_status') == 'recording':
+        raise ValueError(_('srv.already_recording'))
+    res = record_event(tvh, event_id, entry.get('config_name') or '')
+    if entry.get('autorec'):
+        tvh.call('idnode/save', node=json.dumps({'uuid': entry['uuid'], 'enabled': False}))
+    else:
+        tvh.call('idnode/delete', uuid=entry['uuid'])
+    return res
+
+
+def upcoming_cancel(tvh, uuid):
+    """Einen geplanten Termin löschen; eine laufende Aufnahme wird gestoppt (Datei bleibt)."""
+    uuid = check_uuid(uuid)
+    entry = next((e for e in upcoming_entries(tvh) if e['uuid'] == uuid), None)
+    if not entry:
+        raise ValueError(_('srv.not_scheduled'))
+    if entry.get('sched_status') == 'recording':
+        tvh.call('dvr/entry/stop', uuid=uuid)
+        return {'stopped': uuid}
+    if entry.get('autorec'):
+        # Gelöscht würde die Serienaufnahme den Termin gleich wieder anlegen – abgeschaltet bleibt er übersprungen.
+        tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': False}))
+        return {'disabled': uuid}
+    tvh.call('idnode/delete', uuid=uuid)  # geplant, noch keine Datei
+    return {'deleted': uuid}
+
+
+# Was sich an einem geplanten Termin ändern lässt (Titel und Zeiten nicht – die kommen aus dem Programm)
+UPCOMING_EDIT = ('directory', 'config_name', 'pri', 'start_extra', 'stop_extra', 'retention', 'removal', 'comment')
+
+
+def _upcoming_check(tvh, uuid):
+    uuid = check_uuid(uuid)
+    if not any(e['uuid'] == uuid for e in upcoming_entries(tvh)):
+        raise ValueError(_('srv.not_scheduled'))
+    return uuid
+
+
+def upcoming_load(tvh, uuid):
+    """Die änderbaren Werte eines geplanten Termins."""
+    res = tvh.call('idnode/load', uuid=_upcoming_check(tvh, uuid)).get('entries') or []
+    if not res:
+        raise ValueError(_('srv.not_scheduled'))
+    return {p['id']: p.get('value') for p in res[0]['params'] if p['id'] in UPCOMING_EDIT}
+
+
+def upcoming_save(tvh, req):
+    """Geplanten Termin ändern, z. B. den Ordner. Nur die Felder aus UPCOMING_EDIT."""
+    node = {k: v for k, v in req.items() if k in UPCOMING_EDIT}
+    node['uuid'] = _upcoming_check(tvh, req.get('uuid'))
+    tvh.call('idnode/save', node=json.dumps(node))
+    return {'uuid': node['uuid']}
+
+
+def upcoming_enable(tvh, uuid):
+    """Einen übersprungenen Termin einer Serienaufnahme wieder aufnehmen."""
+    uuid = check_uuid(uuid)
+    if not any(e['uuid'] == uuid for e in upcoming_entries(tvh)):
+        raise ValueError(_('srv.not_scheduled'))
+    tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': True}))
+    return {'enabled': uuid}

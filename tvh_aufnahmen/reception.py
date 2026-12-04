@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 
-from .epg import tuner_context
+from .schedule import tuner_context
 
 PATH = os.path.expanduser('~/.cache/tvh-aufnahmen/empfang.sqlite')
 KEEP_DAYS = 60

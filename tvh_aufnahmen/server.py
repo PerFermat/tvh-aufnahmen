@@ -9,20 +9,20 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from . import i18n
+from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
-from .epg import (alternatives, autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, check_uuid,
-                  class_form, epg_day, epg_search, event_detail, move_recording, poster_status, record_event,
-                  record_manual, repeats, upcoming, upcoming_cancel, upcoming_enable, upcoming_load,
-                  upcoming_save)
+from .epg import check_uuid, epg_day, epg_search, event_detail, poster_status, repeats
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
-from .status import status
 from .scan import scan_add, scan_cancel, scan_delete, scan_result, scan_start, scan_status
+from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
+                       upcoming_enable, upcoming_load, upcoming_save)
 from .state import build_state
+from .status import status
 from .thumbs import thumbnail
 from .transfer import export_all, plan_import
 from .tvh import entry_info
