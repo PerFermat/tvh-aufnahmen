@@ -168,8 +168,8 @@ async function renderCable(){let r;try{r=await api('/api/cable')}catch(e){return
   <form class="ed" onsubmit="event.preventDefault();cableStart(this)" oninput="cableCount(this)">
   ${r.networks.length>1?`<label class="wide">${L('cab.network')}<select name="network">${r.networks.map(x=>`<option value="${x.uuid}">${esc(x.name)} (${x.muxes})</option>`).join('')}</select></label>`
    :`<input type="hidden" name="network" value="${n.uuid}">`}
-  <label>${L('cab.from')}<input type="number" name="from" step="0.25" min="40" max="900" value="${n.raster}"></label>
-  <label>${L('cab.to')}<input type="number" name="to" step="0.25" min="40" max="900" value="858"></label>
+  <label>${L('cab.from')}<input type="number" name="from" step="any" min="40" max="1006" value="${n.raster}"></label>
+  <label>${L('cab.to')}<input type="number" name="to" step="any" min="40" max="1006" value="${n.top}"></label>
   <label>${L('cab.step')}<input type="number" name="step" step="0.25" min="1" max="16" value="8"></label>
   <label>${L('cab.srs')}<input name="srs" value="${n.symbolrate}" placeholder="6900, 6875"></label>
   <div class="wide"><span class="muted">${L('cab.mod')}:</span> ${['QAM/256','QAM/64','QAM/128','QAM/AUTO'].map(m=>`<label class="chk"><input type="checkbox" name="mod" value="${m}" ${m==n.modulation?'checked':''}> ${m=='QAM/AUTO'?L('cab.auto'):m}</label>`).join('')}</div>

@@ -22,8 +22,10 @@ NEAR = 2_000_000  # Hz: so nah an einem vorhandenen Transponder gilt die Frequen
 
 def networks(tvh):
     """Kabelnetze in TVHeadend (leer, wenn es keine gibt – dann zeigt die Oberfläche den Abschnitt nicht).
-    raster: Start des 8-MHz-Rasters, das die vorhandenen Transponder nutzen (z. B. 114 oder 113 MHz) – so
-    treffen die Versuche die Kanalmitten des Anbieters; dazu die häufigste Symbolrate und Modulation."""
+    raster: Start des 8-MHz-Rasters, das die vorhandenen Transponder nutzen, auf kHz genau (z. B. 114, 113 oder
+    114,25 MHz) – so treffen die Versuche die Kanalmitten des Anbieters; top: Obergrenze, mindestens 858 MHz,
+    höher, wenn das Netz schon höhere Frequenzen nutzt (DOCSIS 3.1 bis etwa 1 GHz); dazu die häufigste
+    Symbolrate und Modulation."""
     out, muxes = [], grid(tvh, 'mpegts/mux/grid')
     for n in grid(tvh, 'mpegts/network/grid'):
         entry = (tvh.call('idnode/load', uuid=n['uuid']).get('entries') or [{}])[0]
@@ -31,11 +33,12 @@ def networks(tvh):
             continue
         mine = [m for m in muxes if m.get('network_uuid') == n['uuid'] and m.get('frequency')]
         common = lambda vals: max(set(vals), key=vals.count) if vals else None
-        off = common([round(m['frequency'] / 1e6) % 8 for m in mine])
+        off = common([round(m['frequency'] / 1000) % 8000 for m in mine])  # kHz im 8-MHz-Raster
         sr = common([round((m.get('symbolrate') or 0) / 1000) for m in mine if m.get('symbolrate')])
         mod = common([m.get('constellation') for m in mine if m.get('constellation') in MODULATIONS])
         out.append({'uuid': n['uuid'], 'name': n.get('networkname') or '', 'muxes': len(mine),
-                    'raster': 110 + (off - 110) % 8 if off is not None else 114, 'symbolrate': sr or 6900,
+                    'raster': (110000 + (off - 110000) % 8000) / 1000 if off is not None else 114,
+                    'top': max([858] + [round(m['frequency'] / 1e6, 3) for m in mine]), 'symbolrate': sr or 6900,
                     'modulation': mod or 'QAM/256'})
     return out
 
@@ -72,6 +75,8 @@ def start(tvh, req):
     if net not in nets:
         raise ValueError(_('cab.no_network'))
     try:
+        if not 40 <= float(req.get('from', 114)) <= float(req.get('to', 858)) <= 1006:
+            raise ValueError
         freqs = frequencies(req.get('from', 114), req.get('to', 858), req.get('step', 8))
         rates = sorted({int(float(r)) for r in req.get('symbolrates') or [] if 1000 <= float(r) <= 7500})
     except (TypeError, ValueError):
