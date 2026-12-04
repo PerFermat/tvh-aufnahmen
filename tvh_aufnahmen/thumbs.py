@@ -40,7 +40,8 @@ def thumbnail(filename, size='small'):
         tmp = out + '.tmp.jpg'
         try:
             subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(pos), '-i', filename, '-frames:v', '1',
-                            '-vf', 'yadif=0,scale=%d:-2' % width, '-q:v', '4' if width > 320 else '5', '-y', tmp], capture_output=True, timeout=90)
+                            '-vf', 'yadif=0,scale=%d:-2' % width, '-q:v', '4' if width > 320 else '5', '-y', tmp],
+                           capture_output=True, timeout=90)
         except subprocess.SubprocessError:
             pass
         if os.path.exists(tmp) and os.path.getsize(tmp):

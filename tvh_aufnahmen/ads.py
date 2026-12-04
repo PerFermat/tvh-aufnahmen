@@ -265,7 +265,8 @@ class Ads:
         return None, None, False
 
     def finish(self, uuid, code, work, fn):
-        edl = next((os.path.join(work, n) for n in os.listdir(work) if n.endswith('.edl')), None) if os.path.isdir(work) else None
+        edl = (next((os.path.join(work, n) for n in os.listdir(work) if n.endswith('.edl')), None)
+               if os.path.isdir(work) else None)
         duration, offset = probe(fn)[:2]
         ads = read_edl(edl) if edl else []
         res = {'at': int(time.time()), 'duration': duration, 'offset': offset, 'ads': ads}

@@ -106,7 +106,8 @@ def live_source(tvh, channel_uuid):
         raise ValueError(_('srv.no_stream_url'))
     url = re.sub(r'([?&]profile=)[^&\s]*', r'\1pass', m.group(1))
     video, teletext = '', None
-    chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', []) if c['uuid'] == channel_uuid), None)
+    chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', [])
+                 if c['uuid'] == channel_uuid), None)
     for svc in (chan or {}).get('services', []):
         for s in tvh.call('service/streams', uuid=svc).get('streams', []):
             if s.get('type') in ('H264', 'MPEG2VIDEO', 'HEVC') and not video:

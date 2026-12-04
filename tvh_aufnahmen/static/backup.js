@@ -27,21 +27,28 @@ async function renderAutoBackup(){let j;try{j=await api('/api/jobs')}catch(e){$(
   <label class="wide">${L('bk.dir')}<input name="dir" value="${esc(b.dir)}"></label>
   <label>${L('bk.time')}<input type="time" name="time" value="${pad(b.hour)}:${pad(b.minute)}" required></label>
   <label>${L('bk.keep')}<input type="number" name="keep" min="1" max="365" value="${b.keep}"></label>
-  <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><button type="button" class="b sec" onclick="backupNow(this)">${L('bk.now')}</button>
-   <span class="muted">${st?(st.ok?L('bk.last',{t:fmt(st.ts),mb:(st.size/1048576).toFixed(1)}):`<span class="bad-t">${L('bk.last_failed',{t:fmt(st.ts),err:esc(st.error)})}</span>`):L('bk.none_yet')}</span></div></form>
- ${j.backups.length?`<details style="margin-top:8px"><summary class="muted">${L('bk.existing',{n:j.backups.length})}</summary><table class="bars">${j.backups.map(x=>`<tr><td>${esc(x.name)}</td><td class="muted">${fmt(x.mtime)}</td><td style="text-align:right">${(x.size/1048576).toFixed(1)} MB</td></tr>`).join('')}</table>
+  <div class="wide bar" style="margin:0"><button class="b">${L(
+   'common.save')}</button><button type="button" class="b sec" onclick="backupNow(this)">${L('bk.now')}</button>
+   <span class="muted">${st?(st.ok?L('bk.last',{t:fmt(st.ts),mb:(st.size/1048576).toFixed(1)}):`<span class="bad-t">${L(
+    'bk.last_failed',{t:fmt(st.ts),err:esc(st.error)})}</span>`):L('bk.none_yet')}</span></div></form>
+ ${j.backups.length?`<details style="margin-top:8px"><summary class="muted">${L('bk.existing',{n:
+  j.backups.length})}</summary><table class="bars">${j.backups.map(x=>`<tr><td>${esc(x.name)}</td><td class="muted">${fmt(
+  x.mtime)}</td><td style="text-align:right">${(x.size/1048576).toFixed(1)} MB</td></tr>`).join('')}</table>
   <p class="muted small">${L('bk.existing_hint')}</p></details>`:''}
  <h3>${L('st.archive')}</h3>
  <p class="muted">${L('bk.arch_hint',{f:'<code>epg-archiv.sqlite</code>'})}
  ${j.archive_copy?L('bk.arch_last',{t:fmt(j.archive_copy.mtime),mb:(j.archive_copy.size/1048576).toFixed(1)}):L('bk.arch_none')}</p>
- ${j.archive_copy?`<div class="bar" style="margin:0"><button class="b sec" onclick="restoreArchive(this)" title="${L('bk.arch_restore_tip')}">${L('bk.arch_restore')}</button></div>`:''}`}
+ ${j.archive_copy?`<div class="bar" style="margin:0"><button class="b sec" onclick="restoreArchive(this)" title="${L(
+  'bk.arch_restore_tip')}">${L('bk.arch_restore')}</button></div>`:''}`}
 async function restoreArchive(btn){if(!confirm(L('bk.arch_confirm')))return;
- btn.disabled=true;try{const r=await api('/api/archive-restore',{});msg(r.added?L('bk.arch_added',{n:nfmt(r.added)}):L('bk.arch_complete'),true)}catch(e){msg(e.message)}btn.disabled=false}
+ btn.disabled=true;try{const r=await api('/api/archive-restore',{});
+  msg(r.added?L('bk.arch_added',{n:nfmt(r.added)}):L('bk.arch_complete'),true)}catch(e){msg(e.message)}btn.disabled=false}
 async function saveAutoBackup(f){const [h,m]=f.time.value.split(':').map(Number),j=await api('/api/jobs').catch(()=>null);
  try{await api('/api/jobs',{autobackup:{enabled:f.enabled.checked,dir:f.dir.value,hour:h,minute:m,keep:+f.keep.value},notify:j?j.notify:{}});
   msg(L('bk.auto_saved'),true);renderAutoBackup()}catch(e){msg(e.message)}}
 async function backupNow(btn){btn.disabled=true;btn.textContent=L('bk.saving');
- try{const r=await api('/api/backup-now',{});msg(L('bk.done',{f:r.file,mb:(r.size/1048576).toFixed(1),amb:((r.archive||0)/1048576).toFixed(1)}),true)}catch(e){msg(e.message)}
+ try{const r=await api('/api/backup-now',{});
+  msg(L('bk.done',{f:r.file,mb:(r.size/1048576).toFixed(1),amb:((r.archive||0)/1048576).toFixed(1)}),true)}catch(e){msg(e.message)}
  renderAutoBackup()}
 async function backupDownload(form){const f=Object.fromEntries(new FormData(form)),st=$('#bk');st.textContent=L('bk.creating');
  try{const r=await fetch('/api/backup',{method:'POST',body:JSON.stringify({password:f.password,epg:!!f.epg})});
@@ -53,7 +60,8 @@ async function backupDownload(form){const f=Object.fromEntries(new FormData(form
 function restoreUpload(force){const f=$('#rs').files[0];if(!f)return msg(L('bk.choose_file'));
  if(!force&&!confirm(L('bk.restore_confirm',{f:f.name})))return;
  const pr=$('#rp'),x=new XMLHttpRequest();x.open('POST','/api/restore'+(force?'?force=1':''));
- x.upload.onprogress=e=>{if(e.lengthComputable)pr.textContent=L('bk.uploading',{p:Math.round(e.loaded/e.total*100)})+(e.loaded==e.total?' – '+L('bk.restoring'):'')};
+ x.upload.onprogress=e=>{if(e.lengthComputable)pr.textContent=L('bk.uploading',{p:Math.round(e.loaded/e.total*100)})+(
+  e.loaded==e.total?' – '+L('bk.restoring'):'')};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}pr.textContent='';
   if(x.status!=200)return msg(j.error||L('common.error',{err:x.status}));
   if(j.confirm){if(confirm(j.confirm))restoreUpload(true);return}
@@ -66,11 +74,17 @@ const ACTIONABLE=['new','adjust'];
 function showImport(result,done){
  $('#imp').innerHTML=Object.keys(SECT).map(k=>{const items=result[k]||[],c={};items.forEach(i=>c[i.action]=(c[i.action]||0)+1);
   const todo=items.filter(i=>i.action!='exists');
-  return `<div style="margin:12px 0"><label style="font-weight:600">${done?'':`<input type="checkbox" class="ims" value="${k}" ${items.some(i=>ACTIONABLE.includes(i.action))?'checked':'disabled'}> `}${SECT[k]}</label>
+  return `<div style="margin:12px 0"><label style="font-weight:600">${done?'':
+   `<input type="checkbox" class="ims" value="${k}" ${items.some(i=>ACTIONABLE.includes(i.action))?'checked':
+   'disabled'}> `}${SECT[k]}</label>
   <span class="muted"> – ${Object.entries(c).map(([a,n])=>n+' '+L('imp.'+a)).join(', ')||L('bk.nothing_in_export')}</span>
-  ${todo.length?`<details><summary class="muted">${L('common.details')} (${todo.length})</summary><table>${todo.map(i=>`<tr><td>${esc(i.label)}</td><td><span class="tag">${esc(L('imp.'+i.action))}</span></td><td class="muted f">${esc(i.detail)}</td></tr>`).join('')}</table></details>`:''}</div>`}).join('')
+  ${todo.length?`<details><summary class="muted">${L('common.details')} (${todo.length})</summary><table>${todo.map(i=>
+   `<tr><td>${esc(i.label)}</td><td><span class="tag">${esc(L('imp.'+i.action))}</span></td><td class="muted f">${esc(
+   i.detail)}</td></tr>`).join('')}</table></details>`:''}</div>`}).join('')
   +(done?'':`<button class="b" onclick="importApply()">${L('bk.apply')}</button>`)}
-async function importApply(){const sections=[...document.querySelectorAll('.ims:checked')].map(c=>c.value);if(!sections.length)return msg(L('common.nothing_selected'));
+async function importApply(){const sections=[...document.querySelectorAll('.ims:checked')].map(c=>c.value);
+ if(!sections.length)return msg(L('common.nothing_selected'));
  if(!confirm(L('bk.apply_confirm',{s:sections.map(s=>SECT[s]).join(', ')})))return;
  $('#imp').insertAdjacentHTML('beforeend',`<p class="muted">${L('bk.applying')}</p>`);
- try{const result=await api('/api/import-apply',{data:IMP.data,sections});IMP={result,done:true};showImport(result,true);msg(L('bk.import_done'),true);load()}catch(e){msg(e.message)}}
+ try{const result=await api('/api/import-apply',{data:IMP.data,sections});IMP={result,done:true};showImport(result,true);
+  msg(L('bk.import_done'),true);load()}catch(e){msg(e.message)}}

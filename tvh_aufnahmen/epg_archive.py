@@ -33,7 +33,8 @@ class EpgArchive:
         self.folder = folder
         self.lock = threading.Lock()
         os.makedirs(folder, exist_ok=True)
-        self.db = sqlite3.connect(os.path.join(folder, 'epg.sqlite'), check_same_thread=False, uri=True)  # uri: Sicherungskopie schreibgeschützt anhängen
+        # uri: die Sicherungskopie lässt sich schreibgeschützt anhängen (merge_from)
+        self.db = sqlite3.connect(os.path.join(folder, 'epg.sqlite'), check_same_thread=False, uri=True)
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.execute('PRAGMA synchronous=NORMAL')
         self.db.execute('''CREATE TABLE IF NOT EXISTS events (
@@ -47,7 +48,8 @@ class EpgArchive:
 
     def migrate(self):
         """Tagesdateien aus der Zeit vor der Datenbank übernehmen und danach löschen."""
-        for path in sorted(glob.glob(os.path.join(self.folder, '*.json')) + glob.glob(os.path.join(self.folder, '*.json.gz'))):
+        old = glob.glob(os.path.join(self.folder, '*.json')) + glob.glob(os.path.join(self.folder, '*.json.gz'))
+        for path in sorted(old):
             try:
                 with (gzip.open if path.endswith('.gz') else open)(path, 'rt', encoding='utf-8') as f:
                     day = json.load(f)

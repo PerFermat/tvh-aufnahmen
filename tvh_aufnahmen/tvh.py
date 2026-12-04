@@ -48,7 +48,8 @@ class Tvh:
         Bei vielen gleichzeitigen Anfragen (z. B. alle Senderlogos) überschreitet er sonst die Grenze von 5 und
         jede weitere Anfrage scheitert mit „digest auth failed“, bis das Programm neu startet."""
         if not hasattr(self.local, 'opener'):
-            handlers = [Utf8DigestAuthHandler(self.mgr), urllib.request.HTTPBasicAuthHandler(self.mgr)] if self.mgr else []
+            handlers = ([Utf8DigestAuthHandler(self.mgr), urllib.request.HTTPBasicAuthHandler(self.mgr)]
+                        if self.mgr else [])
             self.local.opener = urllib.request.build_opener(*handlers)
         return self.local.opener
 

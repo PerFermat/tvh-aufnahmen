@@ -76,7 +76,8 @@ def tag_delete(tvh, uuid):
 
 def tag_toggle(tvh, tag, channel, on):
     """Sender in eine Liste aufnehmen oder herausnehmen."""
-    ch = next((c for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', []) if c['uuid'] == channel), None)
+    ch = next((c for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
+               if c['uuid'] == channel), None)
     if not ch:
         raise ValueError(_('chn.unknown'))
     tags = [t for t in ch.get('tags') or [] if t != tag] + ([tag] if on else [])

@@ -104,7 +104,8 @@ def alternatives(tvh, archive, uuid):
     for r in repeats(tvh, archive, entry['broadcast'])['repeats']:
         if r['planned']:
             continue
-        probe = {'uuid': '-', 'channel': r['channelUuid'], 'start_real': r['start'] - pre, 'stop_real': r['stop'] + post,
+        probe = {'uuid': '-', 'channel': r['channelUuid'], 'start_real': r['start'] - pre,
+                 'stop_real': r['stop'] + post,
                  'disp_title': r['title']}
         clash = [g for g in conflicts(tvh, others + [probe], ctx)['groups'] if '-' in g['uuids']]
         out.append(dict(r, free=not clash, clash=sorted({t for g in clash for t in g['titles'] if t != r['title']})))

@@ -175,7 +175,8 @@ class Auth:
             token = secrets.token_urlsafe(32)
             now = time.time()
             self.sessions = {k: s for k, s in self.sessions.items() if s['exp'] > now}  # Abgelaufene weg
-            self.sessions[hashlib.sha256(token.encode()).hexdigest()] = {'user': name.strip(), 'exp': now + SESSION_DAYS * 86400}
+            self.sessions[hashlib.sha256(token.encode()).hexdigest()] = {'user': name.strip(),
+                                                                          'exp': now + SESSION_DAYS * 86400}
             self.save()
         return self.cookie(handler, token, SESSION_DAYS * 86400)
 
@@ -190,7 +191,8 @@ class Auth:
     @staticmethod
     def cookie(handler, token, max_age):
         secure = (handler.headers.get('X-Forwarded-Proto') or '').lower() == 'https'
-        return '%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (COOKIE, token, max_age, '; Secure' if secure else '')
+        return '%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (COOKIE, token, max_age,
+                                                                         '; Secure' if secure else '')
 
     def save(self):
         os.makedirs(os.path.dirname(SESSIONS), exist_ok=True)

@@ -21,25 +21,34 @@ async function renderChannels(){if(!CHN){$('#main').innerHTML=`<p class="muted">
 // Liste anklicken = Bearbeiten: Kacheln der Liste sind markiert, ein Klick nimmt einen Sender auf oder heraus
 let CHTAG='';
 function chTagBar(){const b=$('#tagbar');if(!b)return;const own=TAGS.filter(t=>t.own),act=TAGS.find(t=>t.uuid==CHTAG);
- b.innerHTML=`<span class="muted">${L('chn.lists')}</span> ${own.map(t=>`<button class="b sec sm${t.uuid==CHTAG?' on':''}" onclick="chTagPick('${t.uuid}')">★ ${esc(t.name)} <span class="muted">(${t.count})</span></button>`).join(' ')}
+ b.innerHTML=`<span class="muted">${L('chn.lists')}</span> ${own.map(t=>`<button class="b sec sm${t.uuid==CHTAG?' on':
+  ''}" onclick="chTagPick('${t.uuid}')">★ ${esc(t.name)} <span class="muted">(${t.count})</span></button>`).join(' ')}
   <button class="b sec sm" onclick="chTagNew()">＋ ${L('chn.list_new')}</button>
-  ${act?`<span class="muted">${L('chn.list_edit',{name:esc(act.name)})}</span> <button class="b sec sm" onclick="chTagPick('')">${L('chn.list_done')}</button> <button class="b bad sm" onclick="chTagDel('${act.uuid}')">${L('chn.list_delete')}</button>`:''}`;
+  ${act?`<span class="muted">${L('chn.list_edit',{name:esc(
+   act.name)})}</span> <button class="b sec sm" onclick="chTagPick('')">${L(
+   'chn.list_done')}</button> <button class="b bad sm" onclick="chTagDel('${act.uuid}')">${L('chn.list_delete')}</button>`:''}`;
  $('#chgrid')?.classList.toggle('tagmode',!!act)}
 function chTagPick(u){CHTAG=CHTAG==u?'':u;chTagBar();chDraw()}
 async function chTagNew(){const name=prompt(L('chn.list_ask'));if(!name)return;
- try{TAGS=(await api('/api/tag-create',{name})).tags;const t=TAGS.find(x=>x.name==name.trim());CHTAG=t?t.uuid:'';chTagBar();chDraw();msg(L('chn.list_created',{name}),true)}catch(e){msg(e.message)}}
+ try{TAGS=(await api('/api/tag-create',{name})).tags;const t=TAGS.find(x=>x.name==name.trim());CHTAG=t?t.uuid:'';chTagBar();
+  chDraw();msg(L('chn.list_created',{name}),true)}catch(e){msg(e.message)}}
 async function chTagDel(u){const t=TAGS.find(x=>x.uuid==u);if(!confirm(L('chn.list_del_confirm',{name:t.name})))return;
- try{TAGS=(await api('/api/tag-delete',{uuid:u})).tags;CHN.forEach(c=>c.tags=c.tags.filter(x=>x!=u));CHTAG='';if(CHL==u){CHL='';store('chlist','')}chTagBar();chDraw()}catch(e){msg(e.message)}}
+ try{TAGS=(await api('/api/tag-delete',{uuid:u})).tags;CHN.forEach(c=>c.tags=c.tags.filter(x=>x!=u));CHTAG='';if(CHL==u){CHL='';
+  store('chlist','')}chTagBar();chDraw()}catch(e){msg(e.message)}}
 let CHCLK=null;// Klick erst nach kurzer Pause auswerten – ein Doppelklick soll die Liste nicht zweimal umschalten
 addEventListener('click',e=>{const t=CHTAG&&cur=='channels'&&e.target.closest('#chgrid .chtile');if(!t)return;
  clearTimeout(CHCLK);if(e.detail>1)return;CHCLK=setTimeout(()=>chTagToggle(+t.dataset.i),260)});
 addEventListener('dblclick',()=>clearTimeout(CHCLK),true);
 async function chTagToggle(i){const c=CHN[i],on=!c.tags.includes(CHTAG);
- try{c.tags=(await api('/api/tag-toggle',{tag:CHTAG,channel:c.uuid,on})).tags;const t=TAGS.find(x=>x.uuid==CHTAG);if(t)t.count+=on?1:-1;chTagBar();chDraw()}catch(e){msg(e.message)}}
+ try{c.tags=(await api('/api/tag-toggle',{tag:CHTAG,channel:c.uuid,on})).tags;const t=TAGS.find(x=>x.uuid==CHTAG);
+  if(t)t.count+=on?1:-1;chTagBar();chDraw()}catch(e){msg(e.message)}}
 function chDraw(){const g=$('#chgrid');if(!g)return;
  const cnt={};CHN.forEach(c=>{if(c.number)cnt[c.number]=(cnt[c.number]||0)+1});
- g.innerHTML=CHN.map((c,i)=>{const dup=cnt[c.number]>1;return `<div class="chtile${c.number!=c.orig?' moved':''}${c.enabled?'':' off'}${dup?' dup':''}${CHTAG&&c.tags.includes(CHTAG)?' inl':''}" data-i="${i}" title="${esc(c.name)}${c.enabled?'':' · '+L('common.disabled')}${dup?' · '+L('chn.dup'):''}">
-  ${chGap(i)}<span class="cn">${c.number||'–'}</span>${c.icon?`<img src="${c.icon}" alt="" loading="lazy" draggable="false">`:''}<span class="nm">${esc(c.name)}</span>
+ g.innerHTML=CHN.map((c,i)=>{const dup=cnt[c.number]>1;return `<div class="chtile${c.number!=c.orig?' moved':
+  ''}${c.enabled?'':' off'}${dup?' dup':''}${CHTAG&&c.tags.includes(CHTAG)?' inl':''}" data-i="${i}" title="${esc(
+  c.name)}${c.enabled?'':' · '+L('common.disabled')}${dup?' · '+L('chn.dup'):''}">
+  ${chGap(i)}<span class="cn">${c.number||'–'}</span>${c.icon?
+   `<img src="${c.icon}" alt="" loading="lazy" draggable="false">`:''}<span class="nm">${esc(c.name)}</span>
   ${c.number!=c.orig?`<s class="old">${c.orig||'–'}</s>`:''}</div>`}).join('');
  const n=CHN.filter(c=>c.number!=c.orig).length;
  $('#chsave').textContent=n?L('chn.save_n',{n}):L('chn.save');$('#chsave').disabled=!n;
@@ -49,7 +58,8 @@ function chGap(i){const c=CHN[i],p=i?CHN[i-1].number:0;if(!c.number||(i&&!p)||c.
  const a=p+1,b=c.number-1;return `<i class="gapm" title="${L('chn.gap',{n:a==b?a:a+'–'+b})}"></i>`}
 // Suche: Treffer hervorheben, den ersten ins Bild holen
 function chFind(quiet){const g=$('#chgrid'),q=CHQ.trim().toLowerCase();if(!g)return;g.classList.toggle('q',!!q);let first=null;
- g.querySelectorAll('.chtile').forEach(t=>{const hit=!!q&&CHN[t.dataset.i].name.toLowerCase().includes(q);t.classList.toggle('hit',hit);if(hit&&!first)first=t});
+ g.querySelectorAll('.chtile').forEach(t=>{const hit=!!q&&CHN[t.dataset.i].name.toLowerCase().includes(
+  q);t.classList.toggle('hit',hit);if(hit&&!first)first=t});
  if(first&&!quiet)first.scrollIntoView({block:'center',behavior:'smooth'})}
 // ---------- Verschieben ----------
 let CHP=null;// Verschiebung, die auf die Antwort im Dialog wartet
@@ -67,7 +77,8 @@ function chMove(from,to){// to: Einfügestelle in der Liste vor dem Herausnehmen
   L(shift.length>1?'chn.shift_yes':'chn.shift_yes1',{k:shift.length}))}
 // Rückfrage zu CHP: die folgenden Sender (CHP.shift) mit ändern, nur diesen Sender oder abbrechen
 function chShiftAsk(question,yes){const {c,n,shift}=CHP;
- const show=shift.slice(0,8).map(([x,m])=>`<li>${esc(x.name)}: ${x.number} → <b>${m}</b></li>`).join('')+(shift.length>8?`<li>… ${L('chn.more',{n:shift.length-8})}</li>`:'');
+ const show=shift.slice(0,8).map(([x,m])=>`<li>${esc(x.name)}: ${x.number} → <b>${m}</b></li>`).join('')+(
+  shift.length>8?`<li>… ${L('chn.more',{n:shift.length-8})}</li>`:'');
  dialog(`<h3>${L('chn.shift_title',{name:esc(c.name),n})}</h3><p>${question}</p><ul class="chshift">${show}</ul>
   <div class="bar"><button class="b" onclick="chApply(true)">${yes}</button>
   <button class="b sec" onclick="chApply(false)">${L('chn.shift_no',{name:esc(c.name)})}</button>
@@ -89,17 +100,20 @@ function chRange(i){const prev=Math.max(0,...CHN.slice(0,i).map(x=>x.number||0))
  return [prev+1,next?next.number-1:99999]}
 function chAsk(i){const c=CHN[i],[lo,hi]=chRange(i);
  const nb=k=>CHN[k]?`„${esc(CHN[k].name)}“ (${CHN[k].number||'–'})`:'';
- if(lo>hi||(lo==hi&&c.number==lo)){dialog(`<h3>${esc(c.name)}</h3><p>${i?L('chn.no_room',{name:esc(c.name),a:nb(i-1),b:nb(i+1)}):L('chn.no_room_first',{name:esc(c.name),b:nb(i+1)})}</p>
+ if(lo>hi||(lo==hi&&c.number==lo)){dialog(`<h3>${esc(c.name)}</h3><p>${i?L('chn.no_room',{name:esc(c.name),a:nb(i-1),b:
+  nb(i+1)}):L('chn.no_room_first',{name:esc(c.name),b:nb(i+1)})}</p>
   <div class="bar"><button class="b" onclick="$('#dlg').close()">${L('common.close')}</button>${chDelBtn(i)}</div>`).classList.add('ask');return}
  dialog(`<h3>${L('chn.ask',{name:esc(c.name)})}</h3><form onsubmit="event.preventDefault();chNumber(${i},this.n.value)">
   <p class="muted">${L('chn.range',{lo,hi:hi<99999?hi:'…'})}</p>
   <div class="bar"><input name="n" type="number" min="${lo}" max="${hi}" value="${c.number||lo}" required style="width:8em">
-  <button class="b">${L('common.save')}</button><button type="button" class="b sec" onclick="$('#dlg').close()">${L('chn.cancel')}</button>${chDelBtn(i)}</div></form>`).classList.add('ask');
+  <button class="b">${L('common.save')}</button><button type="button" class="b sec" onclick="$('#dlg').close()">${L(
+   'chn.cancel')}</button>${chDelBtn(i)}</div></form>`).classList.add('ask');
  const inp=$('#dlg input');inp.focus();inp.select()}
 // Löschen: sofort in TVHeadend (nach Rückfrage); ungespeicherte Nummernänderungen der anderen bleiben erhalten
 const chDelBtn=i=>`<button type="button" class="b bad" style="margin-left:auto" onclick="chDelete(${i})">${L('chn.delete')}</button>`;
 async function chDelete(i){const c=CHN[i];
- if(!confirm(L('chn.del_confirm',{name:c.name})+(c.autorecs.length?'\n\n'+L('chn.del_autorec',{t:c.autorecs.join(', ')}):'')+'\n\n'+L('chn.del_keep')))return;
+ if(!confirm(L('chn.del_confirm',{name:c.name})+(c.autorecs.length?'\n\n'+L('chn.del_autorec',{t:c.autorecs.join(
+  ', ')}):'')+'\n\n'+L('chn.del_keep')))return;
  try{await api('/api/scan-delete',{uuids:[c.uuid]});$('#dlg').close();
   CHN=CHN.filter(x=>x.uuid!=c.uuid);msg(L('chn.deleted',{name:c.name}),true);chDraw()}
  catch(e){msg(e.message)}}
@@ -125,7 +139,8 @@ function chGhost(){const d=CHD;d.g.style.left=d.px-d.dx+'px';d.g.style.top=d.py-
  document.querySelectorAll('.chtile.ib,.chtile.ia').forEach(x=>x.classList.remove('ib','ia'));
  const el=document.elementFromPoint(d.px,d.py)?.closest('#chgrid .chtile');d.to=null;
  if(!el){// über der Lücke am Ende des Rasters: ans Ende
-  const g=$('#chgrid').getBoundingClientRect();if(d.py>g.bottom-60&&d.py<g.bottom+40){d.to=CHN.length;$('#chgrid').lastElementChild.classList.add('ia')}return}
+  const g=$('#chgrid').getBoundingClientRect();if(d.py>g.bottom-60&&d.py<g.bottom+40){d.to=CHN.length;$(
+   '#chgrid').lastElementChild.classList.add('ia')}return}
  const r=el.getBoundingClientRect(),after=d.px>r.left+r.width/2,k=+el.dataset.i;
  d.to=k+(after?1:0);el.classList.add(after?'ia':'ib')}
 // Am oberen oder unteren Rand automatisch weiterblättern

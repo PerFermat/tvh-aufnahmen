@@ -71,6 +71,7 @@ def status(tvh, recdir):
     recording = [{'title': e.get('disp_title') or '', 'channel': e.get('channelname') or '', 'start': e.get('start'),
                   'stop': e.get('stop'), 'size': e.get('filesize') or 0}
                  for e in running_recordings(tvh)]
-    return {'version': tvh.call('serverinfo').get('sw_version'), 'app_version': __version__, 'tuners': tuners(tvh), 'subscriptions': subs,
+    return {'version': tvh.call('serverinfo').get('sw_version'), 'app_version': __version__, 'tuners': tuners(tvh),
+            'subscriptions': subs,
             'recording': recording, 'system': system(), 'disk': disk_info(recdir),
             'clients': len(tvh.call('status/connections').get('entries', []))}

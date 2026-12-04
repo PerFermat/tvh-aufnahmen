@@ -31,7 +31,8 @@ def class_form(tvh, name):
             keys = [x['key'] for x in prop['enum']]
             # Listen aus der API (Sender, Tags, Profile) haben keinen leeren Eintrag – leer heißt bei TVHeadend
             # aber „beliebig“ (z. B. Serienaufnahme auf allen Sendern)
-            if (isinstance(p['enum'], dict) and not prop.get('list') and p['id'] != 'config_name'  # Profil: Standard ist da
+            # (beim Profil nicht: dort steht der Standard schon als eigener Eintrag)
+            if (isinstance(p['enum'], dict) and not prop.get('list') and p['id'] != 'config_name'
                     and not any(k in ('', 0, None) for k in keys)):
                 prop['enum'].insert(0, {'key': '', 'val': _('form.any')})
             for x in prop['enum']:
@@ -84,7 +85,8 @@ def autorec_preview(tvh, conf, limit=300):
             text = ' '.join(filter(None, [text, e.get('subtitle'), e.get('summary'), e.get('description')]))
         if conf.get('title') and not rx.search(text) or not ok(e):
             continue
-        hits.append({'eventId': e['eventId'], 'title': e.get('title') or '', 'subtitle': (e.get('subtitle') or '').split('\n')[0],
+        hits.append({'eventId': e['eventId'], 'title': e.get('title') or '',
+                     'subtitle': (e.get('subtitle') or '').split('\n')[0],
                      'channelName': e.get('channelName') or '', 'start': e['start'], 'stop': e['stop'],
                      'planned': is_planned(e),
                      'recorded': (_norm(e.get('title')), _norm((e.get('subtitle') or '').split('\n')[0])) in done})

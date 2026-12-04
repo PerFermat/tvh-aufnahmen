@@ -4,7 +4,8 @@
 let PLAYER=null,POFF=0,PTIMER=null,PSUBT=null,PCUR=null;  // PCUR: {live:Sender} oder {rec:Aufnahme}
 // Untertitel (Videotext): der Server schreibt sie je Wiedergabe mit (Kennung sid), hier werden sie als Spur angezeigt
 const subsOn=()=>store('subs')=='on';
-const subsBtn=()=>`<button class="b sec" id="psubbtn" onclick="toggleSubs()" title="${L('pl.subs_tip')}">${subsOn()?L('pl.subs_on'):L('pl.subs_off')}</button>`;
+const subsBtn=()=>`<button class="b sec" id="psubbtn" onclick="toggleSubs()" title="${L('pl.subs_tip')}">${subsOn()?L(
+ 'pl.subs_on'):L('pl.subs_off')}</button>`;
 function subsTrack(){const v=$('#pv');if(!v._tt){v._tt=v.addTextTrack('subtitles','Untertitel','de')}
  const t=v._tt;while(t.cues&&t.cues.length)t.removeCue(t.cues[0]);t.mode=subsOn()?'showing':'hidden';return t}
 async function pollSubs(sid){const v=$('#pv');if(!v||!v._tt||!PLAYER)return;
@@ -24,7 +25,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-play],a[d
  if(!a||playerMode()!='intern'||!canPlayInline())return;
  e.preventDefault();a.dataset.play?playLive(a.dataset.play):playRec(a.dataset.playrec)});
 
-function stopPlayer(){clearInterval(PTIMER);clearTimeout(PSUBT);if(PLAYER){try{PLAYER.pause();PLAYER.unload();PLAYER.detachMediaElement();PLAYER.destroy()}catch(e){}PLAYER=null}}
+function stopPlayer(){clearInterval(PTIMER);clearTimeout(PSUBT);if(PLAYER){try{PLAYER.pause();PLAYER.unload();
+ PLAYER.detachMediaElement();PLAYER.destroy()}catch(e){}PLAYER=null}}
 function startPlayer(url,restart){stopPlayer();const v=$('#pv');let sid=null;
  if(subsOn()){sid=Math.random().toString(36).slice(2,12);url+='&sid='+sid}
  subsTrack();url=new URL(url,location.href).href;  // der Worker braucht eine volle Adresse
@@ -36,7 +38,8 @@ function startPlayer(url,restart){stopPlayer();const v=$('#pv');let sid=null;
 // Qualität nur für diese Wiedergabe (PQ); beim Schließen gilt wieder die gemerkte aus den Einstellungen
 let PQ=null;
 const pq=()=>PQ||quality();
-const qualSel=()=>(QUALS||[]).length<2?'':`<select id="pqsel" title="${L('pl.q_tip')}" onchange="PQ=this.value;if(PLAYER&&PLAYER._restart)PLAYER._restart()">
+const qualSel=()=>(QUALS||[]).length<2?'':`<select id="pqsel" title="${L(
+ 'pl.q_tip')}" onchange="PQ=this.value;if(PLAYER&&PLAYER._restart)PLAYER._restart()">
  ${QUALS.map(x=>`<option value="${esc(x.profile)}" ${x.profile==pq()?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
 // Vollbild und Zoom: Vollbild bekommt der ganze Bildbereich (.pwrap), nicht nur das Video – so bleiben die
 // eigenen Knöpfe sichtbar. „Füllen“ (object-fit: cover) schneidet das Bild auf die Bildschirmform zu: auf
@@ -77,8 +80,10 @@ document.addEventListener('fullscreenchange',()=>{const w=$('#pwrap');if(w){w.cl
 function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">${esc(title)}</h2><div class="muted">${esc(sub)}</div>
  <div class="pwrap" id="pwrap" onmousemove="pControls()" ontouchstart="pControls()"><video id="pv" controls controlslist="nofullscreen" playsinline autoplay ondblclick="event.preventDefault();pFull()"></video>
   <div class="pctl"><div class="pbtns"><button class="b sec zc" id="ppp" onclick="pPlay()">⏸</button><button class="b sec zc" id="pmu" onclick="pMute()">🔊</button>
-   <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" onclick="pFull()" title="${L('pl.fs_tip')}">⛶</button>${POPUP?'':`<button class="b sec" onclick="pPopout()" title="${L('pl.popout_tip')}">⧉</button>`}</div>
-   <div class="pzs" id="pzs" hidden><input type="range" id="pzr" min="1" max="4" step="0.01" oninput="pZoomSet(+this.value)" title="${L('pl.z_slider')}"><span id="pzv"></span></div></div></div>${extra||''}
+   <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" onclick="pFull()" title="${L(
+    'pl.fs_tip')}">⛶</button>${POPUP?'':`<button class="b sec" onclick="pPopout()" title="${L('pl.popout_tip')}">⧉</button>`}</div>
+   <div class="pzs" id="pzs" hidden><input type="range" id="pzr" min="1" max="4" step="0.01" oninput="pZoomSet(+this.value)" title="${L(
+    'pl.z_slider')}"><span id="pzv"></span></div></div></div>${extra||''}
  <p class="muted small" id="pmsg">${L('pl.loading')}</p>`);pZoomState();
  ['play','pause','volumechange'].forEach(ev=>$('#pv').addEventListener(ev,pZoomState));
  $('#dlg').addEventListener('close',()=>{stopPlayer();PQ=null;PZ='fit';PZS=false;if(POPUP)window.close();else PCUR=null},{once:true});
@@ -94,10 +99,14 @@ function pPopout(){if(!PCUR)return;const v=$('#pv'),o=new URLSearchParams({w:Dat
  const w=window.open('/?'+o+'#'+h+'/popup','tvh-player','popup,width=1024,height=680');
  if(!w)return msg(L('pl.popout_blocked'));$('#dlg').close()}
 
-async function playLive(uuid){await qualities();const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>x.uuid==uuid))||{name:L('common.channel')};
- playerDialog(c.name,'Live',`<div class="bar" style="margin:8px 0 0">${qualSel()}<button class="b sec" onclick="playLive('${uuid}')">${L('pl.reload')}</button>
+async function playLive(uuid){await qualities();
+ const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>
+  x.uuid==uuid))||{name:L('common.channel')};
+ playerDialog(c.name,'Live',`<div class="bar" style="margin:8px 0 0">${qualSel(
+  )}<button class="b sec" onclick="playLive('${uuid}')">${L('pl.reload')}</button>
   <a class="b sec" style="text-decoration:none" href="${playHref(uuid)}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>
-  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn()}</div>`);PCUR={live:uuid};
+  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn()}</div>`);
+   PCUR={live:uuid};
  // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
  try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')){$('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
  startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid));
@@ -108,39 +117,51 @@ async function playLive(uuid){await qualities();const c=(LIVE&&LIVE.channels.fin
 let PLAST={uuid:null,t:0,saved:0};
 // Werbeblöcke (comskip, siehe recordings.js) als rote Abschnitte über der Zeitleiste
 const adBlocks=u=>(typeof adOf=='function'&&adOf(u)&&adOf(u).ads)||[];
-const adMarks=(u,dur)=>adBlocks(u).map(([x,y])=>`<i class="admark" style="left:${(x/dur*100).toFixed(2)}%;width:${Math.max(.3,(y-x)/dur*100).toFixed(2)}%" title="${L('ads.block',{a:hms(x),b:hms(y)})}"></i>`).join('');
+const adMarks=(u,dur)=>adBlocks(u).map(([x,y])=>`<i class="admark" style="left:${(x/dur*100).toFixed(
+ 2)}%;width:${Math.max(.3,(y-x)/dur*100).toFixed(2)}%" title="${L('ads.block',{a:hms(x),b:hms(y)})}"></i>`).join('');
 async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor(t);
  if(done===undefined)done=t>=(r.stop-r.start)*.95;
  if(!done&&Math.abs(t-PLAST.saved)<5&&PLAST.uuid==uuid)return;PLAST.saved=t;
  try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
 async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max(60,r.stop-r.start);
  const resume=from===undefined&&r.pos>30&&!watched(r)?r.pos:0;POFF=from??resume;
- if(!($('#dlg').open&&$('#pseek')&&$('#pseek').dataset.uuid==uuid)){playerDialog(r.title,(r.subtitle?r.subtitle.split('\n')[0]+' · ':'')+r.channel+' · '+fmt(r.start),
-  `<div class="pbar"><span id="ptime">0:00</span><span class="pseekw">${adMarks(uuid,dur)}<input type="range" id="pseek" data-uuid="${uuid}" min="0" max="${dur}" step="1" value="${POFF}"></span><span>${hms(dur)}</span></div>
-  <div class="bar" style="margin:6px 0 0">${qualSel()}<button class="b sec" onclick="recJump('${uuid}',-300)">−5 min</button><button class="b sec" onclick="recJump('${uuid}',-30)">−30 s</button>
+ if(!($('#dlg').open&&$('#pseek')&&$('#pseek').dataset.uuid==uuid)){playerDialog(r.title,(r.subtitle?r.subtitle.split(
+  '\n')[0]+' · ':'')+r.channel+' · '+fmt(r.start),
+  `<div class="pbar"><span id="ptime">0:00</span><span class="pseekw">${adMarks(uuid,
+   dur)}<input type="range" id="pseek" data-uuid="${uuid}" min="0" max="${dur}" step="1" value="${POFF}"></span><span>${hms(dur)}</span></div>
+  <div class="bar" style="margin:6px 0 0">${qualSel(
+   )}<button class="b sec" onclick="recJump('${uuid}',-300)">−5 min</button><button class="b sec" onclick="recJump('${uuid}',-30)">−30 s</button>
   <button class="b sec" onclick="recJump('${uuid}',30)">+30 s</button><button class="b sec" onclick="recJump('${uuid}',300)">+5 min</button>
   <a class="b sec" style="text-decoration:none" href="/api/playlist?uuid=${uuid}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>${subsBtn()}
-  ${adBlocks(uuid).length?`<label class="chk" title="${L('ads.skip_tip')}"><input type="checkbox" ${store('adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L('ads.skip')}</label>`:''}</div>`);
+  ${adBlocks(uuid).length?`<label class="chk" title="${L('ads.skip_tip')}"><input type="checkbox" ${store(
+   'adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L('ads.skip')}</label>`:''}</div>`);
   $('#pseek').addEventListener('change',e=>playRec(uuid,+e.target.value));
-  PLAST={uuid,t:POFF,saved:r.pos};$('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
+  PLAST={uuid,t:POFF,saved:r.pos};
+   $('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
   $('#pseek').addEventListener('input',e=>$('#ptime').textContent=hms(+e.target.value));PCUR={rec:uuid}}
  $('#pmsg').textContent=L('pl.loading_from',{t:hms(POFF)});
- if(resume)$('#pmsg').innerHTML=`${L('pl.resume',{t:hms(resume)})} <button class="b sec sm" onclick="playRec('${uuid}',0)">${L('pl.from_start')}</button>`;
- startPlayer(`/api/play-rec?uuid=${uuid}&q=${encodeURIComponent(pq())}&t=${Math.floor(POFF)}`,()=>{const v=$('#pv');playRec(uuid,POFF+(v?v.currentTime:0))});
- $('#pv').addEventListener('playing',()=>{if(!resume)$('#pmsg').textContent='';else setTimeout(()=>{if($('#pmsg'))$('#pmsg').textContent=''},8000)},{once:true});
+ if(resume)$('#pmsg').innerHTML=`${L('pl.resume',{t:hms(
+  resume)})} <button class="b sec sm" onclick="playRec('${uuid}',0)">${L('pl.from_start')}</button>`;
+ startPlayer(`/api/play-rec?uuid=${uuid}&q=${encodeURIComponent(pq())}&t=${Math.floor(POFF)}`,()=>{const v=$(
+  '#pv');playRec(uuid,POFF+(v?v.currentTime:0))});
+ $('#pv').addEventListener('playing',()=>{if(!resume)$('#pmsg').textContent='';else setTimeout(()=>{if($('#pmsg'))$(
+  '#pmsg').textContent=''},8000)},{once:true});
  $('#pv').addEventListener('ended',()=>recSavePos(uuid,dur,true),{once:true});
  PTIMER=setInterval(()=>{const v=$('#pv');if(!v)return clearInterval(PTIMER);const t=POFF+v.currentTime,s=$('#pseek');
   if(v.currentTime>0){PLAST.t=t;if(Math.abs(t-PLAST.saved)>=30)recSavePos(uuid,t)}
   // Werbung überspringen: nur beim Hineinlaufen (nicht, wenn man selbst mitten hinein gesprungen ist)
-  if(store('adskip')!='off'&&v.currentTime>2){const b=adBlocks(uuid).find(([x,y])=>t>=x&&t<x+3&&y-t>5);if(b){clearInterval(PTIMER);msg(L('ads.skipped',{m:Math.round((b[1]-b[0])/60)}),true);return playRec(uuid,b[1])}}
+  if(store('adskip')!='off'&&v.currentTime>2){const b=adBlocks(uuid).find(([x,y])=>t>=x&&t<x+3&&y-t>5);if(
+   b){clearInterval(PTIMER);msg(L('ads.skipped',{m:Math.round((b[1]-b[0])/60)}),true);return playRec(uuid,b[1])}}
   if(document.activeElement!==s){s.value=t;$('#ptime').textContent=hms(t)}},500)}
 function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,r.stop-r.start-5)))}
 // Direktlink #play/<Sender> (Erinnerung per ntfy): gleich abspielen
 // Ein neues Fenster hatte noch keinen Klick – Browser lassen Video mit Ton dort nicht von selbst starten.
 // Stumm ist immer erlaubt: so weiterspielen, und beim ersten Klick oder Tastendruck den Ton wieder einschalten.
 function popupMutedStart(v){v.muted=true;v.play().then(()=>{pZoomState();if($('#punmute'))return;
- $('#pwrap').insertAdjacentHTML('beforeend',`<button class="b" id="punmute" style="position:absolute;left:8px;top:8px;z-index:3">🔇 ${L('pl.unmute')}</button>`);
- const on=()=>{v.muted=false;pZoomState();const b=$('#punmute');if(b)b.remove();removeEventListener('pointerdown',on,true);removeEventListener('keydown',on,true)};
+ $('#pwrap').insertAdjacentHTML('beforeend',
+  `<button class="b" id="punmute" style="position:absolute;left:8px;top:8px;z-index:3">🔇 ${L('pl.unmute')}</button>`);
+ const on=()=>{v.muted=false;pZoomState();const b=$('#punmute');if(b)b.remove();removeEventListener('pointerdown',on,
+  true);removeEventListener('keydown',on,true)};
  addEventListener('pointerdown',on,true);addEventListener('keydown',on,true)}).catch(()=>{v.muted=false;$('#pmsg').textContent=L('pl.tap')})}
 // Im Player-Fenster: den Zustand aus dem Hauptfenster übernehmen (siehe pPopout)
 const POPQ=new URLSearchParams(location.search);
@@ -151,7 +172,8 @@ function popupAfter(rec){const v=$('#pv');if(!v)return;if(POPQ.has('m'))v.muted=
 if(HASH[0]=='play'&&HASH[1])addEventListener('load',async()=>{if(POPUP){await READY;popupBefore();await playLive(HASH[1]);popupAfter(false)}
  else if(playerMode()=='intern'&&canPlayInline())playLive(HASH[1]);else location.href=playHref(HASH[1])});
 // Player-Fenster für eine Aufnahme (#playrec/<Aufnahme>/<Sekunde>/popup)
-if(HASH[0]=='playrec'&&HASH[1])addEventListener('load',async()=>{await READY;if(R(HASH[1])){popupBefore();await playRec(HASH[1],+HASH[2]||0);popupAfter(true)}else msg(L('srv.rec_not_found'))});
+if(HASH[0]=='playrec'&&HASH[1])addEventListener('load',async()=>{await READY;if(R(HASH[1])){popupBefore();await playRec(
+ HASH[1],+HASH[2]||0);popupAfter(true)}else msg(L('srv.rec_not_found'))});
 // Player-Fenster wird geschlossen (auch über das X des Browsers): Stand der Aufnahme noch sicher speichern
 if(POPUP)addEventListener('pagehide',()=>{if(!PCUR||!PCUR.rec||PLAST.uuid!=PCUR.rec||PLAST.t<=30)return;const r=R(PCUR.rec);if(!r)return;
  const done=PLAST.t>=(r.stop-r.start)*.95;

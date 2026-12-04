@@ -1,8 +1,9 @@
 """Bilder zu Sendungen (vor allem Filmen) aus der Wikipedia.
 Das EPG liefert keine Bilder. Gesucht wird der passende Artikel in der deutschen Wikipedia;
 hat er kein Bild – Filmplakate sind dort aus Urheberrechtsgründen nicht erlaubt –, wird über
-den Sprachlink das Bild des englischen Artikels genommen, dort gibt es meist das Plakat. Gesucht wird im Hintergrund – höchstens eine Anfrage pro
-Sekunde, weil Wikipedia sonst mit HTTP 429 abblockt – und das Ergebnis dauerhaft
+den Sprachlink das Bild des englischen Artikels genommen, dort gibt es meist das Plakat.
+Gesucht wird im Hintergrund – höchstens eine Anfrage pro Sekunde, weil Wikipedia sonst mit HTTP 429
+abblockt – und das Ergebnis dauerhaft
 zwischengespeichert, auch „kein Bild gefunden“.
 
 Findet die Wikipedia nichts oder nur ein Wikidata-Bild (meist ein Logo), wird bei TVmaze nach einer
@@ -23,14 +24,16 @@ from . import __version__
 
 MIN_DURATION = 80 * 60  # in der Programmübersicht nur für lange Sendungen
 DE, EN = 'de.wikipedia.org', 'en.wikipedia.org'
-CACHE_VERSION = 5  # 2: Plakat aus der englischen Wikipedia, 3: Wikidata, Jahr, breitere Prüfung, 4: TVmaze, 5: Trakt deutsch
+# 2: Plakat aus der englischen Wikipedia, 3: Wikidata, Jahr, breitere Prüfung, 4: TVmaze, 5: Trakt deutsch
+CACHE_VERSION = 5
 USER_AGENT = 'tvh-aufnahmen/%s (https://github.com/PerFermat/tvh-aufnahmen)' % __version__  # Wikimedia verlangt Kontakt
 # Art der Sendung in der Kurzbeschreibung des Artikels („Filmdrama von …“, „deutsche Kochsendung“).
 # „Fernsehsender“ zählt nicht, Personen („Filmschauspieler“, „Regisseur“), Spiele, Bücher, Musik o. Ä. auch nicht.
 KINDS = re.compile(r'film|serie|sendung|magazin|reihe|show|doku|drama|thriller|krimi|komödie|western|musical'
                    r'|zeichentrick|animation|sitcom|soap|telenovela|fernsehspiel', re.I)
 NOT_PROGRAMME = re.compile(r'schauspieler|regisseur|produzent|moderator|sänger|musiker|autor|unternehmer|journalist'
-                           r'|begriffsklärung|computerspiel|videospiel|brettspiel|kartenspiel|roman|buch|comic|album|lied|song|band\b|zeitschrift|zeitung'
+                           r'|begriffsklärung|computerspiel|videospiel|brettspiel|kartenspiel|roman|buch|comic|album'
+                           r'|lied|song|band\b|zeitschrift|zeitung'
                            r'|software|unternehmen|marke', re.I)
 # Jahr aus der EPG-Zeile „Genre, Land Jahr“, z. B. „Drama, USA 2005“ oder „Action, USA/GB 2013“
 EPG_YEAR = re.compile(r'^[^\n,]{2,40}, [^\n,]{1,30} ((?:19|20)\d\d)\s*$', re.M)
@@ -65,7 +68,8 @@ def wikidata_image(item):
         for c in claims.get(prop, []):
             name = ((c.get('mainsnak') or {}).get('datavalue') or {}).get('value')
             if isinstance(name, str):
-                url = 'https://commons.wikimedia.org/wiki/Special:FilePath/' + urllib.parse.quote(name.replace(' ', '_'))
+                url = ('https://commons.wikimedia.org/wiki/Special:FilePath/'
+                       + urllib.parse.quote(name.replace(' ', '_')))
                 return {'thumbnail': {'source': url + '?width=400'}, 'original': {'source': url}, 'src': 'wikidata'}
     return {}
 
@@ -130,7 +134,8 @@ def tvmaze_lookup(title, year=None):
                                      headers={'User-Agent': USER_AGENT})
         with urllib.request.urlopen(req, timeout=15) as r:
             res = json.load(r)
-        shows = [x for x in res if same_title(x['show'].get('name'), q) and (x['show'].get('image') or {}).get('medium')]
+        shows = [x for x in res
+                 if same_title(x['show'].get('name'), q) and (x['show'].get('image') or {}).get('medium')]
         if year:  # Serie, die zum Jahr der Sendung schon lief, zuerst
             shows.sort(key=lambda x: (x['show'].get('premiered') or '9999')[:4] > year)
         if shows:
@@ -147,7 +152,8 @@ class TraktKeyError(Exception):
 
 
 def trakt_get(client_id, path, params=None):
-    req = urllib.request.Request('https://api.trakt.tv/' + path + ('?' + urllib.parse.urlencode(params) if params else ''),
+    query = '?' + urllib.parse.urlencode(params) if params else ''
+    req = urllib.request.Request('https://api.trakt.tv/' + path + query,
                                  headers={'User-Agent': USER_AGENT, 'Content-Type': 'application/json',
                                           'trakt-api-version': '2', 'trakt-api-key': client_id})
     try:
@@ -171,8 +177,8 @@ def trakt_lookup(client_id, title, year=None):
         if i:
             time.sleep(1)
         # Satzzeichen stören die Suche („Der Tag, an dem …“ findet nichts, ohne Komma schon)
-        res = trakt_get(client_id, 'search/movie,show', {'query': re.sub(r'\s+', ' ', re.sub(r'[,;:!?.]', ' ', q)).strip(),
-                                                         'extended': 'images', 'limit': 10})
+        query = re.sub(r'\s+', ' ', re.sub(r'[,;:!?.]', ' ', q)).strip()
+        res = trakt_get(client_id, 'search/movie,show', {'query': query, 'extended': 'images', 'limit': 10})
         hits = []
         for n, x in enumerate(res):
             kind = x.get('type')
@@ -291,7 +297,8 @@ class Posters:
                 time.sleep(60 if e.code == 429 else 10)
                 continue
             except (OSError, ValueError):
-                time.sleep(10)  # kein Internet o. Ä. – Titel bleibt ungeklärt und wird beim nächsten Abruf neu angefragt
+                # kein Internet o. Ä. – Titel bleibt ungeklärt und wird beim nächsten Abruf neu angefragt
+                time.sleep(10)
                 continue
             with self.lock:
                 self.cache[title] = {'poster': poster, 'ts': int(time.time()), 'v': CACHE_VERSION, 'trakt': trakt}

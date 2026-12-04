@@ -15,6 +15,7 @@ from .i18n import _
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
+KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
 ITEM_KEYS = ('cat', 'term', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
              'maxduration', 'notify')
 
@@ -56,6 +57,9 @@ class Favorites:
                                if e.get('stop', 0) > now]
                 self.chans = tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
                 self.texts = {e['eventId']: self.text_of(e) for e in self.events}
+                # Für Anzeige und Filter genügen wenige Felder; der Volltext steckt schon in texts (spart ~100 MB)
+                self.events = [dict({k: e.get(k) for k in KEEP_FIELDS},
+                                    description=shorten(e.get('description'), 300)) for e in self.events]
                 self.hit_cache = {}
                 self.loaded = time.time()
             return self.events, self.chans
@@ -75,7 +79,8 @@ class Favorites:
     def text_of(e):
         """Suchtexte einer Sendung: nur Titel und Volltext (Untertitel, Beschreibung, Mitwirkende, Schlagwörter)."""
         title = e.get('title') or ''
-        full = ' '.join([title] + [e.get(k) or '' for k in TEXT_FIELDS] + [_text(e.get('credits')), _text(e.get('keyword'))])
+        full = ' '.join([title] + [e.get(k) or '' for k in TEXT_FIELDS]
+                        + [_text(e.get('credits')), _text(e.get('keyword'))])
         return title, full
 
     # ---------- Treffer ----------
@@ -241,11 +246,13 @@ class Favorites:
             known = set(seen.get(it['id'], []))
             fresh = [e for e in sorted(hits, key=lambda e: e['start']) if str(e['eventId']) not in known]
             if fresh and not first:
-                lines = ['%s %s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])), e.get('title') or '',
+                lines = ['%s %s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])),
+                                         e.get('title') or '',
                                          e.get('channelName') or '') for e in fresh[:5]]
                 if len(fresh) > 5:
                     lines.append(_('srv.fav_n_more', n=len(fresh) - 5))
-                jobs.notify(_('srv.fav_n_title', term=it['term'], n=len(fresh)), '\n'.join(lines), 'star', 3, click='#fav')
+                jobs.notify(_('srv.fav_n_title', term=it['term'], n=len(fresh)), '\n'.join(lines), 'star', 3,
+                            click='#fav')
             if first or fresh or known - ids:
                 seen[it['id']] = sorted(ids | (known & ids))
                 changed = True

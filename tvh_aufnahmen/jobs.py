@@ -114,7 +114,8 @@ class Jobs:
             day = time.strftime('%Y-%m-%d')
             app = self.app
             tar = os.path.join(b['dir'], 'tvheadend-sicherung-%s.tar.gz' % day)
-            info = {'tvh_version': app.tvh.call('serverinfo').get('sw_version'), 'created': time.strftime('%Y-%m-%d %H:%M'),
+            info = {'tvh_version': app.tvh.call('serverinfo').get('sw_version'),
+                    'created': time.strftime('%Y-%m-%d %H:%M'),
                     'tvhconf': app.tvhconf, 'recdir': app.cfg.get('recdir') or ''}
             with open(tar + '.tmp', 'wb') as f:
                 write_backup(app.tvhconf, f, info, with_epg=False)
@@ -180,7 +181,8 @@ class Jobs:
                     fresh.append((e, ok_real))
         for e, ok in fresh:
             title = _('srv.n_done' if ok else 'srv.n_failed', t=e.get('disp_title') or '')
-            text = '%s · %s' % (e.get('channelname') or '', time.strftime(_('srv.n_date'), time.localtime(e.get('start') or 0)))
+            text = '%s · %s' % (e.get('channelname') or '',
+                                time.strftime(_('srv.n_date'), time.localtime(e.get('start') or 0)))
             if not ok:
                 text += '\n' + (e.get('status') or _('srv.n_error'))
             self.notify(title, text, 'white_check_mark' if ok else 'warning', 3 if ok else 4, click='#rec')
@@ -194,7 +196,8 @@ class Jobs:
             return
         d = disk_info(self.app.recdir)
         if d['free'] < d['total'] * LOW_DISK:
-            self.notify(_('srv.n_disk'), _('srv.n_disk_text', gb='%.0f' % (d['free'] / 1e9), pct='%.0f' % (d['free'] / d['total'] * 100)),
+            self.notify(_('srv.n_disk'), _('srv.n_disk_text', gb='%.0f' % (d['free'] / 1e9),
+                                           pct='%.0f' % (d['free'] / d['total'] * 100)),
                         'floppy_disk', 4, click='#rec/free')
             self.state['disk_warned'] = time.strftime('%Y-%m-%d')
             self.save_state()

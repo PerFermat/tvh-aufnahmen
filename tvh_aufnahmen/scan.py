@@ -64,7 +64,8 @@ def scan_status(tvh):
     muxes = grid(tvh, 'mpegts/mux/grid')
     queued = sum(n.get('scanq_length') or 0 for n in grid(tvh, 'mpegts/network/grid'))
     active = sum(1 for m in muxes if m.get('scan_state') in (2, 3))  # 2 = wartet, 3 = läuft
-    # Erfolgreich gescannt: neues Datum. Ohne Empfang setzt TVHeadend kein neues Datum, nur das Ergebnis „fehlgeschlagen“.
+    # Erfolgreich gescannt: neues Datum. Ohne Empfang setzt TVHeadend kein neues Datum, nur das Ergebnis
+    # „fehlgeschlagen“.
     done = sum(1 for m in muxes if t0 and (m.get('scan_last') or 0) >= t0)
     failed = sorted({m['name'] for m in muxes if m.get('scan_result') == 2 and (m.get('scan_last') or 0) < t0})
     running = bool(t0) and (queued > 0 or active > 0)

@@ -167,7 +167,8 @@ def repeats(tvh, archive, event_id):
             continue
         if episode and _norm((e.get('subtitle') or '').split('\n')[0]) != episode:
             continue
-        past.append({k: e.get(k) for k in ('eventId', 'title', 'subtitle', 'channelName', 'channelUuid', 'start', 'stop', 'hd')})
+        past.append({k: e.get(k) for k in ('eventId', 'title', 'subtitle', 'channelName', 'channelUuid', 'start',
+                                            'stop', 'hd')})
     return {'title': ev.get('title'), 'episode': bool(episode), 'repeats': hits, 'past': past}
 
 

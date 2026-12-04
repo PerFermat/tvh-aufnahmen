@@ -142,7 +142,8 @@ class TeletextService:
 
     def source(self, channel):
         tvh = self.tvh()
-        chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', []) if c['uuid'] == channel), None)
+        chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', [])
+                     if c['uuid'] == channel), None)
         if not chan:
             raise ValueError(_('srv.channel_not_found'))
         pid = None
@@ -184,5 +185,6 @@ class TeletextService:
                     'rows': [list(r) for r in p['rows']] if p else None,
                     'nos': p['nos'] if p else 0, 'flags': p['flags'] if p else {},
                     'header': list(tt.header) if tt.header else None,
-                    'subtitle_pages': [n for n in pages if any(x['flags'].get('subtitle') for x in tt.pages[n].values())],
+                    'subtitle_pages': [n for n in pages
+                                       if any(x['flags'].get('subtitle') for x in tt.pages[n].values())],
                     'running': cap.alive, 'error': cap.error, 'since': int(time.time() - cap.started)}

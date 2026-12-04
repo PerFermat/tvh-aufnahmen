@@ -1,0 +1,41 @@
+// Suche über das ganze Programm (alle Tage). Sie startet beim Tippen nach einer kurzen Pause (EPG_DELAY ms),
+// Ergebnisse ersetzen die Zeitschrift; Feld leeren oder „Zurück“ zeigt wieder die Zeitschrift.
+const EPG_DELAY=500;let EPGQT=null,EPGFULL=store('epgfull')=='1',EPGRSEQ=0;
+function epgTyped(v){EPGQ=v;clearTimeout(EPGQT);
+ if(!v.trim()){EPGR=null;EPGRSEQ++;fillEpg();epgNow();return}
+ if(v.trim().length>=2)EPGQT=setTimeout(()=>epgSearch(EPGFULL),EPG_DELAY)}
+function epgBack(){EPGQ='';EPGR=null;EPGRSEQ++;const i=$('#epgq');if(i)i.value='';fillEpg();epgNow();toolsState()}
+async function epgSearch(full){const q=EPGQ.trim();if(q.length<2)return msg(L('epg.min2'));
+ EPGFULL=!!full;const seq=++EPGRSEQ;
+ if(!$('#epgwrap .srch'))$('#epgwrap').innerHTML=`<p class="muted" style="padding:12px">${L('epg.searching')}</p>`;
+  // alte Treffer bis zu den neuen stehen lassen
+ let r;try{r=await api('/api/epg-search?q='+encodeURIComponent(q)+(full?'&full=1':''))}catch(e){if(seq===EPGRSEQ)msg(e.message);return}
+ if(cur!='epg'||seq!==EPGRSEQ)return;EPGR=r;  // inzwischen weitergetippt – veraltetes Ergebnis verwerfen
+ $('#epgwrap').innerHTML=`<div class="srch"><div class="bar"><button class="b sec" onclick="epgBack()">‹ ${L('epg.back')}</button>
+  <span class="muted">${L('epg.hits',{n:r.events.length,q:esc(q)})}${full?' ('+L('epg.hits_full')+')':''}</span>
+</div>
+  ${r.events.length?evTable(r.events):`<p class="muted">${L('epg.nothing')}</p>`}</div>`}
+// Trefferliste nach Tagen (Programmsuche, Favoriten); ★ = trifft einen Favoriten
+const favTip=e=>e.fav?` title="★ ${esc(e.fav.join(', '))}"`:'';
+// Knöpfe hinter einem Treffer: Aufnehmen (oder „geplant“), Erinnern, Abspielen solange die Sendung läuft
+function evActs(e){const now=Date.now()/1000,live=e.start<=now&&e.stop>now;
+ return `<td class="acts">${live&&e.channelUuid?`<a class="b sm" style="text-decoration:none" href="${playHref(
+  e.channelUuid)}" data-play="${e.channelUuid}" title="${L('live.play_tip')}">▶ ${L('common.play')}</a>`:''}
+  ${e.planned?`<span class="tag ok">● ${L('ar.preview_planned')}</span>`:
+   `<button class="b sm" onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`}
+  ${e.start>now?`<button class="b sec sm" onclick="quickRemind(${e.eventId},this)">${remLabel(e.eventId)}</button>`:''}</td>`}
+async function quickRecord(id,btn){btn.disabled=true;
+ try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=`<span class="tag ok">● ${L('ar.preview_planned')}</span>`;
+  if(r.conflict)msg(L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:r.tuners})+'\n'+r.conflict.titles.join(
+   ', '));else msg(L('ev.quick_planned'),true)}
+ catch(e){btn.disabled=false;msg(e.message)}}
+async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLabel(id)}
+function evTable(events){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
+ return Object.values(days).map(evs=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?
+  ' fav':''}" onclick="if(!event.target.closest('.acts'))showEvent(${e.eventId})"${favTip(e)}>
+   <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td><td style="width:180px">${esc(e.channelName||'')}</td>
+   <td><b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(
+    e.title)}</b>${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:
+    ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e)}</tr>`).join(
+    '')}</table>`).join('')}
+let EPGR=null;
