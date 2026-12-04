@@ -1,7 +1,9 @@
 """Zugriff auf die HTTP-API von TVHeadend 4.3."""
 import hashlib
 import json
+import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +25,13 @@ class Utf8DigestAuthHandler(urllib.request.HTTPDigestAuthHandler):
         return H, KD
 
 
+# Listen, die viele Anfragen kurz hintereinander brauchen (Programm, Konflikte, Suchlauf …): einige Sekunden
+# gemerkt. Jede schreibende Anfrage leert den Speicher, damit Änderungen sofort sichtbar sind.
+CACHED = {'channel/grid', 'mpegts/service/grid', 'channeltag/grid'}
+CACHE_SECONDS = 5
+WRITES = ('idnode/save', 'idnode/delete', '/create', 'mpegts/network/scan')
+
+
 class Tvh:
     def __init__(self, url, user, password):
         self.url = url.rstrip('/')
@@ -31,6 +40,7 @@ class Tvh:
             self.mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
             self.mgr.add_password(None, self.url, user, password or '')
         self.local = threading.local()
+        self.cache, self.cache_lock = {}, threading.Lock()  # (Pfad, Parameter) → (Zeit, Antworttext)
 
     @property
     def opener(self):
@@ -43,9 +53,21 @@ class Tvh:
         return self.local.opener
 
     def call(self, path, **params):
+        key = (path, tuple(sorted(params.items()))) if path in CACHED else None
+        if key:
+            with self.cache_lock:
+                hit = self.cache.get(key)
+            if hit and time.time() - hit[0] < CACHE_SECONDS:
+                return json.loads(hit[1])  # jedes Mal neu geparst – Aufrufer dürfen das Ergebnis verändern
+        elif any(w in path for w in WRITES):
+            with self.cache_lock:
+                self.cache.clear()
         data = urllib.parse.urlencode(params).encode()
         with self.opener.open(self.url + '/api/' + path, data=data, timeout=60) as r:
             body = r.read().decode('utf-8', 'replace')
+        if key:
+            with self.cache_lock:
+                self.cache[key] = (time.time(), body)
         return json.loads(body) if body.strip() else {}
 
     def get(self, path):
@@ -83,3 +105,15 @@ def file_moved(tvh, src, dst):
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
+
+
+def running_recordings(tvh):
+    """Aufnahmen, die gerade laufen (für Status, Suchlauf und die Meldung „alle Tuner belegt“)."""
+    return [e for e in tvh.call('dvr/entry/grid_upcoming', limit=1000).get('entries', [])
+            if e.get('sched_status') == 'recording']
+
+
+def icon_url(channel):
+    """Adresse des Senderlogos über unseren Server (/api/icon) oder '' – TVHeadend liefert „imagecache/<n>“."""
+    m = re.fullmatch(r'imagecache/(\d+)', channel.get('icon_public_url') or '')
+    return '/api/icon?id=' + m.group(1) if m else ''

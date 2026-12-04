@@ -7,6 +7,7 @@ import re
 import time
 
 from .i18n import _
+from .tvh import running_recordings
 
 TV_TYPES = {1, 17, 22, 25, 31, 32}  # SD, MPEG2-HD, AVC-SD, AVC-HD, HEVC, HEVC-UHD
 VIDEO = {'MPEG2VIDEO', 'H264', 'HEVC'}
@@ -73,8 +74,7 @@ def scan_status(tvh):
     if running and not active:
         waiting = [{'title': e.get('disp_title') or '', 'channel': e.get('channelname') or '',
                     'stop': e.get('stop_real') or e.get('stop')}
-                   for e in tvh.call('dvr/entry/grid_upcoming', limit=1000).get('entries', [])
-                   if e.get('sched_status') == 'recording']
+                   for e in running_recordings(tvh)]
     return {'started': t0, 'muxes': len(muxes), 'scanned': done, 'queued': queued, 'active': active,
             'running': running, 'failed': failed, 'waiting': waiting}
 

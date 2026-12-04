@@ -5,6 +5,7 @@ import time
 import urllib.parse
 
 from .i18n import _
+from .tvh import icon_url
 
 EPG_HOURS = 8  # so weit voraus werden Sendungen geladen
 LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
@@ -25,10 +26,9 @@ def live_channels(tvh, upcoming=3):
             continue
         evs = sorted(events.get(c['uuid'], []), key=lambda e: e['start'])
         current = evs[0] if evs and evs[0]['start'] <= now else None
-        icon = re.fullmatch(r'imagecache/(\d+)', c.get('icon_public_url') or '')
         chans.append({'uuid': c['uuid'], 'name': c.get('name') or '', 'number': c.get('number') or 0,
                       'tagids': c.get('tags') or [],
-                      'icon': '/api/icon?id=' + icon.group(1) if icon else '',
+                      'icon': icon_url(c),
                       'now': current, 'next': evs[1 if current else 0:][:upcoming]})
     chans.sort(key=lambda c: (c['number'] or 1 << 30, c['name'].lower()))
     return {'time': now, 'channels': chans}

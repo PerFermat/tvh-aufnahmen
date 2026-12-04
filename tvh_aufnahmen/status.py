@@ -6,6 +6,7 @@ import time
 
 from . import __version__
 from .state import disk_info
+from .tvh import running_recordings
 
 STARTED = time.time()
 
@@ -69,8 +70,7 @@ def status(tvh, recdir):
             for s in tvh.call('status/subscriptions').get('entries', [])]
     recording = [{'title': e.get('disp_title') or '', 'channel': e.get('channelname') or '', 'start': e.get('start'),
                   'stop': e.get('stop'), 'size': e.get('filesize') or 0}
-                 for e in tvh.call('dvr/entry/grid_upcoming', limit=1000).get('entries', [])
-                 if e.get('sched_status') == 'recording']
+                 for e in running_recordings(tvh)]
     return {'version': tvh.call('serverinfo').get('sw_version'), 'app_version': __version__, 'tuners': tuners(tvh), 'subscriptions': subs,
             'recording': recording, 'system': system(), 'disk': disk_info(recdir),
             'clients': len(tvh.call('status/connections').get('entries', []))}

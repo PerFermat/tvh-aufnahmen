@@ -15,7 +15,8 @@ import time
 
 from .files import file_exists
 from .i18n import _
-from .tvh import entry_info
+from .reception import mux_name
+from .tvh import entry_info, running_recordings
 
 # Qualität → (Bildhöhe, Video-Bitrate, x264-Preset); None = Original (H.264 nur umverpacken)
 QUALITY = {'pass': None,
@@ -68,7 +69,7 @@ def tuners_busy(tvh, channel_uuid):
     inputs = tvh.call('status/inputs').get('entries', [])
     if not inputs or any(not i.get('subs') for i in inputs):
         return None
-    tuned = {(i.get('stream') or '').split(' in ')[0] for i in inputs}
+    tuned = {mux_name(i.get('stream')) for i in inputs}
     chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', []) if c['uuid'] == channel_uuid), {})
     svcs = set(chan.get('services') or [])
     muxes = {s.get('multiplex') for s in tvh.call('mpegts/service/grid', limit=100000).get('entries', [])
@@ -77,8 +78,7 @@ def tuners_busy(tvh, channel_uuid):
         return None  # liegt auf einem schon abgestimmten Transponder – geht trotzdem
     busy = [_('srv.busy_rec', t=e.get('disp_title') or '', ch=e.get('channelname') or '',
               time=time.strftime('%H:%M', time.localtime(e.get('stop_real') or e.get('stop') or 0)))
-            for e in tvh.call('dvr/entry/grid_upcoming', limit=1000).get('entries', [])
-            if e.get('sched_status') == 'recording']
+            for e in running_recordings(tvh)]
     others = sum(1 for s in tvh.call('status/subscriptions').get('entries', [])
                  if not (s.get('title') or '').startswith('DVR'))
     if others:

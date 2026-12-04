@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .epg_archive import norm_title
 from . import __version__
 
 MIN_DURATION = 80 * 60  # in der Programmübersicht nur für lange Sendungen
@@ -38,8 +39,7 @@ RETRY_NONE = 30 * 86400  # „nichts gefunden“ nach 30 Tagen erneut versuchen
 
 def norm(title):
     """Titel vergleichbar machen: Klammerzusatz wie „(Film)“ weg, Satzzeichen weg, klein."""
-    title = re.sub(r'\s*\([^)]*\)\s*$', '', title or '')
-    return re.sub(r'\s+', ' ', re.sub(r'[^\w ]+', ' ', title.lower())).strip()
+    return norm_title(re.sub(r'\s*\([^)]*\)\s*$', '', title or ''))
 
 
 def wiki_query(host, **params):

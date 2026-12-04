@@ -3,9 +3,9 @@ wird über scan_delete). Senderlisten (Favoriten) sind Sender-Tags von TVHeadend
 Kommentar OWN – die übrigen legt TVHeadend selbst an (Netz, Anbieter, SD/HD).
 Das Verschieben und Nachrücken selbst passiert in der Oberfläche; hier wird nur geprüft und gespeichert."""
 import json
-import re
 
 from .i18n import _
+from .tvh import icon_url
 
 OWN = 'Senderliste (tvh-aufnahmen)'
 
@@ -17,10 +17,9 @@ def channel_list(tvh):
         autorecs.setdefault(a.get('channel'), []).append(a.get('name') or a.get('title') or '')
     chans = []
     for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', []):
-        icon = re.fullmatch(r'imagecache/(\d+)', c.get('icon_public_url') or '')
         chans.append({'uuid': c['uuid'], 'name': c.get('name') or '', 'number': c.get('number') or 0,
                       'enabled': bool(c.get('enabled', True)),
-                      'icon': '/api/icon?id=' + icon.group(1) if icon else '',
+                      'icon': icon_url(c),
                       'autorecs': autorecs.get(c['uuid'], []), 'tags': c.get('tags') or []})
     chans.sort(key=lambda c: (c['number'] or 1 << 30, c['name'].lower()))
     return {'channels': chans}

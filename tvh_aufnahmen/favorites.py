@@ -10,7 +10,7 @@ import secrets
 import threading
 import time
 
-from .epg import EVENT_FIELDS, event_filter, upcoming_entries
+from .epg import EVENT_FIELDS, event_filter, planned_check, shorten
 from .i18n import _
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
@@ -132,17 +132,14 @@ class Favorites:
         for it in items:
             for e in self.matches(it):
                 found.setdefault(e['eventId'], (e, []))[1].append(it['term'])
-        planned = upcoming_entries(self.app.tvh)
-        by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
-        by_time = {(e.get('channel'), e.get('start')) for e in planned}
+        is_planned = planned_check(self.app.tvh)
         out = []
         for e, terms in sorted(found.values(), key=lambda x: x[0]['start']):
             ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
             if cat_id:
                 ev['fav'] = terms
-            if len(ev.get('description') or '') > 300:
-                ev['description'] = ev['description'][:300].rsplit(' ', 1)[0] + ' …'
-            ev['planned'] = e['eventId'] in by_event or (e.get('channelUuid'), e.get('start')) in by_time
+            ev['description'] = shorten(ev.get('description'), 300)
+            ev['planned'] = is_planned(e)
             out.append(ev)
         return {'item': item, 'events': out}
 

@@ -24,6 +24,7 @@ FIELDS = ('eventId', 'channelUuid', 'channelName', 'title', 'subtitle', 'summary
 
 
 def norm_title(s):
+    """Titel vergleichbar machen: klein, Satzzeichen weg, Leerraum zusammengefasst (auch für epg und posters)."""
     return re.sub(r'\s+', ' ', re.sub(r'[^\w ]+', ' ', (s or '').lower())).strip()
 
 

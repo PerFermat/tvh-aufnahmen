@@ -4,8 +4,10 @@ import re
 import time
 from datetime import datetime
 
+from .epg_archive import norm_title as _norm
 from .i18n import _
 from .posters import attach
+from .tvh import icon_url
 
 EVENT_FIELDS = ('eventId', 'channelUuid', 'title', 'subtitle', 'description', 'start', 'stop',
                 'hd', 'subtitled', 'widescreen', 'audiodesc')
@@ -29,6 +31,20 @@ def upcoming_entries(tvh):
 def planned_entries(tvh):
     """Geplante Termine ohne übersprungene (abgeschaltete) – für die Markierung „geplant“."""
     return [e for e in upcoming_entries(tvh) if e.get('enabled', True) is not False]
+
+
+def shorten(text, n):
+    """Text auf höchstens n Zeichen kürzen, am Wortende, mit „…“."""
+    return text if len(text or '') <= n else text[:n].rsplit(' ', 1)[0] + ' …'
+
+
+def planned_check(tvh):
+    """Prüffunktion: Ist eine Sendung (EPG-Eintrag) zur Aufnahme geplant? Über die Sendungskennung oder Sender
+    und Startzeit – nach einem Neustart vergibt TVHeadend neue Kennungen. Übersprungene Termine zählen nicht."""
+    planned = planned_entries(tvh)
+    by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
+    by_time = {(e.get('channel'), e.get('start')) for e in planned}
+    return lambda e: e.get('eventId') in by_event or (e.get('channelUuid'), e.get('start')) in by_time
 
 
 def _dvr_for(entries, ev):
@@ -61,20 +77,16 @@ def epg_day(tvh, posters, archive, start=None):
         carry = [dict({k: e.get(k) for k in EVENT_FIELDS}, archived=True) for e in archive.day(start - 86400, start)
                  if e.get('stop', 0) > start]
     for e in events:
-        if len(e.get('description') or '') > GRID_TEXT:
-            e['description'] = e['description'][:GRID_TEXT].rsplit(' ', 1)[0] + ' …'
-    planned = planned_entries(tvh)
-    by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
-    by_time = {(e.get('channel'), e.get('start')) for e in planned}
+        e['description'] = shorten(e.get('description'), GRID_TEXT)
+    is_planned = planned_check(tvh)
     for e in events + carry:
-        e['planned'] = e['eventId'] in by_event or (e['channelUuid'], e['start']) in by_time
+        e['planned'] = is_planned(e)
     with_epg = {e['channelUuid'] for e in events}
     tags = {t['uuid']: t['name'] for t in tvh.call('channeltag/grid', limit=1000).get('entries', [])}
     channels = []
     for c in tvh.call('channel/grid', limit=100000).get('entries', []):
-        icon = re.fullmatch(r'imagecache/(\d+)', c.get('icon_public_url') or '')
         channels.append({'uuid': c['uuid'], 'name': c.get('name') or '', 'number': c.get('number') or 0,
-                         'icon': '/api/icon?id=' + icon.group(1) if icon else '',
+                         'icon': icon_url(c),
                          'tags': [tags[t] for t in c.get('tags', []) if t in tags], 'tagids': c.get('tags', []),
                          'epg': c['uuid'] in with_epg})
     channels.sort(key=lambda c: (c['number'] or 1 << 30, c['name'].lower()))
@@ -92,18 +104,15 @@ def epg_search(tvh, query, fulltext=False):
     if fulltext:
         params['fulltext'] = 1
     res = tvh.call('epg/events/grid', **params)
-    planned = planned_entries(tvh)
-    by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
-    by_time = {(e.get('channel'), e.get('start')) for e in planned}
+    is_planned = planned_check(tvh)
     now = time.time()
     events = []
     for e in res.get('entries', []):
         if e.get('stop', 0) <= now:
             continue
         ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
-        if len(ev.get('description') or '') > 300:
-            ev['description'] = ev['description'][:300].rsplit(' ', 1)[0] + ' …'
-        ev['planned'] = e['eventId'] in by_event or (e.get('channelUuid'), e.get('start')) in by_time
+        ev['description'] = shorten(ev.get('description'), 300)
+        ev['planned'] = is_planned(e)
         events.append(ev)
     events.sort(key=lambda e: e['start'])
     return {'query': query, 'total': res.get('totalCount', len(events)), 'events': events}
@@ -123,10 +132,6 @@ def event_detail(tvh, posters, archive, event_id):
     return ev
 
 
-def _norm(s):
-    return re.sub(r'\s+', ' ', re.sub(r'[^\w ]+', ' ', (s or '').lower())).strip()
-
-
 def repeats(tvh, archive, event_id):
     """Weitere Ausstrahlungen einer Sendung in den kommenden Tagen und frühere aus dem Archiv. Hat sie
     einen eigenen Untertitel (Episode), müssen Titel und Untertitel passen, sonst genügt der gleiche Titel."""
@@ -140,9 +145,7 @@ def repeats(tvh, archive, event_id):
     genre_line = re.match(r'^[^,]{2,40}, [^,]{1,30} (19|20)\d\d\b', first)
     episode = sub if sub and sub != title and not genre_line else ''
     now = time.time()
-    planned = planned_entries(tvh)
-    by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
-    by_time = {(e.get('channel'), e.get('start')) for e in planned}
+    is_planned = planned_check(tvh)
     hits = []
     for e in tvh.call('epg/events/grid', title=ev.get('title') or '', limit=500).get('entries', []):
         if e.get('eventId') == ev.get('eventId') or e.get('start', 0) <= now or _norm(e.get('title')) != title:
@@ -152,7 +155,7 @@ def repeats(tvh, archive, event_id):
         hits.append({'eventId': e['eventId'], 'title': e.get('title'), 'subtitle': e.get('subtitle') or '',
                      'channelName': e.get('channelName'), 'channelUuid': e.get('channelUuid'),
                      'start': e['start'], 'stop': e['stop'], 'hd': e.get('hd'),
-                     'planned': e['eventId'] in by_event or (e.get('channelUuid'), e.get('start')) in by_time})
+                     'planned': is_planned(e)})
     hits.sort(key=lambda e: e['start'])
     past = []
     for e in archive.by_title(ev.get('title') or '', now):
@@ -334,8 +337,7 @@ def autorec_preview(tvh, conf, limit=300):
     if not (conf.get('title') or conf.get('channel') or conf.get('tag') or conf.get('content_type')):
         raise ValueError(_('srv.autorec_too_wide'))
     ok = event_filter(conf, tvh.call('channel/grid', limit=100000, all=1).get('entries', []))
-    planned = upcoming_entries(tvh)
-    by_event = {e.get('broadcast') for e in planned if e.get('broadcast')}
+    is_planned = planned_check(tvh)
     # Schon aufgenommene Folgen (Titel + Untertitel) – die überspringt TVHeadend je nach Duplikat-Einstellung
     done = {(_norm(e.get('disp_title')), _norm((e.get('disp_subtitle') or '').split('\n')[0]))
             for e in tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', [])}
@@ -351,7 +353,7 @@ def autorec_preview(tvh, conf, limit=300):
             continue
         hits.append({'eventId': e['eventId'], 'title': e.get('title') or '', 'subtitle': (e.get('subtitle') or '').split('\n')[0],
                      'channelName': e.get('channelName') or '', 'start': e['start'], 'stop': e['stop'],
-                     'planned': e['eventId'] in by_event,
+                     'planned': is_planned(e),
                      'recorded': (_norm(e.get('title')), _norm((e.get('subtitle') or '').split('\n')[0])) in done})
     hits.sort(key=lambda h: h['start'])
     return {'count': len(hits), 'hits': hits[:limit]}
