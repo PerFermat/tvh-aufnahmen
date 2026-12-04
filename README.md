@@ -24,7 +24,7 @@ Web-Oberfläche für TVHeadend 4.3 (deutsch und englisch, weitere Sprachen als J
 - Videodateien aus dem Aufnahmeordner, die TVHeadend nicht (mehr) kennt, wieder als Aufnahme einzutragen – mit Titel, Untertitel, Sender, Zeit und Beschreibung,
 - alte Einträge, deren Datei nur in einen anderen Ordner gewandert ist, auf den neuen Pfad umzustellen,
 - Einträge zu löschen, deren Datei nicht mehr existiert. Videodateien werden dabei nie gelöscht,
-- einen **Sendersuchlauf** zu starten, neue Fernsehsender anzulegen – Sprache(n) und Verschlüsselung wählbar, fortlaufend nach der höchsten Nummer – und Sender zu löschen, die es nicht mehr gibt,
+- einen **Sendersuchlauf** zu starten, neue Fernsehsender anzulegen – Sprache(n) und Verschlüsselung wählbar, fortlaufend nach der höchsten Nummer – und Sender zu löschen, die es nicht mehr gibt; Sender mit gleichem Namen (mit Standbild zum Vergleichen) und veraltete Transponder-Kopien aufzuräumen; im **Kabelnetz** per Frequenz-Suchlauf auch Transponder zu finden, die TVHeadend nicht von selbst kennt (statt sie von Hand anzulegen),
 - die **Sender zu ordnen**: alle Sender als Kacheln, mit der Maus oder dem Finger verschieben (oder Nummer eintippen) – der Sender bekommt die Nummer nach seinem neuen Vorgänger; ist sie schon vergeben, fragt das Programm, ob die folgenden Sender bis zur nächsten Lücke aufrücken sollen (sonst ist die Nummer doppelt und wird rot markiert). Lücken in der Nummerierung zeigt ein blauer Strich zwischen den Kacheln. Per Doppelklick lässt sich ein Sender löschen oder seine Nummer ändern – nur innerhalb der Lücke zu den Nachbarn –, danach fragt das Programm, ob die direkt folgenden Sender bis zur nächsten Lücke mitgehen. Gespeichert wird erst auf Knopfdruck,
 - vergangene Tage im Programm weiter zu sehen (dauerhaftes **EPG-Archiv**) und frühere Ausstrahlungen einer Sendung zu finden,
 - TVHeadend zu **sichern** – komplett oder gezielt Aufnahmen und Sender, auch automatisch jede Nacht – und nach einer Neuinstallation wiederherzustellen.
@@ -196,7 +196,9 @@ Empfohlener Ablauf nach einer Neuinstallation:
 | `tvh_aufnahmen/player.py` | Interner Player: Live-TV und Aufnahmen per ffmpeg als H.264/AAC-MPEG-TS für den Browser |
 | `tvh_aufnahmen/teletext.py` | Videotext: liest die Videotext-Pakete aus dem Senderstream und setzt die Seiten zusammen |
 | `tvh_aufnahmen/posters.py` | Bilder zu langen Sendungen aus der Wikipedia, von TVmaze (Serien) und Trakt, im Hintergrund gesucht und zwischengespeichert |
-| `tvh_aufnahmen/scan.py` | Sendersuchlauf, Auswertung, neue Sender anlegen, verschwundene löschen |
+| `tvh_aufnahmen/scan.py` | Sendersuchlauf, Auswertung, neue Sender anlegen, verschwundene löschen, doppelte Sender und Transponder |
+| `tvh_aufnahmen/cable.py` | Frequenz-Suchlauf für Kabelnetze: Kanalraster durchprobieren, Transponder mit Empfang behalten |
+| `tvh_aufnahmen/snapshot.py` | Standbilder laufender Sender und Dienste (Suchlauf) |
 | `tvh_aufnahmen/channels.py` | Sender ordnen: Senderliste, neue Nummern prüfen und speichern, Senderlisten (Tags) |
 | `tvh_aufnahmen/favorites.py` | Favoriten: Stichwörter in Kategorien, Treffer, Markierung im Programm, ntfy bei neuen Treffern |
 | `tvh_aufnahmen/reception.py` | Empfangsverlauf: minütliche Messung der arbeitenden Tuner (SQLite) und Fehler der Aufnahmen je Transponder |

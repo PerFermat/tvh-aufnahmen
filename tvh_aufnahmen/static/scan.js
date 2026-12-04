@@ -22,8 +22,8 @@ async function renderScan(){let st;try{st=await api('/api/scan-status')}catch(e)
  ${st.waiting&&st.waiting.length?`<p class="alert">⏳ ${L('scan.waiting',{list:st.waiting.map(w=>esc(w.title)+' ('+esc(
   w.channel)+', '+L('scan.until',{t:hm(w.stop)})+')').join(', ')})}</p>`:''}
  <p class="muted">${L('scan.hint')}</p>
- <div id="scandup"></div><div id="scanstale"></div><div id="scanres"></div>`;
- scanDups();scanStale();
+ <div id="cablebox"></div><div id="scandup"></div><div id="scanstale"></div><div id="scanres"></div>`;
+ renderCable();scanDups();scanStale();
  if(SCANR)showScan();
  clearTimeout(scanTimer);if(st.running)scanTimer=setTimeout(()=>{if(cur=='scan')renderScan()},10000)}
 async function scanCancel(){if(!confirm(L('scan.cancel_confirm')))return;
@@ -149,3 +149,38 @@ async function snapNext(){if(SNAPBUSY)return;
    else if(!b.querySelector('img'))b.innerHTML=`<span class="muted small">${L('scan.snap_none')}</span>`}
   catch(e){}finally{SNAPBUSY=false}}}
 setInterval(()=>{if(cur=='scan')document.querySelectorAll('.snapbox').forEach(b=>{if(b._vis)snapQueue(b)})},60000);
+// ---------- Frequenz-Suchlauf für Kabelnetze ----------
+// Nur sichtbar, wenn TVHeadend ein DVB-C-Netz hat. Probiert das Kanalraster durch, behält Transponder mit Diensten.
+let CABT=null;
+async function renderCable(){let r;try{r=await api('/api/cable')}catch(e){return}const box=$('#cablebox');if(!box||cur!='scan')return;
+ clearTimeout(CABT);const j=r.job;
+ if(!r.networks.length&&!j){box.innerHTML='';return}
+ if(j&&!j.finished){box.innerHTML=`<div class="dupbox"><b>${L('cab.title')}</b> – ${L('cab.progress',{n:j.checked||0,total:j.total,found:j.locked||0})}
+  <div class="prog" style="max-width:none"><div style="width:${j.total?Math.round((j.checked||0)/j.total*100):0}%"></div></div>
+  <div class="bar"><button class="b bad sm" onclick="cableCancel()">${L('scan.cancel')}</button><span class="muted small">${L('cab.running_hint')}</span></div></div>`;
+  CABT=setTimeout(()=>{if(cur=='scan')renderCable()},10000);return}
+ if(j&&j.finished){box.innerHTML=`<div class="dupbox"><b>${L('cab.title')}</b> – ${L(j.cancelled?'cab.done_cancelled':'cab.done',{n:j.found.length,removed:j.removed||0,skipped:j.skipped||0})}
+  ${j.found.length?`<table><thead><tr><th>${L('cab.freq')}</th><th>${L('cab.sr')}</th><th>${L('cab.mod')}</th><th>TSID</th><th>${L('scan.stale_svcs')}</th></tr></thead><tbody>
+   ${j.found.map(f=>`<tr><td><b>${(f.frequency/1e6).toFixed(1)} MHz</b></td><td>${f.symbolrate}</td><td>${esc(f.modulation)}</td><td>${f.tsid}</td><td>${f.services}</td></tr>`).join('')}</tbody></table>`:''}
+  <div class="bar" style="margin-top:8px">${j.found.length?`<button class="b" onclick="scanEval()">${L('scan.eval')}</button>`:''}<button class="b sec sm" onclick="cableClear()">${L('cab.hide')}</button></div></div>`;return}
+ const n=r.networks[0];
+ box.innerHTML=`<details class="dupbox"><summary><b>${L('cab.title')}</b> <span class="muted">– ${L('cab.hint')}</span></summary>
+  <form class="ed" onsubmit="event.preventDefault();cableStart(this)" oninput="cableCount(this)">
+  ${r.networks.length>1?`<label class="wide">${L('cab.network')}<select name="network">${r.networks.map(x=>`<option value="${x.uuid}">${esc(x.name)} (${x.muxes})</option>`).join('')}</select></label>`
+   :`<input type="hidden" name="network" value="${n.uuid}">`}
+  <label>${L('cab.from')}<input type="number" name="from" step="0.25" min="40" max="900" value="${n.raster}"></label>
+  <label>${L('cab.to')}<input type="number" name="to" step="0.25" min="40" max="900" value="858"></label>
+  <label>${L('cab.step')}<input type="number" name="step" step="0.25" min="1" max="16" value="8"></label>
+  <label>${L('cab.srs')}<input name="srs" value="${n.symbolrate}" placeholder="6900, 6875"></label>
+  <div class="wide"><span class="muted">${L('cab.mod')}:</span> ${['QAM/256','QAM/64','QAM/128','QAM/AUTO'].map(m=>`<label class="chk"><input type="checkbox" name="mod" value="${m}" ${m==n.modulation?'checked':''}> ${m=='QAM/AUTO'?L('cab.auto'):m}</label>`).join('')}</div>
+  <p class="muted small wide" style="margin:0">${L('cab.form_hint',{n:n.muxes})}</p>
+  <div class="wide bar" style="margin:0"><button class="b">${L('cab.start')}</button><span class="muted" id="cabcount"></span></div></form></details>`;
+ cableCount(box.querySelector('form'))}
+function cableReq(f){return {network:f.network.value,from:+f.from.value,to:+f.to.value,step:+f.step.value,
+ symbolrates:f.srs.value.split(/[ ,;]+/).filter(Boolean).map(Number),modulations:[...f.querySelectorAll('[name=mod]:checked')].map(x=>x.value)}}
+function cableCount(f){const r=cableReq(f),nf=r.step>0?Math.max(0,Math.floor((r.to-r.from)/r.step)+1):0;
+ $('#cabcount').textContent=L('cab.count',{n:nf*r.symbolrates.length*r.modulations.length,f:nf})}
+async function cableStart(f){const r=cableReq(f);if(!confirm(L('cab.confirm')))return;
+ try{await api('/api/cable-start',r);msg(L('cab.started'),true);renderCable()}catch(e){msg(e.message)}}
+async function cableCancel(){if(!confirm(L('cab.cancel_confirm')))return;try{await api('/api/cable-cancel',{});renderCable()}catch(e){msg(e.message)}}
+async function cableClear(){try{await api('/api/cable-clear',{});renderCable()}catch(e){msg(e.message)}}

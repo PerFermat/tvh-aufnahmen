@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import i18n
+from . import cable, i18n
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
@@ -82,6 +82,7 @@ def make_handler(app):
         '/api/scan-status': lambda h, q: scan_status(app.tvh),
         '/api/scan-dups': lambda h, q: scan_duplicates(app.tvh),
         '/api/scan-stale': lambda h, q: stale_muxes(app.tvh),
+        '/api/cable': lambda h, q: cable.status(app.tvh),
         '/api/scan-result': lambda h, q: scan_result(app.tvh),
         '/api/channels': lambda h, q: channel_list(app.tvh),
         '/api/ads': lambda h, q: app.ads.summary(),
@@ -113,6 +114,9 @@ def make_handler(app):
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
         '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
         '/api/scan-mux-delete': lambda h, req: delete_muxes(app.tvh, req.get('uuids') or []),
+        '/api/cable-start': lambda h, req: cable.start(app.tvh, req),
+        '/api/cable-cancel': lambda h, req: cable.cancel(app.tvh),
+        '/api/cable-clear': lambda h, req: cable.clear(),
         '/api/fav-cat': lambda h, req: app.favorites.save_cat(req),
         '/api/fav-cat-color': lambda h, req: app.favorites.cat_color(req.get('id'), req.get('color')),
         '/api/fav-cat-delete': lambda h, req: app.favorites.delete_cat(req.get('id')),

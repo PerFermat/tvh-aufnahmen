@@ -24,7 +24,7 @@ Web interface for Tvheadend 4.3 (German and English, more languages via a JSON f
 - register video files in the recording folder that Tvheadend does not know (any more) as recordings again – with title, subtitle, channel, time and description,
 - point old entries whose file merely moved to another folder to the new path,
 - delete entries whose file no longer exists. Video files are never deleted in the process,
-- start a **channel scan**, add new TV channels – language(s) and encryption selectable, numbered after the highest existing number – and delete channels that no longer exist,
+- start a **channel scan**, add new TV channels – language(s) and encryption selectable, numbered after the highest existing number – and delete channels that no longer exist; clean up channels with the same name (with a still image for comparison) and outdated transponder copies; in a **cable network**, find transponders TVHeadend does not know by itself with a frequency scan (instead of adding them by hand),
 - **arrange channels**: all channels as tiles, drag them with the mouse or a finger (or type a number) – the channel gets the number after its new predecessor; if that number is taken, you are asked whether the following channels should move up until the next gap (otherwise the number is used twice and marked red). Gaps in the numbering are shown as a blue line between the tiles. Double-click a channel to delete it or change its number – only within the gap to its neighbours –, after which you are asked whether the directly following channels up to the next gap should move along. Nothing is saved until you press the button,
 - keep seeing past days in the guide (permanent **EPG archive**) and find earlier broadcasts of a programme,
 - **back up** Tvheadend – completely or just recordings and channels, also automatically every night – and restore it after a reinstall.
@@ -198,7 +198,9 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/player.py` | Internal player: live TV and recordings via ffmpeg as H.264/AAC MPEG-TS for the browser |
 | `tvh_aufnahmen/teletext.py` | Teletext: reads the teletext packets from the channel stream and assembles the pages |
 | `tvh_aufnahmen/posters.py` | Images for long programmes from Wikipedia, TVmaze (series) and Trakt, searched in the background and cached |
-| `tvh_aufnahmen/scan.py` | Channel scan, evaluation, add new channels, delete vanished ones |
+| `tvh_aufnahmen/scan.py` | Channel scan, evaluation, add new channels, delete vanished ones, duplicate channels and transponders |
+| `tvh_aufnahmen/cable.py` | Frequency scan for cable networks: try the channel raster, keep transponders with reception |
+| `tvh_aufnahmen/snapshot.py` | Still images of running channels and services (channel scan) |
 | `tvh_aufnahmen/channels.py` | Arrange channels: channel list, check and save new numbers, channel lists (tags) |
 | `tvh_aufnahmen/favorites.py` | Favourites: keywords in categories, matches, marking in the TV guide, ntfy for new matches |
 | `tvh_aufnahmen/reception.py` | Reception history: per-minute measurement of the working tuners (SQLite) and recording errors per transponder |

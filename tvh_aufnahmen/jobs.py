@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.request
 
+from . import cable
 from .backup import write_backup
 from .epg_archive import archive_upcoming
 from .i18n import _
@@ -223,6 +224,12 @@ class Jobs:
             self.save_state()
         return self.reminder_list()
 
+    def check_cable(self):
+        """Läuft ein Frequenz-Suchlauf (Kabel), nach dem Stand sehen – am Ende räumt er dabei selbst auf."""
+        st = cable.load_state()
+        if st and not st.get('finished'):
+            cable.status(self.app.tvh)
+
     def check_favorites(self):
         """Treffer der Favoriten vorhalten (warm) und stündlich neue mit ntfy melden (siehe favorites.check_new)."""
         fav = getattr(self.app, 'favorites', None)
@@ -257,8 +264,8 @@ class Jobs:
     def loop(self):
         while True:
             time.sleep(60)
-            for step in (self.check_reminders, self.check_favorites, self.sample_reception, self.find_ads,
-                         self.archive_epg, self.maybe_backup, self.check_recordings, self.check_disk,
+            for step in (self.check_cable, self.check_reminders, self.check_favorites, self.sample_reception,
+                         self.find_ads, self.archive_epg, self.maybe_backup, self.check_recordings, self.check_disk,
                          self.check_update):
                 try:
                     step()
