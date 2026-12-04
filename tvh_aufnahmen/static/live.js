@@ -19,7 +19,8 @@ function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),no
  <td class="lname"><span class="mnum">${c.number?c.number+' ':''}</span><b>${esc(c.name)}</b></td>
  <td class="ltime">${n?`${hm(n.start)}–${hm(n.stop)}`:''}</td>
  <td>${n?`<a class="evl" onclick="showEvent(${n.eventId})" title="${L('common.details')}"><b>${esc(
-  n.title)}</b></a> <span class="muted mtime">${hm(n.start)}–${hm(n.stop)}</span>${n.subtitle&&n.subtitle!=n.title?
+  n.title)}</b></a> <span class="muted mtime">${hm(n.start)}–${hm(n.stop)}</span>${n.archived?
+  ` <span class="tag arch" title="${L('live.cached_tip')}">${L('live.cached')}</span>`:''}${n.subtitle&&n.subtitle!=n.title?
   '<br><span class="muted">'+esc(n.subtitle.split('\n')[0])+'</span>':''}
   <div class="prog"><div style="width:${p.toFixed(1)}%"></div></div>`:`<span class="muted">${L('live.no_epg')}</span>`}
   <div class="nxt-in">${c.next.map(nextLink).join('')}</div></td>

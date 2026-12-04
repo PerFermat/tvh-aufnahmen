@@ -816,5 +816,7 @@
   "upd.timeout": "Das Programm meldet sich nicht zurück – bitte die Seite neu laden bzw. „journalctl -u tvh-aufnahmen“ ansehen.",
   "srv.fav_color": "Farbe bitte als #rrggbb angeben.",
   "fav.color": "Farbe",
-  "fav.color_tip": "Farbe, in der Treffer dieser Kategorie im Programm markiert werden"
+  "fav.color_tip": "Farbe, in der Treffer dieser Kategorie im Programm markiert werden",
+  "live.cached": "zwischengespeichert",
+  "live.cached_tip": "TVHeadend liest die Programmdaten gerade neu ein (z. B. nach einem Neustart) – diese Angabe stammt aus dem eigenen Archiv und kann sich noch ändern."
 }

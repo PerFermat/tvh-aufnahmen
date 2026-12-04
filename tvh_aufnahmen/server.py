@@ -47,7 +47,7 @@ def make_handler(app):
         '/api/config': lambda h, q: app.public(),
         '/api/download': lambda h, q: h.download(q['uuid']),
         '/api/playlist': lambda h, q: h.playlist(q['uuid']),
-        '/api/live': lambda h, q: live_channels(app.tvh),
+        '/api/live': lambda h, q: live_channels(app.tvh, app.archive),
         '/api/channel-playlist': lambda h, q: h.channel_playlist(q['uuid'], q.get('profile')),
         '/api/qualities': lambda h, q: qualities(app.tvh),
         '/api/thumb': lambda h, q: h.thumb(q['uuid'], q.get('size', 'small')),

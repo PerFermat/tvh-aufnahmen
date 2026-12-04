@@ -11,15 +11,28 @@ EPG_HOURS = 8  # so weit voraus werden Sendungen geladen
 LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
 
 
-def live_channels(tvh, upcoming=3):
+def _brief(e, **extra):
+    return dict({'eventId': e.get('eventId'), 'title': e.get('title') or '', 'subtitle': e.get('subtitle') or '',
+                 'start': e.get('start', 0), 'stop': e.get('stop', 0)}, **extra)
+
+
+def live_channels(tvh, archive=None, upcoming=3):
     now = int(time.time())
     events = {}
     flt = [{'field': 'start', 'type': 'numeric', 'value': now + EPG_HOURS * 3600, 'comparison': 'lt'}]
     for e in tvh.call('epg/events/grid', filter=json.dumps(flt), limit=100000).get('entries', []):
         if e.get('stop', 0) > now and e.get('channelUuid'):
-            events.setdefault(e['channelUuid'], []).append(
-                {'eventId': e.get('eventId'), 'title': e.get('title') or '', 'subtitle': e.get('subtitle') or '',
-                 'start': e.get('start', 0), 'stop': e.get('stop', 0)})
+            events.setdefault(e['channelUuid'], []).append(_brief(e))
+    # Nach einem harten Neustart fehlen TVHeadend die Programmdaten, bis es sie neu eingelesen hat (bis ~1 h).
+    # Sender ganz ohne Daten bekommen solange laufende und folgende Sendungen aus dem eigenen Archiv
+    # (alle 10 min abgelegt, bis 3 h voraus) – Abgleich über Startzeit, neueste Angaben zuerst.
+    if archive is not None:
+        have, seen = set(events), set()
+        for e in sorted(archive.day(now - 12 * 3600, now + EPG_HOURS * 3600), key=lambda e: -int(e['eventId'])):
+            key = (e.get('channelUuid'), e.get('start'))
+            if key[0] and key[0] not in have and key not in seen and e.get('stop', 0) > now:
+                seen.add(key)
+                events.setdefault(key[0], []).append(_brief(e, archived=True))
     chans = []
     for c in tvh.call('channel/grid', limit=100000).get('entries', []):
         if not c.get('enabled', True):
