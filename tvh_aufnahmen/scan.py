@@ -99,6 +99,19 @@ def base_name(name):
     return re.sub(r'\s+(hd|uhd|sd)$', '', (name or '').lower().strip())
 
 
+def stream_keys(tvh, svcs):
+    """Kennung eines Dienstes unabhängig vom Transponder-Eintrag: (ONID, TSID, SID). TVHeadend legt denselben
+    Transponder manchmal mehrfach an (z. B. 12662.75H und 12663H) – dann gibt es denselben Sender als mehrere
+    Dienste. Wechselt ein Sender den Transponder, ändern sich TSID bzw. SID; er bleibt also ein eigener Dienst."""
+    mux = {m['uuid']: (m.get('onid'), m.get('tsid')) for m in grid(tvh, 'mpegts/mux/grid')}
+    keys = {}
+    for u, s in svcs.items():
+        onid, tsid = mux.get(s.get('multiplex_uuid'), (None, None))
+        if tsid is not None and s.get('sid') is not None:
+            keys[u] = (onid, tsid, s['sid'])
+    return keys
+
+
 def candidates(tvh, t0, chans, svcs, cache=True):
     """Alle TV-Dienste ohne Sender, die beim Suchlauf gesehen wurden, mit Sprache und Verschlüsselung.
     Gruppe: new (neu), other (andere Fassung eines vorhandenen Senders), unknown (Tonspur ohne Sprache),
@@ -111,12 +124,17 @@ def candidates(tvh, t0, chans, svcs, cache=True):
     # „WDR HD Köln“, „SAT.1 Bayern“, „RTL Austria“)
     first = lambda n: (n or '').lower().split(' ')[0]
     firsts = {first(c.get('name')) for c in chans if len(first(c.get('name'))) >= 2}
-    items, seen = [], set()
+    # Derselbe Dienst über einen doppelten Transponder-Eintrag: gibt es dafür schon einen Sender, überspringen
+    keys = stream_keys(tvh, svcs)
+    taken = {keys[u] for u, s in svcs.items() if s.get('channel') and u in keys}
+    items, seen, seen_keys = [], set(), set()
     for s in sorted(svcs.values(), key=lambda s: -(s.get('dvb_servicetype') or 0)):  # HD-Fassung zuerst
         name = (s.get('svcname') or '').strip()
         enc = bool(s.get('encrypted'))
+        key = keys.get(s['uuid'])
         if (s.get('channel') or s.get('dvb_servicetype') not in TV_TYPES or not name or JUNK.search(name)
-                or (s.get('last_seen') or 0) < fresh or s.get('auto') == MISSING or (name.lower(), enc) in seen):
+                or (s.get('last_seen') or 0) < fresh or s.get('auto') == MISSING or (name.lower(), enc) in seen
+                or key and (key in taken or key in seen_keys)):
             continue
         streams = tvh.call('service/streams', uuid=s['uuid']).get('streams', [])
         video = [x for x in streams if x.get('type') in VIDEO]
@@ -136,6 +154,8 @@ def candidates(tvh, t0, chans, svcs, cache=True):
                       'langs': langs[:4], 'lang': main, 'encrypted': enc, 'group': group,
                       'hd': (video[0].get('height') or 0) >= 700 or s['dvb_servicetype'] in (17, 25, 31, 32)})
         seen.add((name.lower(), enc))  # gleicher Name auf mehreren Transpondern: nur einmal
+        if key:
+            seen_keys.add(key)
     key = lambda x: (x['provider'].lower(), x['name'].lower())
     items.sort(key=key)
     if cache:  # Zwischenergebnis eines noch laufenden Suchlaufs nicht merken
@@ -183,11 +203,15 @@ def scan_add(tvh, uuids):
     chans = grid(tvh, 'channel/grid')
     svcs = {s['uuid']: s for s in grid(tvh, 'mpegts/service/grid')}
     number = max([c.get('number') or 0 for c in chans] or [0])
+    keys = stream_keys(tvh, svcs)
+    taken = {keys[u] for u, s in svcs.items() if s.get('channel') and u in keys}
     added = []
     for u in uuids:
         s = svcs.get(u)
-        if not s or s.get('channel'):
-            continue  # unbekannt oder inzwischen schon zugeordnet
+        if not s or s.get('channel') or (keys.get(u) and keys[u] in taken):
+            continue  # unbekannt, inzwischen zugeordnet oder derselbe Dienst hat schon einen Sender
+        if keys.get(u):
+            taken.add(keys[u])
         number += 1
         res = tvh.call('channel/create', conf=json.dumps({'enabled': True, 'autoname': True,
                                                           'name': s.get('svcname') or '', 'number': number,
