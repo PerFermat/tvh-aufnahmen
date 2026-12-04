@@ -20,7 +20,7 @@ let cur=store('tab')||'live';
 const HASH=location.hash.slice(1).split('/').map(decodeURIComponent);
 // #play/<Sender>/popup und #playrec/<Aufnahme>/<Sekunde>/popup: eigenes Fenster, das nur den Player zeigt
 const POPUP=HASH.includes('popup');if(POPUP)document.documentElement.classList.add('popup');
-if(HASH[0]){cur=/^play(rec)?$/.test(HASH[0])?'live':HASH[0];if(HASH[0]=='rec'&&HASH[1])store('view',HASH[1])}
+if(HASH[0]){cur=/^(play(rec)?|tt)$/.test(HASH[0])?'live':HASH[0];if(HASH[0]=='rec'&&HASH[1])store('view',HASH[1])}
 if(location.hash&&!POPUP)history.replaceState(null,'',location.pathname);
 let READY_OK;const READY=new Promise(r=>READY_OK=r);  // erfüllt, sobald S geladen ist
 const $=s=>document.querySelector(s);
