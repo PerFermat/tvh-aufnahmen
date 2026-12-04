@@ -819,5 +819,7 @@
   "fav.color_tip": "Colour used to mark matches of this category in the TV guide",
   "live.cached": "cached",
   "live.cached_tip": "Tvheadend is reading the programme data again (e.g. after a restart) – this entry comes from the own archive and may still change.",
-  "live.recording": "Recording now: {t}"
+  "live.recording": "Recording now: {t}",
+  "tt.popout_tip": "Open in a separate browser window – the page stays usable",
+  "tt.popout_blocked": "The teletext window was blocked by the browser. Please allow pop-ups for this page."
 }

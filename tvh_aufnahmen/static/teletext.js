@@ -7,7 +7,8 @@ const TTNAT={0:'£$@←½→↑#—¼‖¾÷',1:'#$§ÄÖÜ^_°äöüß',2:'#¤�
 const TTPOS=[0x23,0x24,0x40,0x5B,0x5C,0x5D,0x5E,0x5F,0x60,0x7B,0x7C,0x7D,0x7E];
 const ttNat=nos=>((nos&1)<<2)|(nos&2)|((nos&4)>>2);  // C12–C14 in Sende-Reihenfolge
 
-async function openTeletext(ch,name){TT.ch=ch;TT.page=+store('ttpage-'+ch)||100;TT.sub=null;TT.data=null;TT.typed='';
+async function openTeletext(ch,name,page){TT.ch=ch;TT.name=name||'';TT.page=page||+store('ttpage-'+ch)||100;TT.sub=null;TT.data=null;
+ TT.typed='';if(POPUP)document.title=L('common.teletext')+' · '+TT.name;
  dialog(`<h2 style="margin:0 90px 8px 0">${L('common.teletext')} · ${esc(name||'')}</h2>
  <div class="ttwrap"><canvas id="ttc" width="${40*TT.W}" height="${25*TT.H}"></canvas><div id="tttext" class="tttext"></div><div id="ttinfo" class="ttinfo">${L(
   'tt.reading')}</div></div>
@@ -18,12 +19,13 @@ async function openTeletext(ch,name){TT.ch=ch;TT.page=+store('ttpage-'+ch)||100;
    'tt.prev_sub')}">‹</button><span id="ttsubl">–</span><button class="b sec" onclick="ttSub(1)" title="${L('tt.next_sub')}">›</button></span>
   <button class="b sec" onclick="ttGo(100)">100</button><button class="b sec" onclick="TT.reveal=!TT.reveal;ttDraw();ttTextLayer()" title="${L(
    'tt.reveal')}">?</button>
-  <button class="b sec" id="ttcopy" onclick="ttCopy()" title="${L('tt.copy_tip')}">${L('tt.copy')}</button></div>
+  <button class="b sec" id="ttcopy" onclick="ttCopy()" title="${L('tt.copy_tip')}">${L('tt.copy')}</button>${POPUP?'':
+   `<button class="b sec" onclick="ttPopout()" title="${L('tt.popout_tip')}">⧉</button>`}</div>
  <p class="muted small" style="margin:6px 0 0">${L('tt.hint')}</p>`);
  $('#tttext').addEventListener('click',ttClick);$('#tttext').addEventListener('copy',ttCopyEvent);ttSize();
   const ro=new ResizeObserver(()=>ttSize()&&ttDraw());ro.observe($('#ttc'));
  $('#dlg').addEventListener('close',()=>{clearTimeout(TT.timer);TT.ch=null;ro.disconnect();document.removeEventListener(
-  'keydown',ttKey)},{once:true});
+  'keydown',ttKey);if(POPUP)window.close()},{once:true});
  document.addEventListener('keydown',ttKey);ttLoad()}
 // in echter Bildschirmauflösung zeichnen (Anzeigebreite × Pixeldichte), sonst wird die Schrift beim Hochskalieren unscharf
 function ttSize(){const c=$('#ttc');if(!c||!c.clientWidth)return false;
@@ -109,3 +111,10 @@ function ttCell(g,x,r,b,fg,bg,mos,sep,dbl,_a,_b,nat){const W=TT.W,H=TT.H,h=dbl?2
  const k=TTPOS.indexOf(b),chr=k>=0?nat[k]:String.fromCharCode(b);
  g.save();g.font=`${Math.round(H*0.82)}px "DejaVu Sans Mono","Courier New",monospace`;g.textBaseline='top';
  g.translate(X,Y+H*0.05);if(dbl)g.scale(1,2);g.fillText(chr,0,0,W);g.restore()}
+// Eigenes Browserfenster (wie beim Player): #tt/<Sender>/<Seite>/popup, Sendername in ?n=. Ein neuer Aufruf ersetzt
+// das vorige Videotext-Fenster (gleicher Name); der Zeitstempel sorgt dafür, dass es neu lädt.
+function ttPopout(){if(!TT.ch)return;const o=new URLSearchParams({w:Date.now(),n:TT.name});
+ const w=window.open('/?'+o+'#tt/'+TT.ch+'/'+TT.page+'/popup','tvh-teletext','popup,width=760,height=760');
+ if(!w)return msg(L('tt.popout_blocked'));$('#dlg').close()}
+if(POPUP&&HASH[0]=='tt'&&HASH[1])addEventListener('load',()=>openTeletext(HASH[1],new URLSearchParams(location.search).get('n'),
+ +HASH[2]||0));

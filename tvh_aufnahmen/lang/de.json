@@ -819,5 +819,7 @@
   "fav.color_tip": "Farbe, in der Treffer dieser Kategorie im Programm markiert werden",
   "live.cached": "zwischengespeichert",
   "live.cached_tip": "TVHeadend liest die Programmdaten gerade neu ein (z. B. nach einem Neustart) – diese Angabe stammt aus dem eigenen Archiv und kann sich noch ändern.",
-  "live.recording": "Wird gerade aufgenommen: {t}"
+  "live.recording": "Wird gerade aufgenommen: {t}",
+  "tt.popout_tip": "In eigenem Browserfenster öffnen – die Seite bleibt bedienbar",
+  "tt.popout_blocked": "Das Videotext-Fenster wurde vom Browser blockiert. Bitte Pop-ups für diese Seite erlauben."
 }

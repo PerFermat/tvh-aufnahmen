@@ -400,3 +400,5 @@ td.acts{white-space:nowrap;text-align:right;vertical-align:top}td.acts>*{margin:
 .recdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:middle;
  box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 25%,transparent);animation:recpulse 2s ease-in-out infinite}
 @keyframes recpulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--bad) 10%,transparent)}}
+/* Videotext im eigenen Fenster: so groß, wie die Fensterhöhe erlaubt (Seite 40×25 Zeichen, Seitenverhältnis 0,96) */
+html.popup .ttwrap{max-width:min(100%,calc((100vh - 150px) * .96))}
