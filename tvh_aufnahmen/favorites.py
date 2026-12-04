@@ -15,6 +15,7 @@ from .i18n import _
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
+COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
 KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
 ITEM_KEYS = ('cat', 'term', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
              'maxduration', 'notify')
@@ -42,6 +43,12 @@ class Favorites:
     def data(self):
         d = self.app.cfg.get('favorites') or {}
         return {'cats': list(d.get('cats') or []), 'items': list(d.get('items') or [])}
+
+    @staticmethod
+    def color_of(d):
+        """Favorit-ID → Farbe seiner Kategorie (fürs Programm: Streifen und Stern in dieser Farbe)."""
+        cats = {c['id']: c.get('color') or COLOR for c in d['cats']}
+        return {i['id']: cats.get(i.get('cat'), COLOR) for i in d['items']}
 
     def store(self, data):
         self.app.change(favorites=data)
@@ -133,16 +140,16 @@ class Favorites:
             if not item:
                 raise ValueError(_('srv.fav_not_found'))
             items = [item]
-        found = {}
+        found, color = {}, self.color_of(d)
         for it in items:
             for e in self.matches(it):
-                found.setdefault(e['eventId'], (e, []))[1].append(it['term'])
+                found.setdefault(e['eventId'], (e, [], color[it['id']]))[1].append(it['term'])
         is_planned = planned_check(self.app.tvh)
         out = []
-        for e, terms in sorted(found.values(), key=lambda x: x[0]['start']):
+        for e, terms, favc in sorted(found.values(), key=lambda x: x[0]['start']):
             ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
             if cat_id:
-                ev['fav'] = terms
+                ev['fav'], ev['favc'] = terms, favc
             ev['description'] = shorten(ev.get('description'), 300)
             ev['planned'] = is_planned(e)
             out.append(ev)
@@ -155,26 +162,28 @@ class Favorites:
 
     def marks(self, events):
         """Hängt an Sendungen (Programm, Suche) „fav“ an: die Stichwörter der Favoriten, die sie treffen."""
-        items = self.data['items']
+        d = self.data
+        items, color = d['items'], self.color_of(d)
         if not items:
             return
         cached, chans = self.epg()
         known = {e['eventId'] for e in cached}
-        by_id = {}
+        by_id = {}  # eventId → [(Stichwort, Farbe)]
         for it in items:
             for e in self.matches(it):
-                by_id.setdefault(e['eventId'], []).append(it['term'])
+                by_id.setdefault(e['eventId'], []).append((it['term'], color[it['id']]))
         one = {}  # Suchtext der gerade geprüften Sendung – je Sendung nur einmal gebaut, für alle Favoriten
-        ms = [(it['term'], self.matcher(it, chans, one)) for it in items]
+        ms = [(it['term'], color[it['id']], self.matcher(it, chans, one)) for it in items]
         for e in events:
             if e.get('eventId') in known and not e.get('archived'):
                 hit = by_id.get(e['eventId'])
             else:  # vorbei oder aus dem Archiv – direkt prüfen
                 one.clear()
                 one[e.get('eventId')] = self.text_of(e)
-                hit = [t for t, m in ms if e.get('start') and e.get('stop') and m(e)]
+                hit = [(t, c) for t, c, m in ms if e.get('start') and e.get('stop') and m(e)]
             if hit:
-                e['fav'] = hit
+                e['fav'] = [t for t, _c in hit]
+                e['favc'] = hit[0][1]  # trifft sie mehrere Kategorien, zählt die des ersten Favoriten
 
     # ---------- Ändern ----------
     def save_cat(self, req):
@@ -192,6 +201,22 @@ class Favorites:
             d['cats'].append(cat)
         self.store(d)
         return dict(self.overview(), saved=cat['id'])
+
+    def cat_color(self, cat_id, color):
+        """Farbe einer Kategorie setzen; leer = Standardfarbe."""
+        color = (color or '').lower()
+        if color and not re.fullmatch(r'#[0-9a-f]{6}', color):
+            raise ValueError(_('srv.fav_color'))
+        d = self.data
+        cat = next((c for c in d['cats'] if c['id'] == cat_id), None)
+        if not cat:
+            raise ValueError(_('srv.fav_not_found'))
+        if color and color != COLOR:
+            cat['color'] = color
+        else:
+            cat.pop('color', None)
+        self.store(d)
+        return self.overview()
 
     def delete_cat(self, cat_id):
         d = self.data

@@ -813,5 +813,8 @@
   "upd.running": "Wird geladen und eingespielt …",
   "upd.restarting": "Startet neu …",
   "upd.done": "Aktualisiert auf {v}.",
-  "upd.timeout": "Das Programm meldet sich nicht zurück – bitte die Seite neu laden bzw. „journalctl -u tvh-aufnahmen“ ansehen."
+  "upd.timeout": "Das Programm meldet sich nicht zurück – bitte die Seite neu laden bzw. „journalctl -u tvh-aufnahmen“ ansehen.",
+  "srv.fav_color": "Farbe bitte als #rrggbb angeben.",
+  "fav.color": "Farbe",
+  "fav.color_tip": "Farbe, in der Treffer dieser Kategorie im Programm markiert werden"
 }

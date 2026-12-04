@@ -108,6 +108,7 @@ def make_handler(app):
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
         '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
         '/api/fav-cat': lambda h, req: app.favorites.save_cat(req),
+        '/api/fav-cat-color': lambda h, req: app.favorites.cat_color(req.get('id'), req.get('color')),
         '/api/fav-cat-delete': lambda h, req: app.favorites.delete_cat(req.get('id')),
         '/api/fav-item': lambda h, req: app.favorites.save_item(req),
         '/api/fav-item-delete': lambda h, req: app.favorites.delete_item(req.get('id')),

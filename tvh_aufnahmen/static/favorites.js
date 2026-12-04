@@ -10,8 +10,8 @@ async function renderFav(){try{FAV=await api('/api/favorites')}catch(e){$('#main
  favLeft();favHits()}
 function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a.term.localeCompare(b.term));
  $('#favleft').innerHTML=FAV.cats.map(c=>`<details class="favcat" ${FOPEN.has(c.id)?'open':''} ontoggle="favToggle('${c.id}',this.open)">
-  <summary title="${L(items(c).length==1?'fav.cat_tip1':'fav.cat_tip',{n:items(c).length})}"><b>${esc(
-   c.name)}</b> <span class="muted">(${c.count??0})</span></summary>
+  <summary title="${L(items(c).length==1?'fav.cat_tip1':'fav.cat_tip',{n:items(c).length})}"><span class="favdot" style="background:${esc(
+   c.color||FAVC)}"></span><b>${esc(c.name)}</b> <span class="muted">(${c.count??0})</span></summary>
   <ul class="favlist">${items(c).length?`<li class="all${FSEL=='cat:'+c.id?' on':
    ''}" onclick="favPick('cat:${c.id}')"><span>★ ${L('fav.all',{name:esc(c.name)})}</span></li>`:''}${items(c).map(i=>
    `<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span>${esc(i.term)}</span>${i.notify?' <span title="'+
@@ -19,7 +19,8 @@ function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a
   <div class="bar" style="margin:4px 0 0"><button class="b sec sm" onclick="favEdit(null,{cat:'${c.id}'})">＋ ${L('fav.new')}</button>
    <button class="b sec sm" onclick="favCatName('${c.id}')">${L(
     'fav.rename')}</button><button class="b sec sm" onclick="favCatDel('${c.id}')">${L(
-    'common.delete')}</button></div></details>`).join('')
+    'common.delete')}</button><label class="favcolor" title="${L('fav.color_tip')}">${L('fav.color')}<input type="color"
+    value="${esc(c.color||FAVC)}" onchange="favCatColor('${c.id}',this.value)"></label></div></details>`).join('')
   +`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="favCatName()">＋ ${L('fav.cat_new')}</button></div>`
   +(FAV.cats.length?'':`<p class="muted">${L('fav.empty')}</p>`)}
 function favToggle(id,open){open?FOPEN.add(id):FOPEN.delete(id);store('favopen',[...FOPEN].join(','))}
@@ -51,6 +52,9 @@ function favDesc(it){const p=[L(it.fulltext?'fav.scope_full':'fav.scope_title')]
 async function favCatName(id){const c=FAV.cats.find(x=>x.id==id),name=prompt(L(c?'fav.cat_rename':'fav.cat_ask'),c?c.name:'');if(!name)return null;
  try{FAV=await api('/api/fav-cat',{id,name});if(!c)FOPEN.add(FAV.saved),store('favopen',[...FOPEN].join(','));
   if(cur=='fav')favLeft();return FAV.saved}catch(e){msg(e.message);return null}}
+const FAVC='#f59e0b';// Standardfarbe (wie im Server)
+async function favCatColor(id,color){try{FAV=await api('/api/fav-cat-color',{id,color});renderFav()}catch(e){
+ msg(e.message)}}
 async function favCatDel(id){const c=FAV.cats.find(x=>x.id==id),n=FAV.items.filter(i=>i.cat==id).length;
  if(!confirm(L('fav.cat_del',{name:c.name})+(n?'\n'+L('fav.cat_del_items',{n}):'')))return;
  try{FAV=await api('/api/fav-cat-delete',{id});renderFav()}catch(e){msg(e.message)}}

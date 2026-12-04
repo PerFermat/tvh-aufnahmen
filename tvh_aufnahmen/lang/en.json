@@ -813,5 +813,8 @@
   "upd.running": "Downloading and installing …",
   "upd.restarting": "Restarting …",
   "upd.done": "Updated to {v}.",
-  "upd.timeout": "The program does not come back – please reload the page or look at \"journalctl -u tvh-aufnahmen\"."
+  "upd.timeout": "The program does not come back – please reload the page or look at \"journalctl -u tvh-aufnahmen\".",
+  "srv.fav_color": "Please give the colour as #rrggbb.",
+  "fav.color": "Colour",
+  "fav.color_tip": "Colour used to mark matches of this category in the TV guide"
 }

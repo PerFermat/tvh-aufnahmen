@@ -16,7 +16,8 @@ async function epgSearch(full){const q=EPGQ.trim();if(q.length<2)return msg(L('e
 </div>
   ${r.events.length?evTable(r.events):`<p class="muted">${L('epg.nothing')}</p>`}</div>`}
 // Trefferliste nach Tagen (Programmsuche, Favoriten); ★ = trifft einen Favoriten
-const favTip=e=>e.fav?` title="★ ${esc(e.fav.join(', '))}"`:'';
+// Favoriten-Treffer: Stichwörter als Tooltip, Farbe der Kategorie als --fc (Streifen und Stern)
+const favTip=e=>e.fav?` title="★ ${esc(e.fav.join(', '))}"${e.favc?` style="--fc:${esc(e.favc)}"`:''}`:'';
 // Knöpfe hinter einem Treffer: Aufnehmen (oder „geplant“), Erinnern, Abspielen solange die Sendung läuft
 function evActs(e){const now=Date.now()/1000,live=e.start<=now&&e.stop>now;
  return `<td class="acts">${live&&e.channelUuid?`<a class="b sm" style="text-decoration:none" href="${playHref(
