@@ -24,6 +24,7 @@ from .schedule import (alternatives, move_recording, record_event, record_manual
                        upcoming_enable, upcoming_load, upcoming_save)
 from .state import build_state
 from .status import status
+from .snapshot import snapshot
 from .thumbs import thumbnail
 from .transfer import export_all, plan_import
 from .tvh import entry_info
@@ -52,6 +53,7 @@ def make_handler(app):
         '/api/channel-playlist': lambda h, q: h.channel_playlist(q['uuid'], q.get('profile')),
         '/api/qualities': lambda h, q: qualities(app.tvh),
         '/api/thumb': lambda h, q: h.thumb(q['uuid'], q.get('size', 'small')),
+        '/api/snapshot': lambda h, q: h.snap('service' if q.get('svc') else 'channel', q.get('svc') or q.get('ch')),
         '/api/icon': lambda h, q: h.icon(q['id']),
         '/api/export': lambda h, q: h.export(),
         '/api/epg': lambda h, q: app.favorites.marked(epg_day(app.tvh, app.posters, app.archive, q.get('start'))),
@@ -265,7 +267,12 @@ def make_handler(app):
             self.send_m3u(*channel_playlist(app.tvh, uuid, self.headers.get('Host'), profile))
 
         def thumb(self, uuid, size='small'):
-            path = thumbnail(entry_info(app.tvh, uuid).get('filename'), size)
+            self.send_jpeg(thumbnail(entry_info(app.tvh, uuid).get('filename'), size), 604800)
+
+        def snap(self, kind, uuid):
+            self.send_jpeg(snapshot(app.tvh, kind, uuid), 0)
+
+        def send_jpeg(self, path, max_age):
             if not path:
                 return self.send(404, {'error': _('srv.no_thumb')})
             with open(path, 'rb') as f:
@@ -273,7 +280,7 @@ def make_handler(app):
             self.send_response(200)
             self.send_header('Content-Type', 'image/jpeg')
             self.send_header('Content-Length', str(len(data)))
-            self.send_header('Cache-Control', 'max-age=604800')
+            self.send_header('Cache-Control', 'max-age=%d' % max_age if max_age else 'no-store')
             self.end_headers()
             self.wfile.write(data)
 

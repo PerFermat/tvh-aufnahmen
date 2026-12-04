@@ -38,7 +38,7 @@ function scanTable(list,cls,checked){return `<table><thead><tr><th><input type="
  'common.channel')}</th><th>${L('scan.provider')}</th><th>${L('scan.video')}</th><th>${L(
  'scan.audio')}</th><th></th><th>${L('scan.mux')}</th><th class="nr"></th></tr></thead><tbody>
  ${list.map(s=>`<tr><td><input type="checkbox" class="${cls} sadd" value="${s.uuid}" ${checked?'checked':
-  ''} onchange="scanNumbers()"></td><td><b>${esc(s.name)}</b></td><td>${esc(s.provider)}</td><td>${s.hd?'HD':
+  ''} onchange="scanNumbers()"></td><td><b>${esc(s.name)}</b>${snapBox('svc',s.uuid)}</td><td>${esc(s.provider)}</td><td>${s.hd?'HD':
   'SD'}</td><td class="muted">${esc(langs(s.langs))}</td><td>${s.encrypted?`<span class="tag" title="${L(
   'scan.enc_tip')}">🔒</span>`:''}</td><td class="muted">${esc(
   s.mux)}</td><td class="nr muted" data-u="${s.uuid}"></td></tr>`).join('')}</tbody></table>`}
@@ -81,7 +81,7 @@ function showScan(){const r=SCANR;if(!$('#scanres'))return;
  <div class="bar" style="margin-top:10px"><button class="b bad" onclick="scanDelete()">${L(
   'common.delete_sel')}</button></div>`:`<p class="muted">${L('scan.all_found')}</p>`}
  ${r.status.failed.length?`<p class="muted">${L('scan.no_signal',{m:esc(r.status.failed.join(', '))})}</p>`:''}`;
- scanNumbers()}
+ scanNumbers();snapWatch()}
 function scanNumbers(){let n=SCANR.next_number;document.querySelectorAll('.nr[data-u]').forEach(td=>td.textContent='');
  const sel=[...document.querySelectorAll('.sadd:checked')];
   sel.forEach(c=>{const td=document.querySelector(`.nr[data-u="${c.value}"]`);if(td)td.textContent=L('scan.nr')+' '+(n++)});
@@ -105,14 +105,13 @@ async function scanDups(){let r;try{r=await api('/api/scan-dups')}catch(e){retur
  const ago=t=>t?fmt(t):L('scan.never_seen');
  box.innerHTML=`<details class="dupbox" open><summary><b>${L('scan.dups',{n:r.groups.length})}</b> <span class="muted">– ${L('scan.dups_hint')}</span></summary>
  ${r.groups.map(g=>`<h4>${esc(g.name)} <span class="muted">(${g.channels.length}×)</span></h4><table><thead><tr><th>${L('scan.nr')}</th><th>${L('scan.mux')}</th><th>${L('scan.provider')}</th><th>${L('scan.video')}</th><th>${L('scan.last_seen')}</th><th>${L('scan.note')}</th><th></th></tr></thead><tbody>
-  ${g.channels.map(c=>`<tr${c.enabled?'':' class="muted"'}><td><b>${c.number||'–'}</b>${c.enabled?'':` <span class="tag">${L('common.disabled')}</span>`}</td>
+  ${g.channels.map(c=>`<tr${c.enabled?'':' class="muted"'}><td><b>${c.number||'–'}</b>${snapBox('ch',c.uuid)}${c.enabled?'':` <span class="tag">${L('common.disabled')}</span>`}</td>
    <td>${c.services.map(s=>esc(s.mux)+(s.sid!=null?` <span class="muted small">SID ${s.sid}</span>`:'')).join('<br>')||'–'}</td>
    <td>${c.services.map(s=>esc(s.provider)).join('<br>')}</td>
    <td>${c.services.map(s=>(s.hd?'HD':'SD')+(s.encrypted?' 🔒':'')).join('<br>')}</td>
    <td>${c.services.map(s=>ago(s.last_seen)+(s.missing?` <span class="tag">${L('scan.missing')}</span>`:'')+(s.enabled?'':` <span class="tag">${L('common.disabled')}</span>`)).join('<br>')}</td>
    <td>${c.autorecs.length?`<span class="tag" style="color:var(--bad)">${L('scan.has_autorec',{t:esc(c.autorecs.join(', '))})}</span> `:''}${c.planned?`<span class="tag">${L('scan.dup_planned',{n:c.planned})}</span>`:''}</td>
-   <td style="white-space:nowrap"><a class="b sec sm" style="text-decoration:none" href="${playHref(c.uuid)}" data-play="${c.uuid}">▶ ${L('scan.dup_play')}</a>
-    <button class="b bad sm" onclick="scanDupDel('${c.uuid}',${c.number||0},this.dataset.n,${c.autorecs.length+c.planned})" data-n="${esc(c.name)}">${L('scan.dup_remove')}</button></td></tr>`).join('')}</tbody></table>`).join('')}</details>`}
+   <td style="white-space:nowrap"><button class="b bad sm" onclick="scanDupDel('${c.uuid}',${c.number||0},this.dataset.n,${c.autorecs.length+c.planned})" data-n="${esc(c.name)}">${L('scan.dup_remove')}</button></td></tr>`).join('')}</tbody></table>`).join('')}</details>`;snapWatch()}
 async function scanDupDel(uuid,nr,name,busy){
  if(!confirm(L('scan.dup_confirm',{name,nr})+(busy?'\n\n'+L('scan.dup_busy'):'')+'\n\n'+L('chn.del_keep')))return;
  try{await api('/api/scan-delete',{uuids:[uuid]});msg(L('scan.dup_removed',{name,nr}),true);scanDups()}catch(e){msg(e.message)}}
@@ -131,3 +130,22 @@ async function scanStale(){let r;try{r=await api('/api/scan-stale')}catch(e){ret
 async function scanStaleDel(){const uuids=[...document.querySelectorAll('.sst:checked')].map(c=>c.value);if(!uuids.length)return msg(L('common.nothing_selected'));
  if(!confirm(L('scan.stale_confirm',{n:uuids.length})))return;
  try{const r=await api('/api/scan-mux-delete',{uuids});msg(L('scan.stale_deleted',{n:r.deleted.length}),true);scanStale()}catch(e){msg(e.message)}}
+// ---------- Standbilder ----------
+// Nur im Hintergrund: Platzhalter sofort, Bilder einzeln nacheinander und nur für sichtbare Zeilen, jede Minute
+// erneuert, solange der Reiter offen ist. Die Seite bleibt ohne Bilder voll bedienbar.
+const snapBox=(k,u)=>`<div class="snapbox" data-snap="${k}=${u}"><span class="muted small">${L('scan.snap_wait')}</span></div>`;
+let SNAPQ=[],SNAPBUSY=false,SNAPOBS=null;
+function snapWatch(){if(!('IntersectionObserver' in window))return;SNAPOBS?.disconnect();
+ SNAPOBS=new IntersectionObserver(es=>es.forEach(e=>{e.target._vis=e.isIntersecting;if(e.isIntersecting)snapQueue(e.target)}),{rootMargin:'100px'});
+ document.querySelectorAll('.snapbox').forEach(b=>SNAPOBS.observe(b))}
+function snapQueue(b){if(!SNAPQ.includes(b)&&Date.now()-(b._at||0)>55000)SNAPQ.push(b);snapNext()}
+async function snapNext(){if(SNAPBUSY)return;
+ while(SNAPQ.length){const b=SNAPQ.shift();if(cur!='scan'||!b.isConnected||!b._vis)continue;
+  SNAPBUSY=true;b._at=Date.now();
+  try{const r=await fetch('/api/snapshot?'+b.dataset.snap);
+   if(r.ok){const url=URL.createObjectURL(await r.blob());let img=b.querySelector('img');
+    if(!img){b.innerHTML='';img=document.createElement('img');img.alt='';b.append(img)}
+    if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);img.src=url;b.title=L('scan.snap_at',{t:hm(Date.now()/1000)})}
+   else if(!b.querySelector('img'))b.innerHTML=`<span class="muted small">${L('scan.snap_none')}</span>`}
+  catch(e){}finally{SNAPBUSY=false}}}
+setInterval(()=>{if(cur=='scan')document.querySelectorAll('.snapbox').forEach(b=>{if(b._vis)snapQueue(b)})},60000);
