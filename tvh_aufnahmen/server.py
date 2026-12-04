@@ -37,6 +37,102 @@ STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 
 
 def make_handler(app):
+    # Pfad → Funktion(handler, Anfrage-Parameter). Anmeldung, Sprache und Fehlerbehandlung erledigt der Handler
+    # (gate, lang, run); besondere Pfade (Seite, Sprache, Uploads, Anmelden) stehen in do_GET/do_POST.
+    GET_ROUTES = {
+        '/api/me': lambda h, q: app.auth.info(h, full=False),
+        '/api/users': lambda h, q: app.auth.info(h),
+        '/api/state': lambda h, q: build_state(app.tvh, app.recdir),
+        '/api/config': lambda h, q: app.public(),
+        '/api/download': lambda h, q: h.download(q['uuid']),
+        '/api/playlist': lambda h, q: h.playlist(q['uuid']),
+        '/api/live': lambda h, q: live_channels(app.tvh),
+        '/api/channel-playlist': lambda h, q: h.channel_playlist(q['uuid'], q.get('profile')),
+        '/api/qualities': lambda h, q: qualities(app.tvh),
+        '/api/thumb': lambda h, q: h.thumb(q['uuid'], q.get('size', 'small')),
+        '/api/icon': lambda h, q: h.icon(q['id']),
+        '/api/export': lambda h, q: h.export(),
+        '/api/epg': lambda h, q: app.favorites.marked(epg_day(app.tvh, app.posters, app.archive, q.get('start'))),
+        '/api/epg-search': lambda h, q: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')),
+        '/api/favorites': lambda h, q: app.favorites.overview(),
+        '/api/fav-hits': lambda h, q: app.favorites.hits(q.get('id'), q.get('cat')),
+        '/api/repeats': lambda h, q: repeats(app.tvh, app.archive, q['id']),
+        '/api/epg/event': lambda h, q: event_detail(app.tvh, app.posters, app.archive, q['id']),
+        '/api/form': lambda h, q: class_form(app.tvh, q['class']),
+        '/api/autorecs': lambda h, q: autorecs(app.tvh),
+        '/api/autorec': lambda h, q: autorec_load(app.tvh, q['uuid']),
+        '/api/upcoming-entry': lambda h, q: upcoming_load(app.tvh, q.get('uuid')),
+        '/api/upcoming': lambda h, q: upcoming(app.tvh),
+        '/api/alternatives': lambda h, q: alternatives(app.tvh, app.archive, q['uuid']),
+        '/api/jobs': lambda h, q: app.jobs.settings(),
+        '/api/reminders': lambda h, q: app.jobs.reminder_list(),
+        '/api/status': lambda h, q: dict(status(app.tvh, app.recdir), archive=app.archive.stats()),
+        '/api/vt': lambda h, q: app.teletext.page(q.get('ch'), int(q.get('p') or 100),
+            int(q['s']) if q.get('s') not in (None, '') else None),
+        '/api/play-live': lambda h, q: player_stream(h, *live_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
+            0, q.get('sid'), busy=lambda: tuners_busy(app.tvh, q.get('uuid'))),
+        '/api/live-check': lambda h, q: live_check(app.tvh, q.get('uuid')),
+        '/api/play-rec': lambda h, q: player_stream(h, *recording_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
+            int(float(q.get('t') or 0)), q.get('sid')),
+        '/api/subs': lambda h, q: subtitles(q.get('sid')),
+        '/api/scan-status': lambda h, q: scan_status(app.tvh),
+        '/api/scan-result': lambda h, q: scan_result(app.tvh),
+        '/api/channels': lambda h, q: channel_list(app.tvh),
+        '/api/ads': lambda h, q: app.ads.summary(),
+        '/api/ads-cuts': lambda h, q: app.ads.cuts(check_uuid(q.get('uuid'))),
+        '/api/reception': lambda h, q: app.reception.history(app.tvh, max(1, min(60, int(q.get('days') or 7)))),
+        '/api/tags': lambda h, q: tag_list(app.tvh),
+    }
+
+    # Pfad → Funktion(handler, JSON-Daten der Anfrage)
+    POST_ROUTES = {
+        '/api/import-preview': lambda h, req: plan_import(app.tvh, app.recdir, req.get('data'),
+                                                          req.get('sections') or (), False),
+        '/api/import-apply': lambda h, req: plan_import(app.tvh, app.recdir, req.get('data'),
+                                                        req.get('sections') or (), True),
+        '/api/users': lambda h, req: app.auth.manage(h, req),
+        '/api/edit': lambda h, req: do_edit(app.tvh, app.cfg.get('lang') or 'ger', req),
+        '/api/remove': lambda h, req: do_remove(app.tvh, req['uuids']),
+        '/api/playpos': lambda h, req: set_playpos(app.tvh, check_uuid(req.get('uuid')), int(req.get('pos') or 0),
+            bool(req.get('done'))),
+        '/api/import': lambda h, req: do_import(app.tvh, app.recdir, app.cfg.get('lang') or 'ger', req),
+        '/api/delete': lambda h, req: do_delete(app.tvh, req['uuids']),
+        '/api/move': lambda h, req: do_move(app.tvh, req['moves']),
+        '/api/config': lambda h, req: app.update(req),
+        '/api/ui-lang': lambda h, req: app.set_ui_lang(req.get('lang')),
+        '/api/trakt': lambda h, req: app.set_trakt(req.get('id'), bool(req.get('clear'))),
+        '/api/posters': lambda h, req: poster_status(app.posters, req.get('keys') or [], bool(req.get('urgent'))),
+        '/api/scan-start': lambda h, req: scan_start(app.tvh),
+        '/api/scan-cancel': lambda h, req: scan_cancel(app.tvh),
+        '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
+        '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
+        '/api/fav-cat': lambda h, req: app.favorites.save_cat(req),
+        '/api/fav-cat-delete': lambda h, req: app.favorites.delete_cat(req.get('id')),
+        '/api/fav-item': lambda h, req: app.favorites.save_item(req),
+        '/api/fav-item-delete': lambda h, req: app.favorites.delete_item(req.get('id')),
+        '/api/ads-config': lambda h, req: app.ads.configure(req),
+        '/api/ads-scan': lambda h, req: app.ads.request(check_uuid(req.get('uuid'))),
+        '/api/tag-create': lambda h, req: tag_create(app.tvh, req.get('name')),
+        '/api/tag-delete': lambda h, req: tag_delete(app.tvh, req.get('uuid')),
+        '/api/tag-toggle': lambda h, req: tag_toggle(app.tvh, req.get('tag'), req.get('channel'), bool(req.get('on'))),
+        '/api/channel-numbers': lambda h, req: channel_numbers(app.tvh, req.get('changes')),
+        '/api/record-manual': lambda h, req: record_manual(app.tvh, app.cfg.get('lang') or 'ger', req),
+        '/api/record': lambda h, req: record_event(app.tvh, req['event'], req.get('config')),
+        '/api/autorec-save': lambda h, req: autorec_save(app.tvh, req),
+        '/api/autorec-delete': lambda h, req: autorec_delete(app.tvh, req['uuid']),
+        '/api/autorec-preview': lambda h, req: autorec_preview(app.tvh, req),
+        '/api/move-recording': lambda h, req: move_recording(app.tvh, req['uuid'], req['event']),
+        '/api/upcoming-save': lambda h, req: upcoming_save(app.tvh, req),
+        '/api/upcoming-cancel': lambda h, req: upcoming_cancel(app.tvh, req['uuid']),
+        '/api/upcoming-enable': lambda h, req: upcoming_enable(app.tvh, req['uuid']),
+        '/api/jobs': lambda h, req: app.jobs.update(req),
+        '/api/remind': lambda h, req: app.jobs.remind(req['event'], bool(req.get('on'))),
+        '/api/archive-restore': lambda h, req: app.jobs.restore_archive(),
+        '/api/backup-now': lambda h, req: app.jobs.run_backup(),
+        '/api/notify-test': lambda h, req: {'sent': app.jobs.notify(_('srv.n_test'), _('srv.n_test_text'),
+            'tada', 3, url=(req.get('url') or '').strip() or None)},
+        '/api/backup': lambda h, req: h.backup(req),
+    }
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
@@ -148,7 +244,8 @@ def make_handler(app):
                 raise ValueError(_('srv.file_not_found'))
             title = ' '.join((info.get('disp_title') or 'Aufnahme').split())
             dur = max(0, (info.get('stop') or 0) - (info.get('start') or 0))
-            host = self.headers.get('X-Forwarded-Host') or self.headers.get('Host') or '%s:%d' % self.server.server_address[:2]
+            host = (self.headers.get('X-Forwarded-Host') or self.headers.get('Host')
+                    or '%s:%d' % self.server.server_address[:2])
             scheme = 'https' if (self.headers.get('X-Forwarded-Proto') or '').lower() == 'https' else 'http'
             # VLC schickt kein Anmelde-Cookie mit – der Link ist deshalb signiert und gilt einige Stunden
             link = app.auth.sign('/api/download?uuid=%s' % urllib.parse.quote(uuid))
@@ -256,89 +353,12 @@ def make_handler(app):
                 self.wfile.write(data)
             elif url.path.startswith('/static/'):
                 self.static(url.path[len('/static/'):])
-            elif url.path == '/api/me':
-                self.run(lambda: app.auth.info(self, full=False))
-            elif url.path == '/api/users':
-                self.run(lambda: app.auth.info(self))
-            elif url.path == '/api/state':
-                self.run(lambda: build_state(app.tvh, app.recdir))
-            elif url.path == '/api/config':
-                self.run(app.public)
-            elif url.path == '/api/download':
-                self.run(lambda: self.download(q['uuid']))
-            elif url.path == '/api/playlist':
-                self.run(lambda: self.playlist(q['uuid']))
-            elif url.path == '/api/live':
-                self.run(lambda: live_channels(app.tvh))
-            elif url.path == '/api/channel-playlist':
-                self.run(lambda: self.channel_playlist(q['uuid'], q.get('profile')))
-            elif url.path == '/api/qualities':
-                self.run(lambda: qualities(app.tvh))
-            elif url.path == '/api/thumb':
-                self.run(lambda: self.thumb(q['uuid'], q.get('size', 'small')))
-            elif url.path == '/api/icon':
-                self.run(lambda: self.icon(q['id']))
-            elif url.path == '/api/export':
-                self.run(self.export)
-            elif url.path == '/api/epg':
-                self.run(lambda: app.favorites.marked(epg_day(app.tvh, app.posters, app.archive, q.get('start'))))
-            elif url.path == '/api/epg-search':
-                self.run(lambda: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')))
-            elif url.path == '/api/favorites':
-                self.run(app.favorites.overview)
-            elif url.path == '/api/fav-hits':
-                self.run(lambda: app.favorites.hits(q.get('id'), q.get('cat')))
-            elif url.path == '/api/repeats':
-                self.run(lambda: repeats(app.tvh, app.archive, q['id']))
-            elif url.path == '/api/epg/event':
-                self.run(lambda: event_detail(app.tvh, app.posters, app.archive, q['id']))
-            elif url.path == '/api/form':
-                self.run(lambda: class_form(app.tvh, q['class']))
-            elif url.path == '/api/autorecs':
-                self.run(lambda: autorecs(app.tvh))
-            elif url.path == '/api/autorec':
-                self.run(lambda: autorec_load(app.tvh, q['uuid']))
-            elif url.path == '/api/upcoming-entry':
-                self.run(lambda: upcoming_load(app.tvh, q.get('uuid')))
-            elif url.path == '/api/upcoming':
-                self.run(lambda: upcoming(app.tvh))
-            elif url.path == '/api/alternatives':
-                self.run(lambda: alternatives(app.tvh, app.archive, q['uuid']))
-            elif url.path == '/api/jobs':
-                self.run(app.jobs.settings)
-            elif url.path == '/api/reminders':
-                self.run(app.jobs.reminder_list)
-            elif url.path == '/api/status':
-                self.run(lambda: dict(status(app.tvh, app.recdir), archive=app.archive.stats()))
-            elif url.path == '/api/vt':
-                self.run(lambda: app.teletext.page(q.get('ch'), int(q.get('p') or 100),
-                                                   int(q['s']) if q.get('s') not in (None, '') else None))
-            elif url.path == '/api/play-live':
-                self.run(lambda: player_stream(self, *live_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
-                                               0, q.get('sid'), busy=lambda: tuners_busy(app.tvh, q.get('uuid'))))
-            elif url.path == '/api/live-check':
-                self.run(lambda: live_check(app.tvh, q.get('uuid')))
-            elif url.path == '/api/play-rec':
-                self.run(lambda: player_stream(self, *recording_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
-                                               int(float(q.get('t') or 0)), q.get('sid')))
-            elif url.path == '/api/subs':
-                self.run(lambda: subtitles(q.get('sid')))
-            elif url.path == '/api/scan-status':
-                self.run(lambda: scan_status(app.tvh))
-            elif url.path == '/api/scan-result':
-                self.run(lambda: scan_result(app.tvh))
-            elif url.path == '/api/channels':
-                self.run(lambda: channel_list(app.tvh))
-            elif url.path == '/api/ads':
-                self.run(app.ads.summary)
-            elif url.path == '/api/ads-cuts':
-                self.run(lambda: app.ads.cuts(check_uuid(q.get('uuid'))))
-            elif url.path == '/api/reception':
-                self.run(lambda: app.reception.history(app.tvh, max(1, min(60, int(q.get('days') or 7)))))
-            elif url.path == '/api/tags':
-                self.run(lambda: tag_list(app.tvh))
             else:
-                self.send(404, {'error': _('srv.not_found')})
+                route = GET_ROUTES.get(url.path)
+                if route:
+                    self.run(lambda: route(self, q))
+                else:
+                    self.send(404, {'error': _('srv.not_found')})
 
         def do_POST(self):
             self.lang()
@@ -346,7 +366,8 @@ def make_handler(app):
             url = urllib.parse.urlsplit(self.path)
             # Nur von der eigenen Oberfläche: kommt die Anfrage von einer fremden Seite (Origin), ablehnen
             origin = self.headers.get('Origin')
-            if origin and urllib.parse.urlsplit(origin).netloc != (self.headers.get('X-Forwarded-Host') or self.headers.get('Host')):
+            own = self.headers.get('X-Forwarded-Host') or self.headers.get('Host')
+            if origin and urllib.parse.urlsplit(origin).netloc != own:
                 self.close_connection = True
                 return self.send(403, {'error': _('srv.bad_origin')})
             if not self.gate(url.path):
@@ -369,91 +390,10 @@ def make_handler(app):
                 self.send_cookie({'ok': True}, cookie)
             elif self.path == '/api/logout':
                 self.send_cookie({'ok': True}, app.auth.logout(self))
-            elif self.path == '/api/users':
-                self.run(lambda: app.auth.manage(self, req))
-            elif self.path == '/api/edit':
-                self.run(lambda: do_edit(app.tvh, app.cfg.get('lang') or 'ger', req))
-            elif self.path == '/api/remove':
-                self.run(lambda: do_remove(app.tvh, req['uuids']))
-            elif self.path == '/api/playpos':
-                self.run(lambda: set_playpos(app.tvh, check_uuid(req.get('uuid')), int(req.get('pos') or 0),
-                                             bool(req.get('done'))))
-            elif self.path == '/api/import':
-                self.run(lambda: do_import(app.tvh, app.recdir, app.cfg.get('lang') or 'ger', req))
-            elif self.path == '/api/delete':
-                self.run(lambda: do_delete(app.tvh, req['uuids']))
-            elif self.path == '/api/move':
-                self.run(lambda: do_move(app.tvh, req['moves']))
-            elif self.path == '/api/config':
-                self.run(lambda: app.update(req))
-            elif self.path == '/api/ui-lang':
-                self.run(lambda: app.set_ui_lang(req.get('lang')))
-            elif self.path == '/api/trakt':
-                self.run(lambda: app.set_trakt(req.get('id'), bool(req.get('clear'))))
-            elif self.path == '/api/posters':
-                self.run(lambda: poster_status(app.posters, req.get('keys') or [], bool(req.get('urgent'))))
-            elif self.path == '/api/scan-start':
-                self.run(lambda: scan_start(app.tvh))
-            elif self.path == '/api/scan-cancel':
-                self.run(lambda: scan_cancel(app.tvh))
-            elif self.path == '/api/scan-add':
-                self.run(lambda: scan_add(app.tvh, req.get('uuids') or []))
-            elif self.path == '/api/scan-delete':
-                self.run(lambda: scan_delete(app.tvh, req.get('uuids') or []))
-            elif self.path == '/api/fav-cat':
-                self.run(lambda: app.favorites.save_cat(req))
-            elif self.path == '/api/fav-cat-delete':
-                self.run(lambda: app.favorites.delete_cat(req.get('id')))
-            elif self.path == '/api/fav-item':
-                self.run(lambda: app.favorites.save_item(req))
-            elif self.path == '/api/fav-item-delete':
-                self.run(lambda: app.favorites.delete_item(req.get('id')))
-            elif self.path == '/api/ads-config':
-                self.run(lambda: app.ads.configure(req))
-            elif self.path == '/api/ads-scan':
-                self.run(lambda: app.ads.request(check_uuid(req.get('uuid'))))
-            elif self.path == '/api/tag-create':
-                self.run(lambda: tag_create(app.tvh, req.get('name')))
-            elif self.path == '/api/tag-delete':
-                self.run(lambda: tag_delete(app.tvh, req.get('uuid')))
-            elif self.path == '/api/tag-toggle':
-                self.run(lambda: tag_toggle(app.tvh, req.get('tag'), req.get('channel'), bool(req.get('on'))))
-            elif self.path == '/api/channel-numbers':
-                self.run(lambda: channel_numbers(app.tvh, req.get('changes')))
-            elif self.path == '/api/record-manual':
-                self.run(lambda: record_manual(app.tvh, app.cfg.get('lang') or 'ger', req))
-            elif self.path == '/api/record':
-                self.run(lambda: record_event(app.tvh, req['event'], req.get('config')))
-            elif self.path == '/api/autorec-save':
-                self.run(lambda: autorec_save(app.tvh, req))
-            elif self.path == '/api/autorec-delete':
-                self.run(lambda: autorec_delete(app.tvh, req['uuid']))
-            elif self.path == '/api/autorec-preview':
-                self.run(lambda: autorec_preview(app.tvh, req))
-            elif self.path == '/api/move-recording':
-                self.run(lambda: move_recording(app.tvh, req['uuid'], req['event']))
-            elif self.path == '/api/upcoming-save':
-                self.run(lambda: upcoming_save(app.tvh, req))
-            elif self.path == '/api/upcoming-cancel':
-                self.run(lambda: upcoming_cancel(app.tvh, req['uuid']))
-            elif self.path == '/api/upcoming-enable':
-                self.run(lambda: upcoming_enable(app.tvh, req['uuid']))
-            elif self.path == '/api/jobs':
-                self.run(lambda: app.jobs.update(req))
-            elif self.path == '/api/remind':
-                self.run(lambda: app.jobs.remind(req['event'], bool(req.get('on'))))
-            elif self.path == '/api/archive-restore':
-                self.run(app.jobs.restore_archive)
-            elif self.path == '/api/backup-now':
-                self.run(app.jobs.run_backup)
-            elif self.path == '/api/notify-test':
-                self.run(lambda: {'sent': app.jobs.notify(_('srv.n_test'), _('srv.n_test_text'),
-                                                           'tada', 3, url=(req.get('url') or '').strip() or None)})
-            elif self.path == '/api/backup':
-                self.run(lambda: self.backup(req))
-            elif self.path in ('/api/import-preview', '/api/import-apply'):
-                self.run(lambda: plan_import(app.tvh, app.recdir, req.get('data'),
-                                             req.get('sections') or (), self.path == '/api/import-apply'))
             else:
-                self.send(404, {'error': _('srv.not_found')})
+                route = POST_ROUTES.get(url.path)
+                if route:
+                    self.run(lambda: route(self, req))
+                else:
+                    self.send(404, {'error': _('srv.not_found')})
     return Handler
