@@ -283,7 +283,7 @@ async function recordRepeat(id,btn){btn.disabled=true;
 // Erinnerung per ntfy kurz vor Beginn; Tippen auf die Nachricht öffnet den Sender
 let REM=[];
 const remLabel=id=>REM.some(r=>r.eventId==id)?'🔕 '+L('ev.remind_off'):'🔔 '+L('ev.remind');
-async function loadReminders(){try{REM=(await api('/api/reminders')).reminders}catch(e){}}
+async function loadReminders(){try{REM=(await api('/api/reminders')).reminders}catch(e){warn('reminders',e)}}
 async function toggleRemind(id){const on=!REM.some(r=>r.eventId==id);
  try{REM=(await api('/api/remind',{event:id,on})).reminders;const b=$('#rembtn');if(b)b.textContent=remLabel(id);
   msg(on?L('ev.reminded'):L('ev.remind_removed'),true);if(cur=='upcoming')renderUpcoming()}catch(e){msg(e.message)}}

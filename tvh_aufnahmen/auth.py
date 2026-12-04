@@ -112,7 +112,7 @@ class Auth:
     def secret(self):
         """Schlüssel für signierte Links, beim ersten Gebrauch erzeugt und gespeichert."""
         if not self.app.cfg.get('auth_secret'):
-            self.app.save(dict(self.app.cfg, auth_secret=secrets.token_hex(32)))
+            self.app.change(auth_secret=secrets.token_hex(32))
         return bytes.fromhex(self.app.cfg['auth_secret'])
 
     # ---------- Wer fragt? ----------
@@ -215,19 +215,19 @@ class Auth:
                 raise ValueError(_('srv.bad_mode'))
             if req['mode'] == 'always' and not self.user(handler):  # sonst sperrt man sich sofort selbst aus
                 raise ValueError(_('srv.always_needs_login'))
-            self.app.save(dict(self.app.cfg, auth_mode=req['mode']))
+            self.app.change(auth_mode=req['mode'])
         elif action == 'set':
             if not re.fullmatch(r'[\w.@-]{1,40}', name):
                 raise ValueError(_('srv.bad_username'))
             if len(req.get('password') or '') < 8:
                 raise ValueError(_('srv.password_short'))
             users[name] = {'hash': hash_password(req['password'])}
-            self.app.save(dict(self.app.cfg, users=users))
+            self.app.change(users=users)
         elif action == 'delete':
             if self.mode == 'always' and set(users) <= {name}:
                 raise ValueError(_('srv.last_user'))
             users.pop(name, None)
-            self.app.save(dict(self.app.cfg, users=users))
+            self.app.change(users=users)
             with self.lock:  # dessen Sitzungen beenden
                 self.sessions = {k: s for k, s in self.sessions.items() if s['user'] != name}
                 self.save()

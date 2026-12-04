@@ -1,0 +1,116 @@
+"""Unit-Tests der reinen Funktionen (ohne TVHeadend): python3 -m unittest discover -s tests"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from datetime import datetime
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
+from tvh_aufnahmen import ads, auth, epg, posters, reception, scan  # noqa: E402
+from tvh_aufnahmen.config import App  # noqa: E402
+
+
+class Werbung(unittest.TestCase):
+    def test_versatz(self):
+        # Block am Anfang und am Ende bleibt verankert, dazwischen wird verschoben
+        blocks = [[0.0, 294.6], [2528.96, 3083.36], [8800.0, 8821.0]]
+        self.assertEqual(ads.shifted(blocks, 8821.0, 5, 20),
+                         [[0.0, 314.6], [2533.96, 3103.36], [8805.0, 8821.0]])
+
+    def test_zu_kurz_faellt_weg(self):
+        self.assertEqual(ads.shifted([[100.0, 101.5]], 1000.0, 1, 0), [])
+
+    def test_edl(self):
+        with tempfile.NamedTemporaryFile('w', suffix='.edl', delete=False) as f:
+            f.write('0.00\t294.60\t0\n2528.96\t3083.36\t0\nkaputt\n')
+        try:
+            self.assertEqual(ads.read_edl(f.name), [[0.0, 294.6], [2528.96, 3083.36]])
+        finally:
+            os.remove(f.name)
+
+
+class Suchlauf(unittest.TestCase):
+    def test_sprachcodes(self):
+        self.assertEqual(scan.lang_code('ger'), 'deu')
+        self.assertEqual(scan.lang_code('DEU'), 'deu')
+        self.assertEqual(scan.lang_code('und'), '')
+
+    def test_dienst_noch_da(self):
+        now = time.time()
+        ok = {'last_seen': now, 'enabled': True, 'auto': 0, 'svcname': 'ZDF HD'}
+        self.assertTrue(scan.alive(ok, now - 100))
+        self.assertFalse(scan.alive(dict(ok, auto=scan.MISSING), now - 100))  # fehlt in PAT/SDT
+        self.assertFalse(scan.alive(dict(ok, svcname='Service 4932'), now - 100))  # nur Platzhaltername
+        self.assertFalse(scan.alive(dict(ok, last_seen=now - 10 ** 6), now - 100))
+
+
+class Empfang(unittest.TestCase):
+    def test_transpondername(self):
+        self.assertEqual(reception.mux_name('11362H in DVB-S Netzwerk'), '11362H')
+        self.assertEqual(reception.mux_name('DVB-S Netzwerk/11493.75H'), '11493.75H')
+        self.assertEqual(reception.mux_name(''), '')
+
+
+class Programm(unittest.TestCase):
+    def test_uhrzeit(self):
+        self.assertEqual(epg._minutes('20:15'), 20 * 60 + 15)
+        self.assertIsNone(epg._minutes('Any'))
+
+    def test_filter_fenster_ueber_mitternacht(self):
+        ok = epg.event_filter({'start': '23:00', 'start_window': '01:00'}, [])
+        at = lambda h, m: datetime(2026, 12, 1, h, m).timestamp()
+        self.assertTrue(ok({'start': at(23, 30), 'stop': at(23, 59)}))
+        self.assertTrue(ok({'start': at(0, 30), 'stop': at(1, 30)}))
+        self.assertFalse(ok({'start': at(12, 0), 'stop': at(13, 0)}))
+
+    def test_filter_sender_und_dauer(self):
+        ok = epg.event_filter({'channel': 'a', 'minduration': 3600}, [])
+        s = datetime(2026, 12, 1, 20, 15).timestamp()
+        self.assertTrue(ok({'channelUuid': 'a', 'start': s, 'stop': s + 5400}))
+        self.assertFalse(ok({'channelUuid': 'b', 'start': s, 'stop': s + 5400}))
+        self.assertFalse(ok({'channelUuid': 'a', 'start': s, 'stop': s + 1800}))
+
+
+class Bilder(unittest.TestCase):
+    def test_titelvergleich(self):
+        self.assertTrue(posters.same_title("Agatha Christie's Poirot", 'Agatha Christies Poirot'))
+        self.assertEqual(posters.search_titles('Inside (S01/E03)'), ['Inside'])
+        self.assertEqual(posters.search_titles('Relive: Spiel - Teil 2'), ['Relive: Spiel - Teil 2', 'Relive'])
+
+
+class Anmeldung(unittest.TestCase):
+    def test_passwort(self):
+        h = auth.hash_password('geheim123')
+        self.assertTrue(auth.check_password('geheim123', h))
+        self.assertFalse(auth.check_password('falsch', h))
+        self.assertFalse(auth.check_password('x', 'kaputt'))
+
+    def test_ipv4_in_ipv6(self):
+        self.assertEqual(str(auth.plain_ip('::ffff:192.168.1.5')), '192.168.1.5')
+
+
+class Konfiguration(unittest.TestCase):
+    def test_gleichzeitig_aendern(self):
+        """Viele Threads ändern verschiedene Schlüssel – keiner darf verloren gehen (App.change)."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'cfg.json')
+            app = App(path, {'tvh': 'http://localhost:9981'})
+            ts = [threading.Thread(target=app.change, kwargs={'k%d' % i: i}) for i in range(40)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            with open(path) as f:
+                saved = json.load(f)
+            self.assertEqual({k: saved[k] for k in saved if k.startswith('k')}, {'k%d' % i: i for i in range(40)})
+            app.change(k1=None)  # None entfernt
+            with open(path) as f:
+                self.assertNotIn('k1', json.load(f))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -23,7 +23,11 @@ if(HASH[0]){cur=/^play(rec)?$/.test(HASH[0])?'live':HASH[0];if(HASH[0]=='rec'&&H
 if(location.hash&&!POPUP)history.replaceState(null,'',location.pathname);
 let READY_OK;const READY=new Promise(r=>READY_OK=r);  // erfüllt, sobald S geladen ist
 const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// HTML maskieren (auch ' für Attribute in einfachen Anführungszeichen). In onclick="…('…')" hilft das nicht – der
+// Browser macht aus &#39; vor dem Ausführen wieder ' –, dort nur IDs/Codes einsetzen, Namen über data-Attribute.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Fehler, die die Seite nicht stören sollen, aber auffindbar bleiben
+const warn=(what,e)=>console.warn('tvh-aufnahmen:',what,e);
 const pad=n=>String(n).padStart(2,'0');
 const dtl=t=>{const d=new Date(t*1000);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
 const fmt=t=>t?new Date(t*1000).toLocaleString(LOCALE,{dateStyle:'medium',timeStyle:'short'}):'–';
@@ -62,7 +66,7 @@ async function load(){try{S=await api('/api/state');READY_OK()}catch(e){S=null;$
  if(!POPUP&&!SELF_TABS.includes(cur))render()}  // sonst lüde z. B. das Programm beim Start ein zweites Mal
 // Senderliste (Favoriten = Sender-Tags von TVHeadend): gilt für Live-TV, Programm und Heute Abend, je Gerät gemerkt
 let TAGS=[],CHL=store('chlist')||'';
-async function loadTags(){try{TAGS=(await api('/api/tags')).tags}catch(e){}
+async function loadTags(){try{TAGS=(await api('/api/tags')).tags}catch(e){warn('tags',e)}
  if(CHL&&TAGS.length&&!TAGS.some(t=>t.uuid==CHL)){CHL='';store('chlist','')}
  document.querySelectorAll('select.chlist').forEach(s=>s.outerHTML=listSel(s.dataset.after))}
 const chFilter=cs=>CHL?cs.filter(c=>(c.tagids||c.tags||[]).includes(CHL)):cs;
@@ -74,9 +78,10 @@ const TABS={live:()=>renderLive(),epg:()=>renderEpg(),tonight:()=>renderTonight(
 // Menü: EPG-Seiten oben, darunter die Gruppen „Aufnahmen“ und „Einstellungen“ zum Aufklappen. Die Gruppe der
 // aktuellen Seite ist offen; was man selbst auf- oder zuklappt, merkt sich das Gerät.
 const navGroupOf=n=>document.getElementById('t-'+n)?.closest('.ngrp')?.id.slice(2);
-function navState(){const g=navGroupOf(cur);let open={};try{open=JSON.parse(store('navopen'))||{}}catch(e){}
+const navOpen=()=>{try{return JSON.parse(store('navopen'))||{}}catch(e){return {}}};  // gemerkte offene Gruppen
+function navState(){const g=navGroupOf(cur),open=navOpen();
  document.querySelectorAll('nav .ngrp').forEach(el=>{const k=el.id.slice(2);el.classList.toggle('open',open[k]??k==g);el.classList.toggle('has',k==g)})}
-function navGroup(k){let open={};try{open=JSON.parse(store('navopen'))||{}}catch(e){}
+function navGroup(k){const open=navOpen();
  const el=$('#g-'+k);open[k]=!el.classList.contains('open');store('navopen',JSON.stringify(open));navState()}
 // Kopfzeile: „Gruppe › Seite“
 function curTab(){const g=navGroupOf(cur),t=$('#t-'+cur).textContent;$('#curtab').textContent=g?$('#g-'+g+' .nghead span').textContent+' › '+t:t}

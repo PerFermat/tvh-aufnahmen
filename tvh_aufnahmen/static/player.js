@@ -11,7 +11,7 @@ async function pollSubs(sid){const v=$('#pv');if(!v||!v._tt||!PLAYER)return;
  try{const r=await api('/api/subs?sid='+sid),t=v._tt;
   while(t.cues&&t.cues.length)t.removeCue(t.cues[0]);
   r.cues.forEach(c=>{const q=new VTTCue(c.start,c.end,c.text);q.line=-2;t.addCue(q)});
-  if($('#pmsg')&&!r.cues.length&&r.active&&v.currentTime>20)$('#pmsg').textContent=L('pl.no_subs')}catch(e){}
+  if($('#pmsg')&&!r.cues.length&&r.active&&v.currentTime>20)$('#pmsg').textContent=L('pl.no_subs')}catch(e){warn('subs',e)}
  PSUBT=setTimeout(()=>pollSubs(sid),1500)}
 function toggleSubs(){store('subs',subsOn()?'off':'on');const b=$('#psubbtn');if(b)b.textContent=subsOn()?L('pl.subs_on'):L('pl.subs_off');
  if(PLAYER&&PLAYER._restart)PLAYER._restart()}
@@ -112,7 +112,7 @@ const adMarks=(u,dur)=>adBlocks(u).map(([x,y])=>`<i class="admark" style="left:$
 async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor(t);
  if(done===undefined)done=t>=(r.stop-r.start)*.95;
  if(!done&&Math.abs(t-PLAST.saved)<5&&PLAST.uuid==uuid)return;PLAST.saved=t;
- try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){}}
+ try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
 async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max(60,r.stop-r.start);
  const resume=from===undefined&&r.pos>30&&!watched(r)?r.pos:0;POFF=from??resume;
  if(!($('#dlg').open&&$('#pseek')&&$('#pseek').dataset.uuid==uuid)){playerDialog(r.title,(r.subtitle?r.subtitle.split('\n')[0]+' · ':'')+r.channel+' · '+fmt(r.start),

@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import threading
 
 from . import i18n
 from .i18n import _
@@ -18,6 +19,7 @@ class App:
         self.cfg = cfg
         self.service = service  # systemd-Dienst von TVHeadend, für die Wiederherstellung
         self.tvh = Tvh(cfg['tvh'], cfg.get('user'), cfg.get('password'))
+        self.lock = threading.Lock()  # Konfiguration nur über change() ändern – mehrere Threads schreiben
 
     def public(self):
         c = {k: self.cfg.get(k) or '' for k in self.KEYS if k != 'password'}
@@ -44,29 +46,33 @@ class App:
             raise ValueError(_('srv.no_tvhconf', dir=new['tvhconf']))
         tvh = Tvh(new['tvh'], new.get('user'), new.get('password'))
         tvh.call('serverinfo')  # Verbindung und Login prüfen, bevor gespeichert wird
-        self.cfg, self.tvh = new, tvh
-        save_config(self.path, new)
+        self.change(**{k: new[k] for k in self.KEYS})
+        self.tvh = tvh
         return self.public()
 
-    def save(self, new):
-        """Geänderte Konfiguration übernehmen und speichern (z. B. Benutzer der Anmeldung)."""
-        save_config(self.path, new)
-        self.cfg = new
+    def change(self, **changes):
+        """Einzelne Einstellungen ändern und speichern; None entfernt einen Eintrag. Unter Sperre und auf dem
+        jeweils aktuellen Stand – zwei Threads, die zugleich Verschiedenes ändern, überschreiben sich nicht."""
+        with self.lock:
+            new = dict(self.cfg, **changes)
+            for k in [k for k, v in changes.items() if v is None]:
+                new.pop(k, None)
+            save_config(self.path, new)
+            self.cfg = new
+        return new
 
     def set_ui_lang(self, code):
         """Sprache für Meldungen ohne Anfrage (Benachrichtigungen); die Oberfläche merkt sich ihre per Cookie."""
         if code not in i18n.LANGS:
             raise ValueError(_('srv.unknown_lang', lang=code))
-        self.cfg = dict(self.cfg, ui_lang=code)
-        save_config(self.path, self.cfg)
+        self.change(ui_lang=code)
         i18n.set_default(code)
         return {'lang': code}
 
     def set_trakt(self, client_id='', clear=False):
         """Trakt-Client-ID für die Bildersuche prüfen und speichern (wie das Passwort nie ausgeliefert)."""
-        new = dict(self.cfg)
         if clear:
-            new.pop('trakt_id', None)
+            client_id = None
         else:
             client_id = (client_id or '').strip()
             if not re.fullmatch(r'[A-Za-z0-9_-]{20,128}', client_id):
@@ -77,9 +83,7 @@ class App:
                 raise ValueError(_('srv.trakt_rejected')) from None
             except OSError as e:
                 raise ValueError(_('srv.trakt_unreachable', err=e)) from None
-            new['trakt_id'] = client_id
-        save_config(self.path, new)
-        self.cfg = new
+        self.change(trakt_id=client_id)
         return self.public()
 
     @property

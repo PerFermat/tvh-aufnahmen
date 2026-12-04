@@ -173,7 +173,7 @@ class Ads:
             raise ValueError(_('srv.ads_shift', n=MAX_SHIFT))
         if abs(start) > MAX_SHIFT or abs(end) > MAX_SHIFT:
             raise ValueError(_('srv.ads_shift', n=MAX_SHIFT))
-        self.app.save(dict(self.app.cfg, ads_mode=mode, ads_start=start, ads_end=end))
+        self.app.change(ads_mode=mode, ads_start=start, ads_end=end)
         if mode == 'off':
             self.stop()
         return self.summary()

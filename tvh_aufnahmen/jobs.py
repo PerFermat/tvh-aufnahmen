@@ -9,7 +9,6 @@ import time
 import urllib.request
 
 from .backup import write_backup
-from .config import save_config
 from .epg_archive import archive_upcoming
 from .i18n import _
 from .state import disk_info
@@ -36,6 +35,8 @@ class Jobs:
     def __init__(self, app):
         self.app = app
         self.lock = threading.Lock()
+        # Zustand (Erinnerungen, gemeldete Aufnahmen, Favoriten-Treffer …) ändern Hintergrund- und Anfrage-Threads
+        self.state_lock = threading.RLock()
         try:
             with open(STATE) as f:
                 self.state = json.load(f)
@@ -74,21 +75,22 @@ class Jobs:
         url = (n.get('url') or '').strip()
         if url and not re.match(r'https?://[^/\s]+/\S+$', url):
             raise ValueError(_('srv.ntfy_url'))
-        self.app.cfg['autobackup'] = new_b
         link = (n.get('link') or '').strip().rstrip('/')
         if link and not re.match(r'https?://[^/\s]+(/\S*)?$', link):
             raise ValueError(_('srv.link_url'))
-        self.app.cfg['notify'] = {'url': url, 'done': bool(n.get('done')), 'failed': bool(n.get('failed')),
-                                  'disk': bool(n.get('disk')), 'link': link}
-        save_config(self.app.path, self.app.cfg)
+        self.app.change(autobackup=new_b,
+                        notify=dict((self.app.cfg.get('notify') or {}),  # weitere Schalter (z. B. Serien) bleiben
+                                    url=url, done=bool(n.get('done')), failed=bool(n.get('failed')),
+                                    disk=bool(n.get('disk')), link=link))
         return self.settings()
 
     def save_state(self):
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        tmp = STATE + '.tmp'
-        with open(tmp, 'w') as f:
-            json.dump(self.state, f)
-        os.replace(tmp, STATE)
+        with self.state_lock:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            tmp = STATE + '.tmp'
+            with open(tmp, 'w') as f:
+                json.dump(self.state, f)
+            os.replace(tmp, STATE)
 
     # ---------- Sicherung ----------
     @staticmethod
@@ -164,7 +166,8 @@ class Jobs:
             return
         tvh = self.app.tvh
         recent = time.time() - 2 * 86400
-        seen = set(self.state.get('notified', []))
+        with self.state_lock:
+            seen = set(self.state.get('notified', []))
         first = 'notified' not in self.state  # beim ersten Mal nur merken, nicht alles Alte melden
         fresh = []
         for grid, ok in (('grid_finished', True), ('grid_failed', False)):
@@ -181,8 +184,9 @@ class Jobs:
             if not ok:
                 text += '\n' + (e.get('status') or _('srv.n_error'))
             self.notify(title, text, 'white_check_mark' if ok else 'warning', 3 if ok else 4, click='#rec')
-        self.state['notified'] = sorted(seen)[-2000:]
-        self.save_state()
+        with self.state_lock:
+            self.state['notified'] = sorted(seen)[-2000:]
+            self.save_state()
 
     def check_disk(self):
         n = self.settings()['notify']
@@ -201,17 +205,19 @@ class Jobs:
 
     def remind(self, event_id, on):
         """Erinnerung an eine Sendung (per ntfy, REMIND_LEAD Minuten vorher) setzen oder entfernen."""
-        rs = [r for r in self.state.get('reminders', []) if r['eventId'] != int(event_id)]
+        new = None
         if on:
             if not self.settings()['notify']['url']:
                 raise ValueError(_('srv.need_ntfy'))
             ev = (self.app.tvh.call('epg/events/load', eventId=int(event_id)).get('entries') or [None])[0]
             if not ev:
                 raise ValueError(_('srv.event_not_found'))
-            rs.append({'eventId': ev['eventId'], 'title': ev.get('title') or '', 'channel': ev.get('channelName') or '',
-                       'channelUuid': ev.get('channelUuid'), 'start': ev['start'], 'stop': ev['stop']})
-        self.state['reminders'] = rs
-        self.save_state()
+            new = {'eventId': ev['eventId'], 'title': ev.get('title') or '', 'channel': ev.get('channelName') or '',
+                   'channelUuid': ev.get('channelUuid'), 'start': ev['start'], 'stop': ev['stop']}
+        with self.state_lock:
+            rs = [r for r in self.state.get('reminders', []) if r['eventId'] != int(event_id)]
+            self.state['reminders'] = rs + ([new] if new else [])
+            self.save_state()
         return self.reminder_list()
 
     def check_favorites(self):
@@ -224,6 +230,10 @@ class Jobs:
             fav.check_new(self)
 
     def check_reminders(self):
+        with self.state_lock:
+            self._check_reminders()
+
+    def _check_reminders(self):
         now = time.time()
         rs, changed = [], False
         for r in self.state.get('reminders', []):

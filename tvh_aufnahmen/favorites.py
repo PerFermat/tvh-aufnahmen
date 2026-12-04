@@ -43,7 +43,7 @@ class Favorites:
         return {'cats': list(d.get('cats') or []), 'items': list(d.get('items') or [])}
 
     def store(self, data):
-        self.app.save(dict(self.app.cfg, favorites=data))
+        self.app.change(favorites=data)
 
     def epg(self):
         """Alle künftigen Sendungen und die Sender, kurz zwischengespeichert (Seite, Zähler und Markierung
