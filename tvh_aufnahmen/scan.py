@@ -285,3 +285,42 @@ def scan_duplicates(tvh):
                           'autorecs': autorecs.get(c['uuid'], []), 'planned': planned.get(c['uuid'], 0)})
         out.append({'name': name, 'channels': items})
     return {'groups': out}
+
+
+def stale_muxes(tvh):
+    """Veraltete Transponder-Einträge: Kopien desselben Signals (gleiche ONID/TSID), an denen kein Sender hängt
+    und bei denen der Suchlauf fehlschlägt – meist alte Einträge mit überholter Frequenz, Symbolrate oder
+    Modulation, während eine andere Kopie das Signal empfängt. Sie erzeugen nur „Ohne Empfang“-Meldungen.
+    Haben alle Kopien eines Signals weder Empfang noch Dienste, gelten sie alle als veraltet."""
+    muxes = grid(tvh, 'mpegts/mux/grid')
+    groups = {}
+    for m in muxes:
+        if m.get('tsid') is not None:
+            groups.setdefault((m.get('onid'), m.get('tsid')), []).append(m)
+    desc = lambda m: {'uuid': m['uuid'], 'name': m.get('name') or '', 'symbolrate': m.get('symbolrate'),
+                      'delsys': m.get('delsys') or '', 'modulation': m.get('modulation') or '',
+                      'services': m.get('num_svc') or 0, 'channels': m.get('num_chn') or 0,
+                      'created': m.get('created') or 0, 'ok': m.get('scan_result') == 1}
+    out = []
+    for (onid, tsid), ms in groups.items():
+        if len(ms) < 2:
+            continue
+        good = [m for m in ms if m.get('scan_result') == 1]
+        dead = [m for m in ms if m.get('scan_result') != 1 and not m.get('num_chn')]
+        if not good and any(m.get('num_svc') for m in ms):
+            continue  # kein Empfang, aber Dienste – vielleicht nur gerade gestört; nicht anfassen
+        if dead:
+            out.append({'onid': onid, 'tsid': tsid, 'stale': [desc(m) for m in dead], 'good': [desc(m) for m in good]})
+    out.sort(key=lambda g: g['stale'][0]['name'])
+    return {'groups': out}
+
+
+def delete_muxes(tvh, uuids):
+    """Löscht nur Einträge, die stale_muxes noch als veraltet meldet (keine Sender) – samt ihrer Dienste."""
+    allowed = {m['uuid']: m['name'] for g in stale_muxes(tvh)['groups'] for m in g['stale']}
+    deleted = []
+    for u in uuids:
+        if u in allowed:
+            tvh.call('idnode/delete', uuid=u)
+            deleted.append(allowed[u])
+    return {'deleted': deleted}

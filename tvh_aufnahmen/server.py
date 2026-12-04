@@ -18,7 +18,8 @@ from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
-from .scan import scan_add, scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start, scan_status
+from .scan import (delete_muxes, scan_add, scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start,
+                   scan_status, stale_muxes)
 from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
                        upcoming_enable, upcoming_load, upcoming_save)
 from .state import build_state
@@ -78,6 +79,7 @@ def make_handler(app):
         '/api/subs': lambda h, q: subtitles(q.get('sid')),
         '/api/scan-status': lambda h, q: scan_status(app.tvh),
         '/api/scan-dups': lambda h, q: scan_duplicates(app.tvh),
+        '/api/scan-stale': lambda h, q: stale_muxes(app.tvh),
         '/api/scan-result': lambda h, q: scan_result(app.tvh),
         '/api/channels': lambda h, q: channel_list(app.tvh),
         '/api/ads': lambda h, q: app.ads.summary(),
@@ -108,6 +110,7 @@ def make_handler(app):
         '/api/scan-cancel': lambda h, req: scan_cancel(app.tvh),
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
         '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
+        '/api/scan-mux-delete': lambda h, req: delete_muxes(app.tvh, req.get('uuids') or []),
         '/api/fav-cat': lambda h, req: app.favorites.save_cat(req),
         '/api/fav-cat-color': lambda h, req: app.favorites.cat_color(req.get('id'), req.get('color')),
         '/api/fav-cat-delete': lambda h, req: app.favorites.delete_cat(req.get('id')),

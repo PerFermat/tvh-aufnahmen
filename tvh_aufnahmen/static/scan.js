@@ -22,8 +22,8 @@ async function renderScan(){let st;try{st=await api('/api/scan-status')}catch(e)
  ${st.waiting&&st.waiting.length?`<p class="alert">⏳ ${L('scan.waiting',{list:st.waiting.map(w=>esc(w.title)+' ('+esc(
   w.channel)+', '+L('scan.until',{t:hm(w.stop)})+')').join(', ')})}</p>`:''}
  <p class="muted">${L('scan.hint')}</p>
- <div id="scandup"></div><div id="scanres"></div>`;
- scanDups();
+ <div id="scandup"></div><div id="scanstale"></div><div id="scanres"></div>`;
+ scanDups();scanStale();
  if(SCANR)showScan();
  clearTimeout(scanTimer);if(st.running)scanTimer=setTimeout(()=>{if(cur=='scan')renderScan()},10000)}
 async function scanCancel(){if(!confirm(L('scan.cancel_confirm')))return;
@@ -116,3 +116,18 @@ async function scanDups(){let r;try{r=await api('/api/scan-dups')}catch(e){retur
 async function scanDupDel(uuid,nr,name,busy){
  if(!confirm(L('scan.dup_confirm',{name,nr})+(busy?'\n\n'+L('scan.dup_busy'):'')+'\n\n'+L('chn.del_keep')))return;
  try{await api('/api/scan-delete',{uuids:[uuid]});msg(L('scan.dup_removed',{name,nr}),true);scanDups()}catch(e){msg(e.message)}}
+// ---------- Veraltete Transponder-Kopien ----------
+// Gleiches Signal (ONID/TSID) mehrfach gespeichert, die Kopie ohne Empfang und ohne Sender kann weg
+async function scanStale(){let r;try{r=await api('/api/scan-stale')}catch(e){return}const box=$('#scanstale');if(!box||cur!='scan')return;
+ if(!r.groups.length){box.innerHTML='';return}
+ const par=m=>`${m.delsys} ${esc(m.modulation)} · ${m.symbolrate?m.symbolrate/1000:'?'} kS/s`;
+ const n=r.groups.reduce((k,g)=>k+g.stale.length,0);
+ box.innerHTML=`<details class="dupbox"><summary><b>${L('scan.stale',{n})}</b> <span class="muted">– ${L('scan.stale_hint')}</span></summary>
+ <table><thead><tr><th><input type="checkbox" checked onchange="document.querySelectorAll('.sst').forEach(c=>c.checked=this.checked)"></th><th>${L('scan.mux')}</th><th>${L('scan.stale_params')}</th><th>${L('scan.stale_svcs')}</th><th>${L('scan.stale_instead')}</th></tr></thead><tbody>
+ ${r.groups.flatMap(g=>g.stale.map(m=>`<tr><td><input type="checkbox" class="sst" value="${m.uuid}" checked></td><td><b>${esc(m.name)}</b><br><span class="muted small">TSID ${g.tsid} · ${L('scan.stale_since',{d:m.created?new Date(m.created*1000).toLocaleDateString(LOCALE):'?'})}</span></td>
+  <td>${par(m)}</td><td>${m.services}</td>
+  <td>${g.good.length?g.good.map(x=>`<b>${esc(x.name)}</b> <span class="muted">${par(x)}</span>`).join('<br>'):`<span class="muted">${L('scan.stale_none')}</span>`}</td></tr>`)).join('')}</tbody></table>
+ <div class="bar" style="margin-top:8px"><button class="b bad" onclick="scanStaleDel()">${L('scan.stale_delete')}</button></div></details>`}
+async function scanStaleDel(){const uuids=[...document.querySelectorAll('.sst:checked')].map(c=>c.value);if(!uuids.length)return msg(L('common.nothing_selected'));
+ if(!confirm(L('scan.stale_confirm',{n:uuids.length})))return;
+ try{const r=await api('/api/scan-mux-delete',{uuids});msg(L('scan.stale_deleted',{n:r.deleted.length}),true);scanStale()}catch(e){msg(e.message)}}
