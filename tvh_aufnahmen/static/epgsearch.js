@@ -33,7 +33,8 @@ async function quickRecord(id,btn){btn.disabled=true;
 async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLabel(id)}
 // Getroffene Stichwörter sichtbar als Marken (in „Alle in …“ und in der Suche; ein einzelner Favorit liefert keine)
 // Staffel/Folge, soweit bekannt (EPG oder Trakt)
-const seTag=e=>e.se?` <span class="se">S${String(e.se[0]).padStart(2,'0')} E${String(e.se[1]).padStart(2,'0')}</span>`:'';
+const seTag=e=>e.se?` <span class="se">S${String(e.se[0]).padStart(2,'0')} E${String(e.se[1]).padStart(2,'0')}</span>`:
+ e.se_unknown?` <span class="se unk" title="${L('fav.season_unknown_tip')}">S?</span>`:'';
 const favKw=e=>e.fav?`<span class="favkws">${e.fav.map(t=>`<span class="favkw">${esc(t)}</span>`).join('')}</span>`:'';
 function evTable(events){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
  return Object.values(days).map(evs=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?

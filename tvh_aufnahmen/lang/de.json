@@ -875,12 +875,14 @@
   "fav.season_all": "alle",
   "fav.season_short": "ab S{s}",
   "fav.season_tip": "nur Folgen ab Staffel {s}",
-  "fav.season_hint": "Für Serien: Nur Folgen ab dieser Staffel zählen und werden gemeldet – so erfährst du, wann eine neue Staffel anläuft. Staffel und Folge kommen von Trakt (über den deutschen Episodentitel); Folgen ohne bekannte Staffel zählen dann nicht.",
+  "fav.season_hint": "Für Serien: Nur Folgen ab dieser Staffel zählen und werden gemeldet – so erfährst du, wann eine neue Staffel anläuft. Staffel und Folge kommen von Trakt (über den Episodentitel oder die Beschreibung). Folgen, die sich nicht zuordnen lassen, zählen mit und sind mit „S?“ markiert – bei neuen Staffeln fehlen die deutschen Angaben bei Trakt oft noch.",
   "fav.season_no_trakt": "Für die Staffel-Erkennung unter Einstellungen eine Trakt-Client-ID eintragen (ohne sie geht es nur, wenn das EPG die Staffel selbst nennt).",
   "fav.season_epg": "im Programm Staffel {s}",
   "fav.season_epg_none": "im Programm keine Staffel erkannt",
   "fav.season_unknown": "{n} Folgen ohne Zuordnung",
   "fav.season_trakt": "laut Trakt {n} Staffeln",
   "fav.season_pending": "wird bei Trakt nachgeschlagen …",
-  "srv.fav_season_title": "★ {term}: Staffel {season} – {n} neue Folgen im Programm"
+  "srv.fav_season_title": "★ {term}: Staffel {season} – {n} neue Folgen im Programm",
+  "srv.fav_season_unknown": "★ {term}: {n} Folgen mit unbekannter Staffel – evtl. neu",
+  "fav.season_unknown_tip": "Staffel unbekannt (bei Trakt nicht zugeordnet) – könnte eine neue Staffel sein"
 }

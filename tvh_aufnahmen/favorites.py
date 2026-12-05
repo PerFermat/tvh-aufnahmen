@@ -130,8 +130,15 @@ class Favorites:
         seasons = getattr(self.app, 'seasons', None)
         if not first or not seasons:
             return hit
-        # nur Folgen ab Staffel „first“; ohne bekannte Staffel zählen sie nicht (lieber keine Meldung als eine falsche)
-        return [e for e in hit if (seasons.episode(e, want=True) or (0,))[0] >= first]
+        # nur Folgen ab Staffel „first“. Folgen mit unbekannter Staffel zählen mit, sobald die Serie bei Trakt
+        # nachgeschlagen ist: Gerade neue Staffeln haben dort oft noch keine deutschen Titel – lieber eine
+        # Meldung „Staffel unbekannt“ zu viel als einen Staffelstart verpassen
+        out = []
+        for e in hit:
+            se = seasons.episode(e, want=True, deep=True)
+            if se[0] >= first if se else seasons.looked_up(e):
+                out.append(e)
+        return out
 
     def season_hint(self, req):
         """Für das Formular: welche Staffeln die Treffer eines (noch nicht gespeicherten) Favoriten im Programm
@@ -150,8 +157,8 @@ class Favorites:
         for e in self.matches(item):
             se = seasons.episode(e, want=True, urgent=True)
             key = series_title(e.get('title'))
-            if not episode_name(e) and not se:
-                continue  # Film, Nachrichten … – keine Serienfolge
+            if not episode_name(e) and not se and not seasons.info(e.get('title')):
+                continue  # Film, Nachrichten … – keine Serienfolge (Trakt kennt keine Serie dieses Namens)
             s = series.setdefault(key, {'title': e.get('title'), 'seasons': set(), 'unknown': 0})
             if se:
                 s['seasons'].add(se[0])
@@ -190,13 +197,15 @@ class Favorites:
             if not item:
                 raise ValueError(_('srv.fav_not_found'))
             items = [item]
-        found, color = {}, self.color_of(d)
+        found, color, unknown = {}, self.color_of(d), set()
+        seasons = getattr(self.app, 'seasons', None)
         for it in items:
             for e in self.matches(it):
                 found.setdefault(e['eventId'], (e, [], color[it['id']]))[1].append(it['term'])
+                if it.get('season_from') and not seasons.episode(e):
+                    unknown.add(e['eventId'])  # zählt mit, Staffel aber unbekannt (siehe matches)
         is_planned = planned_check(self.app.tvh)
         icons = {c['uuid']: icon_url(c) for c in self.epg()[1]}
-        seasons = getattr(self.app, 'seasons', None)
         out = []
         for e, terms, favc in sorted(found.values(), key=lambda x: x[0]['start']):
             ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
@@ -205,6 +214,8 @@ class Favorites:
                 ev['fav'], ev['favc'] = terms, favc
             ev['description'] = shorten(ev.get('description'), 300)
             ev['planned'] = is_planned(e)
+            if e['eventId'] in unknown:
+                ev['se_unknown'] = True
             out.append(ev)
         if seasons:
             seasons.attach(out, want=True)
@@ -342,13 +353,15 @@ class Favorites:
                 se = {e['eventId']: self.app.seasons.episode(e) for e in fresh} if it.get('season_from') else {}
                 lines = ['%s %s%s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])),
                                            e.get('title') or '',
-                                           ' S%02dE%02d' % se[e['eventId']] if se.get(e['eventId']) else '',
-                                           e.get('channelName') or '') for e in fresh[:5]]
+                                           (' S%02dE%02d' % se[e['eventId']] if se[e['eventId']] else ' S?')
+                                           if se else '', e.get('channelName') or '') for e in fresh[:5]]
                 if len(fresh) > 5:
                     lines.append(_('srv.fav_n_more', n=len(fresh) - 5))
-                if se:
-                    title = _('srv.fav_season_title', term=it['term'],
-                              season=min(s[0] for s in se.values() if s), n=len(fresh))
+                nums = [s[0] for s in se.values() if s]
+                if nums:
+                    title = _('srv.fav_season_title', term=it['term'], season=min(nums), n=len(fresh))
+                elif se:
+                    title = _('srv.fav_season_unknown', term=it['term'], n=len(fresh))
                 else:
                     title = _('srv.fav_n_title', term=it['term'], n=len(fresh))
                 jobs.notify(title, '\n'.join(lines), 'star', 3, click='#fav')

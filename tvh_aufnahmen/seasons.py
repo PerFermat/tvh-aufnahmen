@@ -1,10 +1,12 @@
 """Staffel und Folge einer Serienfolge bestimmen – für „Favorit nur ab Staffel …“ und die Anzeige „S03 E04“.
 
-Das EPG nennt bei den meisten Sendern nur den deutschen Episodentitel („The Mentalist – Lügen und Kerzen“).
-Trakt kennt alle Folgen einer Serie mit deutschem Titel; daraus wird je Serie eine Tabelle Episodentitel →
-(Staffel, Folge) gebaut und dauerhaft zwischengespeichert. Nachgeschlagen wird nur, was gebraucht wird (Treffer
-der Favoriten, geöffnetes Detailfenster), im Hintergrund, eine Serie je Sekunde; angezeigt wird überall, was
-schon bekannt ist. Steht die Staffel ausdrücklich im EPG („(S02/E07)“, „Staffel 3, Folge 5“), gilt diese.
+Das EPG nennt bei den meisten Sendern nur den deutschen Episodentitel („The Mentalist – Lügen und Kerzen“),
+manche nicht einmal den, nur die Beschreibung. Trakt kennt die Folgen einer Serie meist mit deutschem Titel und
+deutscher Inhaltsangabe; daraus wird je Serie eine Tabelle Episodentitel → (Staffel, Folge) gebaut, dazu die
+Inhaltsangaben für den Vergleich mit der Beschreibung, und dauerhaft zwischengespeichert. Nachgeschlagen
+wird nur, was gebraucht wird (Treffer der Favoriten, geöffnetes Detailfenster), im Hintergrund, eine Serie je
+Sekunde; angezeigt wird überall, was schon bekannt ist. Steht die Staffel ausdrücklich im EPG („(S02/E07)“,
+„Staffel 3, Folge 5“), gilt diese.
 Ohne Trakt-Client-ID (Einstellungen) bleibt es bei diesen ausdrücklichen Angaben."""
 import json
 import os
@@ -19,7 +21,10 @@ from .posters import TraktKeyError, trakt_get
 PATH = os.path.expanduser('~/.cache/tvh-aufnahmen/seasons.json')
 REFRESH = 7 * 86400       # Episodenlisten wöchentlich neu (neue Staffeln, nachgetragene Übersetzungen)
 REFRESH_MISS = 86400      # kommt ein unbekannter Episodentitel vor: höchstens täglich neu
-VERSION = 2               # 2: Episodentitel auch ohne Artikel am Anfang
+VERSION = 3               # 2: Episodentitel auch ohne Artikel am Anfang, 3: Inhaltsangaben
+OVERVIEW_CHARS = 400      # so viel der Inhaltsangabe wird gespeichert
+DESC_MIN = 0.5            # Beschreibung passt, wenn die Hälfte ihrer Wörter in einer Inhaltsangabe steht …
+DESC_MARGIN = 2           # … und doppelt so viele wie bei der nächstbesten Folge
 CANDIDATES = 3            # so viele Suchtreffer bei Trakt probieren, bis die Episodentitel passen
 # „Hauptstadtrevier (S02/E07)“, „S3 E5“, „Staffel 3, Folge 5“, „3. Staffel, Folge 5“
 EXPLICIT = (re.compile(r'\bS(\d{1,2})\s*/?\s*E(\d{1,3})\b', re.I),
@@ -55,6 +60,29 @@ def ep_keys(name):
     return [n, short] if short != n else [n]
 
 
+def words(text):
+    """Wörter ab 4 Buchstaben – für den Vergleich von EPG-Beschreibung und Inhaltsangabe."""
+    return set(re.findall(r'\w{4,}', (text or '').lower()))
+
+
+def by_description(overviews, desc):
+    """(Staffel, Folge), deren Inhaltsangabe deutlich am besten zur Beschreibung passt – oder None.
+    overviews: [(Staffel, Folge, Wortmenge)]. Maß: gemeinsame Wörter im Verhältnis zum kürzeren Text
+    (die Beschreibung im EPG ist oft gekürzt)."""
+    a = words(desc)
+    if len(a) < 5:
+        return None
+    scores = sorted(((len(a & b) / min(len(a), len(b)), s, n) for s, n, b in overviews if len(b) >= 5),
+                    reverse=True)
+    if not scores or scores[0][0] < DESC_MIN or (len(scores) > 1 and scores[0][0] < DESC_MARGIN * scores[1][0]):
+        return None
+    return scores[0][1], scores[0][2]
+
+
+def description(e):
+    return e.get('description') or e.get('summary') or ''
+
+
 def explicit(e):
     for rx in EXPLICIT:
         for k in ('title', 'subtitle'):
@@ -65,34 +93,39 @@ def explicit(e):
 
 
 def trakt_episodes(client_id, title, samples):
-    """Serie bei Trakt suchen und ihre Folgen laden: {'slug', 'name', 'seasons', 'eps': {Titel: [S, F]}}.
-    Unter den ersten Suchtreffern gilt der, dessen Episodentitel zu samples (Titel aus dem EPG) passen."""
+    """Serie bei Trakt suchen und ihre Folgen laden: {'slug', 'name', 'seasons', 'eps': {Titel: [S, F]},
+    'ovs': [[S, F, Inhaltsangabe]]}. Unter den ersten Suchtreffern gilt der, dessen Episodentitel oder
+    Inhaltsangaben zu samples passen (Paare Episodentitel, Beschreibung aus dem EPG)."""
     found = trakt_get(client_id, 'search/show', {'query': title, 'limit': 5}) or []
-    want = {k for s in samples for k in ep_keys(s)}
+    want = {k for name, _d in samples if name for k in ep_keys(name)}
     first = None
     for hit in found[:CANDIDATES]:
         show = hit.get('show') or {}
         slug = (show.get('ids') or {}).get('slug')
         if not slug:
             continue
-        eps, seasons = {}, 0
+        eps, ovs, seasons = {}, [], 0
         for s in trakt_get(client_id, 'shows/%s/seasons' % slug, {'extended': 'episodes', 'translations': 'de'}) or []:
             if not s.get('number'):
                 continue  # Staffel 0 = Specials
             seasons = max(seasons, s['number'])
             for ep in s.get('episodes') or []:
-                names = [ep.get('title')] + [t.get('title') for t in ep.get('translations') or []
-                                             if t.get('language') == 'de']
+                de = [t for t in ep.get('translations') or [] if t.get('language') == 'de']
+                names = [ep.get('title')] + [t.get('title') for t in de]
+                ov = next((t['overview'] for t in de if t.get('overview')), '')
+                if ov:
+                    ovs.append([s['number'], ep.get('number'), ov[:OVERVIEW_CHARS]])
                 for n in names:
                     for k in ep_keys(n or ''):
                         if k:
                             eps.setdefault(k, [s['number'], ep.get('number')])
-        entry = {'slug': slug, 'name': show.get('title'), 'seasons': seasons, 'eps': eps, 'v': VERSION}
-        if want & set(eps):
+        entry = {'slug': slug, 'name': show.get('title'), 'seasons': seasons, 'eps': eps, 'ovs': ovs, 'v': VERSION}
+        ow = [(a, b, words(o)) for a, b, o in ovs]
+        if want & set(eps) or any(by_description(ow, d) for _n, d in samples if d):
             return entry
         first = first or entry
         time.sleep(1)
-    return first if first and not want else None
+    return first if not samples else None  # nichts passt – lieber keine als eine falsche Serie
 
 
 class Seasons:
@@ -100,7 +133,8 @@ class Seasons:
         self.path = path
         self.client_id = client_id
         self.lock = threading.Lock()
-        self.queue = {}    # Serientitel → Episodentitel aus dem EPG (Stichprobe für die Suche)
+        self.queue = {}    # Serientitel → [(Episodentitel, Beschreibung)] aus dem EPG (Stichprobe für die Suche)
+        self.ov_words = {}  # Serientitel → [(Staffel, Folge, Wortmenge der Inhaltsangabe)], aus dem Zwischenspeicher
         self.urgent = []
         self.wake = threading.Event()
         self.version = 0   # steigt, wenn neue Angaben da sind (Favoriten rechnen dann neu)
@@ -111,26 +145,35 @@ class Seasons:
             self.cache = {}
         threading.Thread(target=self.worker, daemon=True).start()
 
-    def episode(self, e, want=False, urgent=False):
-        """(Staffel, Folge) einer Sendung oder None. want: unbekannte Serie zum Nachschlagen vormerken."""
+    def episode(self, e, want=False, urgent=False, deep=False):
+        """(Staffel, Folge) einer Sendung oder None – über Episodentitel, sonst über die Beschreibung.
+        want: unbekannte Serie zum Nachschlagen vormerken; Sendungen ohne Episodentitel (Filme, Nachrichten
+        oder Serien, deren Sender keinen nennt) nur mit deep oder urgent – sonst würde jeder Film gesucht."""
         se = explicit(e)
         if se:
             return se
-        name = episode_name(e)
-        if not name:
-            return None
+        name, desc = episode_name(e), description(e)
         key = series_title(e.get('title'))
-        if not key:
+        if not key or not (name or desc):
             return None
         with self.lock:
             hit = self.cache.get(key)
             eps = (hit or {}).get('eps') or {}
-            se = next((eps[k] for k in ep_keys(name) if k in eps), None)
-            if want and self.client_id():
+            se = next((eps[k] for k in ep_keys(name) if k in eps), None) if name else None
+            if not se and desc and hit and hit.get('ovs'):
+                if key not in self.ov_words:
+                    self.ov_words[key] = [(a, b, words(o)) for a, b, o in hit['ovs']]
+                se = by_description(self.ov_words[key], desc)
+            if want and self.client_id() and (name or deep or urgent):
                 age = time.time() - (hit or {}).get('ts', 0)
                 if not hit or age > REFRESH or (not se and (age > REFRESH_MISS or hit.get('v') != VERSION)):
-                    self._enqueue(key, name, urgent)
+                    self._enqueue(key, (name, desc[:OVERVIEW_CHARS]), urgent)
         return tuple(se) if se else None
+
+    def looked_up(self, e):
+        """Wurde die Serie dieser Sendung schon bei Trakt nachgeschlagen (gefunden oder nicht)?"""
+        with self.lock:
+            return bool(self.cache.get(series_title(e.get('title')), {}).get('ts'))
 
     def info(self, title):
         """Was Trakt über eine Serie weiß: {'name', 'seasons', 'slug'} – oder None (unbekannt/noch nicht gesucht)."""
@@ -142,10 +185,10 @@ class Seasons:
         with self.lock:
             return series_title(title) in self.queue
 
-    def _enqueue(self, key, name, urgent):
+    def _enqueue(self, key, sample, urgent):
         samples = self.queue.setdefault(key, [])
-        if name not in samples and len(samples) < 20:
-            samples.append(name)
+        if sample not in samples and len(samples) < 20:
+            samples.append(sample)
         if urgent and key not in self.urgent:
             self.urgent.insert(0, key)
         self.wake.set()
@@ -189,8 +232,9 @@ class Seasons:
                 time.sleep(10)  # kein Internet o. Ä. – beim nächsten Bedarf neu
                 continue
             with self.lock:
-                entry['ts'] = int(time.time())
+                entry['ts'], entry['v'] = int(time.time()), VERSION  # auch „nicht gefunden“ – sonst gleich wieder
                 self.cache[key] = entry
+                self.ov_words.pop(key, None)
                 self.version += 1
                 self.save()
             time.sleep(1)

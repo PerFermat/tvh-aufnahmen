@@ -158,7 +158,7 @@ class Staffeln(unittest.TestCase):
     """Staffel/Folge einer Sendung: ausdrücklich im EPG oder über den Episodentitel (Trakt-Tabelle)."""
     def make(self):
         se = seasons.Seasons.__new__(seasons.Seasons)  # ohne Hintergrund-Thread und Datei
-        se.lock, se.queue, se.urgent, se.version = threading.Lock(), {}, [], 0
+        se.lock, se.queue, se.urgent, se.version, se.ov_words = threading.Lock(), {}, [], 0, {}
         se.wake = threading.Event()
         se.client_id = lambda: 'x'
         se.cache = {'family guy': {'slug': 'family-guy', 'seasons': 24, 'ts': time.time(),
@@ -186,7 +186,21 @@ class Staffeln(unittest.TestCase):
         # unbekannte Folge: wird zum Nachschlagen vorgemerkt (höchstens täglich), Ergebnis None
         se.cache['family guy']['ts'] = 0
         self.assertIsNone(se.episode({'title': 'Family Guy', 'subtitle': 'Ganz neu'}, want=True))
-        self.assertEqual(se.queue, {'family guy': ['Ganz neu']})
+        self.assertEqual(se.queue, {'family guy': [('Ganz neu', '')]})
+
+    def test_beschreibung(self):
+        """Ohne Episodentitel (Star Trek: Lower Decks auf Comedy Central): über die Inhaltsangabe bei Trakt."""
+        se = self.make()
+        se.cache['star trek lower decks'] = {'slug': 'x', 'ts': time.time(), 'eps': {}, 'ovs': [
+            [5, 6, 'Mariner tut sich mit einem Ensign in Schwierigkeiten zusammen, während auf der Cerritos '
+                   'Friedensgespräche zwischen verfeindeten Zivilisationen stattfinden.'],
+            [2, 5, 'Mariner und Boimler versuchen, den Standort einer legendären Raumstation zu finden.']]}
+        ev = {'title': 'Star Trek: Lower Decks', 'subtitle': 'Star Trek: Lower Decks',
+              'description': 'Mariner tut sich mit einem Ensign in Schwierigkeiten zusammen, während auf der '
+                             'Cerritos Friedensgespräche stattfinden.'}
+        self.assertEqual(se.episode(ev), (5, 6))
+        self.assertIsNone(se.episode(dict(ev, description='Captain Freeman muss eine schwierige Entscheidung '
+                                                          'über die Zukunft ihrer Crew treffen.')))
 
     def test_favorit_ab_staffel(self):
         class FakeApp:
@@ -199,7 +213,8 @@ class Staffeln(unittest.TestCase):
         fav.epg = lambda: (evs, [])
         fav.loaded = 1
         got = fav.matches({'term': 'Family Guy', 'season_from': 20, 'fulltext': False})
-        self.assertEqual([e['subtitle'] for e in got], ['Schwein und Huhn'])
+        # „Unbekannt“ zählt mit (Staffel bei Trakt nicht zuzuordnen – evtl. neu), „Alt“ (Staffel 3) nicht
+        self.assertEqual([e['subtitle'] for e in got], ['Schwein und Huhn', 'Unbekannt'])
         self.assertEqual(len(fav.matches({'term': 'Family Guy', 'fulltext': False})), 3)
 
 
