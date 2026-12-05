@@ -39,7 +39,21 @@ async function renderAutoBackup(){let j;try{j=await api('/api/jobs')}catch(e){$(
  <p class="muted">${L('bk.arch_hint',{f:'<code>epg-archiv.sqlite</code>'})}
  ${j.archive_copy?L('bk.arch_last',{t:fmt(j.archive_copy.mtime),mb:(j.archive_copy.size/1048576).toFixed(1)}):L('bk.arch_none')}</p>
  ${j.archive_copy?`<div class="bar" style="margin:0"><button class="b sec" onclick="restoreArchive(this)" title="${L(
-  'bk.arch_restore_tip')}">${L('bk.arch_restore')}</button></div>`:''}`}
+  'bk.arch_restore_tip')}">${L('bk.arch_restore')}</button></div>`:''}
+ <h3>${L('bk.set')}</h3>
+ <p class="muted">${L('bk.set_hint')}</p>
+ <div class="bar"><a class="b sec" style="text-decoration:none" href="/api/settings-export">⤓ ${L('bk.set_download')}</a>
+  <label class="b sec">⤒ ${L('bk.set_upload')}<input type="file" accept=".json,application/json" hidden
+   onchange="restoreSettingsFile(this)"></label></div>
+ ${j.settings_files.length?`<table class="bars">${j.settings_files.map(x=>`<tr><td>${esc(x.name)}</td><td class="muted">${L(
+  'bk.set_favs',{n:x.favorites})}</td><td style="text-align:right"><button class="b sec sm" onclick="restoreSettings('${esc(
+  x.name)}')">${L('bk.set_restore')}</button></td></tr>`).join('')}</table>`:`<p class="muted small">${L('bk.set_none')}</p>`}`}
+async function restoreSettings(name,data){if(!confirm(L('bk.set_confirm',{f:name})))return;
+ try{const r=await api('/api/settings-restore',name&&!data?{name}:{data});
+  msg(L('bk.set_done',{n:r.favorites,d:r.created||'?'}),true);FAV=null;renderAutoBackup()}catch(e){msg(e.message)}}
+async function restoreSettingsFile(inp){const f=inp.files[0];inp.value='';if(!f)return;let data;
+ try{data=JSON.parse(await f.text())}catch(e){return msg(L('bk.set_bad'))}
+ restoreSettings(f.name,data)}
 async function restoreArchive(btn){if(!confirm(L('bk.arch_confirm')))return;
  btn.disabled=true;try{const r=await api('/api/archive-restore',{});
   msg(r.added?L('bk.arch_added',{n:nfmt(r.added)}):L('bk.arch_complete'),true)}catch(e){msg(e.message)}btn.disabled=false}

@@ -12,12 +12,14 @@ import threading
 import time
 
 from .epg import EVENT_FIELDS, event_filter, planned_check, shorten
+from . import __version__
 from .i18n import _
 from .seasons import episode_name, series_title
 from .tvh import icon_url
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
+FAV_KIND = 'tvh-aufnahmen-favorites'
 COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
 KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
 ITEM_KEYS = ('cat', 'term', 'regex', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
@@ -373,6 +375,94 @@ class Favorites:
         d['items'] = [i for i in d['items'] if i['id'] != item_id]
         self.store(d)
         return self.overview()
+
+    # ---------- Export/Import ----------
+    def tag_names(self):
+        tags = self.app.tvh.call('channeltag/grid', limit=1000, all=1).get('entries', [])
+        return {t['uuid']: t.get('name') or '' for t in tags}
+
+    def export(self):
+        """Favoriten als Datei: Kategorien und Favoriten; Sender und Senderliste zusätzlich mit Namen, damit ein
+        anderer Server (andere Kennungen) sie zuordnen kann."""
+        d = self.data
+        chans = {c['uuid']: c.get('name') or '' for c in self.epg()[1]}
+        tags = self.tag_names()
+        items = []
+        for it in d['items']:
+            x = {k: it.get(k) for k in ('id',) + ITEM_KEYS if it.get(k) not in (None, '')}
+            if it.get('channels'):
+                x['channel_names'] = [chans.get(u, '') for u in it['channels']]
+            if it.get('tag'):
+                x['tag_name'] = tags.get(it['tag'], '')
+            items.append(x)
+        return {'kind': FAV_KIND, 'version': __version__, 'created': time.strftime('%Y-%m-%d %H:%M'),
+                'cats': [{k: c[k] for k in ('id', 'name', 'color') if c.get(k)} for c in d['cats']], 'items': items}
+
+    def import_data(self, data, mode):
+        """Favoriten aus einer Exportdatei übernehmen. mode „merge“: zu den vorhandenen dazu (Kategorien nach
+        Namen zusammengeführt, gleiche Stichwörter in derselben Kategorie übersprungen); „replace“: ersetzen.
+        Sender und Senderlisten: erst nach Kennung, sonst nach Namen; was es hier nicht gibt, entfällt."""
+        if not isinstance(data, dict) or data.get('kind') != FAV_KIND or not isinstance(data.get('cats'), list) \
+                or not isinstance(data.get('items'), list):
+            raise ValueError(_('srv.fav_import_bad'))
+        d = self.data if mode != 'replace' else {'cats': [], 'items': []}
+        chans = self.epg()[1]
+        ch_ids = {c['uuid'] for c in chans}
+        ch_by_name = {(c.get('name') or '').lower(): c['uuid'] for c in chans}
+        tags = self.tag_names()
+        tag_by_name = {n.lower(): u for u, n in tags.items()}
+        cat_by_name = {c['name'].lower(): c for c in d['cats']}
+        cat_map, added, skipped, lost = {}, 0, 0, 0
+        for c in data['cats']:
+            name = str((c or {}).get('name') or '').strip()[:40]
+            if not name:
+                continue
+            cat = cat_by_name.get(name.lower())
+            if not cat:
+                cat = {'id': secrets.token_hex(6), 'name': name}
+                if re.fullmatch(r'#[0-9a-f]{6}', str(c.get('color') or '')):
+                    cat['color'] = c['color']
+                d['cats'].append(cat)
+                cat_by_name[name.lower()] = cat
+            cat_map[c.get('id')] = cat['id']
+        have = {(i.get('cat'), i['term'].lower(), bool(i.get('regex'))) for i in d['items']}
+        for raw in data['items']:
+            if not isinstance(raw, dict) or raw.get('cat') not in cat_map:
+                skipped += 1
+                continue
+            item = {k: raw.get(k) for k in ITEM_KEYS}
+            item['cat'] = cat_map[raw['cat']]
+            item['term'] = str(item['term'] or '').strip()
+            item['regex'] = bool(item['regex'])
+            try:
+                if not 2 <= len(item['term']) <= (200 if item['regex'] else 80):
+                    raise ValueError
+                compile_term(item)
+                names = raw.get('channel_names') or []
+                chs = []
+                for n, u in enumerate(item['channels'] or []):
+                    u = u if u in ch_ids else ch_by_name.get(str(names[n] if n < len(names) else '').lower())
+                    if u:
+                        chs.append(u)
+                lost += len(item['channels'] or []) - len(chs)
+                item['channels'] = chs
+                if item['tag'] and item['tag'] not in tags:
+                    item['tag'] = tag_by_name.get(str(raw.get('tag_name') or '').lower(), '')
+                    lost += not item['tag']
+                item = self.clean_fields(item, d['cats'])
+            except (ValueError, TypeError, re.error):
+                skipped += 1
+                continue
+            key = (item['cat'], item['term'].lower(), item['regex'])
+            if key in have:
+                skipped += 1
+                continue
+            have.add(key)
+            item['id'] = secrets.token_hex(6)
+            d['items'].append(item)
+            added += 1
+        self.store(d)
+        return dict(self.overview(), added=added, skipped=skipped, lost=lost)
 
     # ---------- ntfy ----------
     @staticmethod

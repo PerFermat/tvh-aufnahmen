@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cable, i18n
+from . import cable, i18n, settings_backup
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
@@ -56,6 +56,10 @@ def make_handler(app):
         '/api/snapshot': lambda h, q: h.snap('service' if q.get('svc') else 'channel', q.get('svc') or q.get('ch')),
         '/api/icon': lambda h, q: h.icon(q['id']),
         '/api/export': lambda h, q: h.export(),
+        '/api/settings-export': lambda h, q: h.send_json_file(settings_backup.file_name(),
+                                                              settings_backup.export_settings(app.cfg)),
+        '/api/fav-export': lambda h, q: h.send_json_file('favoriten-%s.json' % time.strftime('%Y-%m-%d'),
+                                                         app.favorites.export()),
         '/api/epg': lambda h, q: app.favorites.marked(epg_day(app.tvh, app.posters, app.archive, q.get('start'))),
         '/api/epg-search': lambda h, q: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')),
         '/api/favorites': lambda h, q: app.favorites.overview(),
@@ -146,6 +150,8 @@ def make_handler(app):
         '/api/jobs': lambda h, req: app.jobs.update(req),
         '/api/remind': lambda h, req: app.jobs.remind(req['event'], bool(req.get('on'))),
         '/api/archive-restore': lambda h, req: app.jobs.restore_archive(),
+        '/api/settings-restore': lambda h, req: app.jobs.restore_settings(req),
+        '/api/fav-import': lambda h, req: app.favorites.import_data(req.get('data'), req.get('mode')),
         '/api/backup-now': lambda h, req: app.jobs.run_backup(),
         '/api/notify-test': lambda h, req: {'sent': app.jobs.notify(_('srv.n_test'), _('srv.n_test_text'),
             'tada', 3, url=(req.get('url') or '').strip() or None)},
@@ -319,9 +325,11 @@ def make_handler(app):
             self.end_headers()
 
         def export(self):
-            body = json.dumps(export_all(app.tvh, app.recdir), indent=1, ensure_ascii=False).encode()
-            self.send_file_headers('tvh-export-%s.json' % time.strftime('%Y-%m-%d'),
-                                   'application/json; charset=utf-8', len(body))
+            self.send_json_file('tvh-export-%s.json' % time.strftime('%Y-%m-%d'), export_all(app.tvh, app.recdir))
+
+        def send_json_file(self, name, obj):
+            body = json.dumps(obj, indent=1, ensure_ascii=False).encode()
+            self.send_file_headers(name, 'application/json; charset=utf-8', len(body))
             self.wfile.write(body)
 
         def backup(self, req):

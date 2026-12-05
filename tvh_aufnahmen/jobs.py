@@ -8,7 +8,7 @@ import threading
 import time
 import urllib.request
 
-from . import cable
+from . import cable, settings_backup
 from .backup import write_backup
 from .epg_archive import archive_upcoming
 from .i18n import _
@@ -17,7 +17,8 @@ from .transfer import export_all
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/jobs.json')
 ARCHIVE_COPY = 'epg-archiv.sqlite'  # Kopie des EPG-Archivs im Sicherungsordner, jede Nacht ersetzt
-BACKUP_NAME = re.compile(r'^tvheadend-sicherung-\d{4}-\d{2}-\d{2}\.tar\.gz$|^tvh-export-\d{4}-\d{2}-\d{2}\.json$')
+BACKUP_NAME = re.compile(r'^tvheadend-sicherung-\d{4}-\d{2}-\d{2}\.tar\.gz$|^tvh-export-\d{4}-\d{2}-\d{2}\.json$'
+                         r'|^tvh-aufnahmen-einstellungen-\d{4}-\d{2}-\d{2}\.json$')
 LOW_DISK = 0.10  # Warnung unter 10 % frei
 REMIND_LEAD = 5  # Minuten vor Beginn einer vorgemerkten Sendung
 
@@ -55,7 +56,13 @@ class Jobs:
         archive_copy = ({'size': os.path.getsize(copy), 'mtime': int(os.path.getmtime(copy))}
                         if copy and os.path.isfile(copy) else None)
         return {'autobackup': b, 'notify': n, 'state': self.state, 'backups': self.backups(b['dir']),
-                'archive_copy': archive_copy}
+                'archive_copy': archive_copy, 'settings_files': settings_backup.saved_files(b['dir'])}
+
+    def restore_settings(self, req):
+        """Einstellungen der Oberfläche zurückspielen: aus einer Datei im Sicherungsordner oder hochgeladen."""
+        if req.get('name'):
+            return settings_backup.restore_from_folder(self.app, self.settings()['autobackup']['dir'], req['name'])
+        return settings_backup.restore_settings(self.app, req.get('data'))
 
     def restore_archive(self):
         """Fehlende Sendungen aus der Kopie im Sicherungsordner ins EPG-Archiv übernehmen."""
@@ -125,7 +132,8 @@ class Jobs:
             with open(js + '.tmp', 'w') as f:
                 json.dump(export_all(app.tvh, app.recdir), f, ensure_ascii=False)
             os.replace(js + '.tmp', js)
-            for pattern in ('tvheadend-sicherung-*.tar.gz', 'tvh-export-*.json'):
+            settings_backup.write_settings(app.cfg, b['dir'], day)  # Favoriten usw. – liegen nicht bei TVHeadend
+            for pattern in ('tvheadend-sicherung-*.tar.gz', 'tvh-export-*.json', 'tvh-aufnahmen-einstellungen-*.json'):
                 for old in sorted(glob.glob(os.path.join(b['dir'], pattern)), reverse=True)[b['keep']:]:
                     if BACKUP_NAME.match(os.path.basename(old)):
                         os.remove(old)

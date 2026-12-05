@@ -32,7 +32,11 @@ function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a
     'common.delete')}</button><label class="favcolor" title="${L('fav.color_tip')}">${L('fav.color')}<input type="color"
     value="${esc(c.color||FAVC)}" onchange="favCatColor('${c.id}',this.value)"></label></div></details>`).join('')
   +`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="favCatName()">＋ ${L('fav.cat_new')}</button>${
-   FAV.items.length&&!FBULK?`<button class="b sec" onclick="favBulkMode(true)">☑ ${L('fav.bulk')}</button>`:''}</div>`
+   FAV.items.length&&!FBULK?`<button class="b sec" onclick="favBulkMode(true)">☑ ${L('fav.bulk')}</button>`:''}</div>
+  <div class="bar" style="margin-top:4px">${FAV.items.length?`<a class="b sec sm" style="text-decoration:none"
+   href="/api/fav-export" title="${L('fav.export_tip')}">⤓ ${L('fav.export')}</a>`:''}<label class="b sec sm" title="${L(
+   'fav.import_tip')}">⤒ ${L('fav.import')}<input type="file" accept=".json,application/json" hidden
+   onchange="favImportFile(this)"></label></div>`
   +(FAV.cats.length?'':`<p class="muted">${L('fav.empty')}</p>`)}
 function favToggle(id,open){open?FOPEN.add(id):FOPEN.delete(id);store('favopen',[...FOPEN].join(','))}
 function favPick(id){FSEL=id;store('favsel',id);favLeft();favHits();if(innerWidth<760)$('#favright').scrollIntoView({behavior:'smooth'})}
@@ -209,3 +213,17 @@ async function favBulkSave(f){const on=g=>f['bk_'+g].checked,fields={};
   renderFav()}catch(e){msg(e.message)}}
 async function favBulkDel(){const n=FBULK.size;if(!n||!confirm(L('fav.bulk_del',{n})))return;
  try{FAV=await api('/api/fav-bulk-delete',{ids:[...FBULK]});FBULK.clear();renderFav()}catch(e){msg(e.message)}}
+// ---------- Export/Import ----------
+// Datei lesen, Inhalt zeigen, dann ergänzen oder ersetzen
+let FIMP=null;
+async function favImportFile(inp){const f=inp.files[0];inp.value='';if(!f)return;
+ try{FIMP=JSON.parse(await f.text())}catch(e){return msg(L('fav.import_bad'))}
+ if(!FIMP||FIMP.kind!='tvh-aufnahmen-favorites'||!Array.isArray(FIMP.items))return msg(L('fav.import_bad'));
+ dialog(`<h2 style="margin:0 90px 8px 0">${L('fav.import')}</h2><p>${L('fav.import_info',{f:esc(f.name),c:(FIMP.cats||[]).length,
+  n:FIMP.items.length,d:esc(FIMP.created||'?')})}</p><p class="muted small">${L('fav.import_hint')}</p>
+  <div class="bar"><button class="b" onclick="favImport('merge')">${L('fav.import_merge')}</button><button class="b bad"
+   onclick="favImport('replace')">${L('fav.import_replace')}</button></div>`)}
+async function favImport(mode){if(mode=='replace'&&!confirm(L('fav.import_replace_q',{n:FAV.items.length})))return;
+ try{FAV=await api('/api/fav-import',{data:FIMP,mode});$('#dlg').close();FIMP=null;
+  msg(L('fav.import_done',{n:FAV.added,s:FAV.skipped})+(FAV.lost?' '+L('fav.import_lost',{n:FAV.lost}):''),true);
+  renderFav()}catch(e){msg(e.message)}}

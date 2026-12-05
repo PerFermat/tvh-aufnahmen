@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import ads, auth, epg, favorites, posters, reception, scan, seasons  # noqa: E402
+from tvh_aufnahmen import ads, auth, epg, favorites, posters, reception, scan, seasons, settings_backup  # noqa: E402
 from tvh_aufnahmen.config import App  # noqa: E402
 
 
@@ -241,6 +241,57 @@ class Staffeln(unittest.TestCase):
         # „Unbekannt“ zählt mit (Staffel bei Trakt nicht zuzuordnen – evtl. neu), „Alt“ (Staffel 3) nicht
         self.assertEqual([e['subtitle'] for e in got], ['Schwein und Huhn', 'Unbekannt'])
         self.assertEqual(len(fav.matches({'term': 'Family Guy', 'fulltext': False})), 3)
+
+
+
+class Einstellungssicherung(unittest.TestCase):
+    """Einstellungen der Oberfläche und Favoriten sichern und zurückspielen."""
+    class FakeApp:
+        def __init__(self, cfg):
+            self.cfg = cfg
+
+        def change(self, **kw):
+            self.cfg = dict(self.cfg, **kw)
+
+    def test_ohne_geheimnisse(self):
+        cfg = {'password': 'geheim', 'users': {'u': 'h'}, 'auth_secret': 'x', 'trakt_id': 't', 'tvh': 'http://a:9981',
+               'favorites': {'cats': [], 'items': [{'id': 'f'}]}, 'notify': {'url': 'https://ntfy.sh/x'}}
+        exp = settings_backup.export_settings(cfg)
+        self.assertFalse({'password', 'users', 'auth_secret', 'trakt_id'} & set(exp['settings']))
+        # Zurückspielen auf einem anderen Rechner: dessen Zugang und Verbindung bleiben
+        app = self.FakeApp({'password': 'neu', 'tvh': 'http://b:9981', 'favorites': {}})
+        r = settings_backup.restore_settings(app, exp)
+        self.assertEqual((app.cfg['password'], app.cfg['tvh'], r['favorites']), ('neu', 'http://b:9981', 1))
+        self.assertEqual(app.cfg['notify']['url'], 'https://ntfy.sh/x')
+        with self.assertRaises(ValueError):
+            settings_backup.restore_settings(app, {'kind': 'etwas anderes', 'settings': {}})
+
+    def test_favoriten_import(self):
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                return {'entries': [{'uuid': 'tagB', 'name': 'ARD'}]}
+        app = self.FakeApp({'favorites': {'cats': [{'id': 'k1', 'name': 'Serien'}], 'items': [
+            {'id': 'x', 'cat': 'k1', 'term': 'Tatort', 'channels': [], 'tag': ''}]}})
+        app.tvh = FakeTvh()
+        fav = favorites.Favorites(app)
+        fav.overview = lambda: {}
+        fav.epg = lambda: ([], [{'uuid': 'chB', 'name': 'ZDF HD'}])
+        data = {'kind': favorites.FAV_KIND, 'cats': [{'id': 'a', 'name': 'serien'}, {'id': 'b', 'name': 'Filme'}],
+                'items': [{'cat': 'a', 'term': 'tatort'},  # gibt es schon
+                          {'cat': 'a', 'term': 'Polizeiruf', 'channels': ['chA'], 'channel_names': ['ZDF HD']},
+                          {'cat': 'b', 'term': 'Asterix', 'tag': 'tagA', 'tag_name': 'ARD'},
+                          {'cat': 'b', 'term': '(', 'regex': True}]}  # ungültig
+        r = fav.import_data(data, 'merge')
+        self.assertEqual((r['added'], r['skipped'], r['lost']), (2, 2, 0))
+        d = app.cfg['favorites']
+        self.assertEqual([c['name'] for c in d['cats']], ['Serien', 'Filme'])
+        items = {i['term']: i for i in d['items']}
+        self.assertEqual(items['Polizeiruf']['channels'], ['chB'])  # über den Sendernamen zugeordnet
+        self.assertEqual(items['Asterix']['tag'], 'tagB')
+        self.assertEqual(items['Polizeiruf']['cat'], 'k1')
+        r = fav.import_data(data, 'replace')
+        self.assertEqual(len(app.cfg['favorites']['items']), 3)
 
 
 if __name__ == '__main__':
