@@ -206,7 +206,14 @@ class Seasons:
         se = None if ev.get('seasonNumber') else self.episode(ev, want=True, urgent=True)
         if se:
             ev['seasonNumber'], ev['episodeNumber'] = se
+        elif not ev.get('seasonNumber') and self.pending(ev.get('title')):
+            ev['season_pending'] = True  # das Fenster fragt nach (status), bis Trakt geantwortet hat
         return ev
+
+    def status(self, ev):
+        """Für das offene Detailfenster: Staffel/Folge, sobald bekannt, und ob noch gesucht wird."""
+        se = self.episode(ev) if ev else None
+        return {'se': list(se) if se else None, 'pending': bool(ev) and not se and self.pending(ev.get('title'))}
 
     def worker(self):
         while True:

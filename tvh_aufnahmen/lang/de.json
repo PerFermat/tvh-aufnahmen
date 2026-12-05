@@ -924,5 +924,6 @@
   "bk.set_done": "Einstellungen vom {d} wiederhergestellt ({n} Favoriten).",
   "bk.set_bad": "Die Datei lässt sich nicht lesen.",
   "srv.settings_bad": "Das ist keine Einstellungs-Sicherung von tvh-aufnahmen.",
-  "srv.settings_read": "Sicherung nicht lesbar: {err}"
+  "srv.settings_read": "Sicherung nicht lesbar: {err}",
+  "ev.searching_season": "wird gesucht …"
 }

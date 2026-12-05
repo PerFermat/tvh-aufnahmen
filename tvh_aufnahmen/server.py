@@ -12,7 +12,7 @@ from . import cable, i18n, settings_backup
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
-from .epg import check_uuid, epg_day, epg_search, event_detail, poster_status, repeats
+from .epg import check_uuid, epg_day, epg_search, event_detail, load_event, poster_status, repeats
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
@@ -64,6 +64,8 @@ def make_handler(app):
         '/api/epg-search': lambda h, q: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')),
         '/api/favorites': lambda h, q: app.favorites.overview(),
         '/api/fav-hits': lambda h, q: app.favorites.hits(q.get('id'), q.get('cat')),
+        '/api/epg/season': lambda h, q: app.seasons.status(load_event(app.tvh, app.archive, q['id'], q.get('ch'),
+                                                                      q.get('start'))),
         '/api/repeats': lambda h, q: repeats(app.tvh, app.archive, q['id'], q.get('ch'), q.get('start')),
         '/api/epg/event': lambda h, q: app.seasons.detail(event_detail(app.tvh, app.posters, app.archive, q['id'],
                                                                        q.get('ch'), q.get('start'))),
