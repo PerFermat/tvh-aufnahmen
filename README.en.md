@@ -7,7 +7,7 @@ Web interface for Tvheadend 4.3 (German and English, more languages via a JSON f
 - show the **TV guide** like a printed TV magazine – a whole day, channels as columns, six rows of 4 hours each with all programmes starting in them (if a programme runs past a block boundary, its box, text and image simply continue in the next row; at the start of the day it appears with its title as a continuation); the quick selection jumps to a block – and click a programme to see all EPG details and schedule a recording or a series recording (with all Tvheadend options),
 - **search across all days** of the guide (titles, optionally descriptions too); running programmes are highlighted, past ones greyed out,
 - **“Tonight”**: per channel the programme at 20:15 and the one after it, with poster, for today and the next six days,
-- **Favourites**: store keywords (actors, films, series …) in categories of your own; one click shows all matching programmes, searched in the title or also in the description and filtered like a series rule (channels, channel list, weekdays, time, length). Matches are marked with ★ in the TV guide, the search and “Tonight”; per favourite, new matches can be reported via ntfy. In a programme's detail window: “☆ Add to favourites” and a link to the TMDB search,
+- **Favourites**: store keywords (actors, films, series …) in categories of your own; one click shows all matching programmes, searched as a whole word or as a regular expression (e.g. `^Cycling` = title starts with “Cycling”), in the title or also in the description and filtered like a series rule (channels, channel list, weekdays, time, length). Matches are marked with ★ and the colour of their category in the TV guide, the search and “Tonight”, result lists show channel logo and keyword; per favourite, new matches can be reported via ntfy. In a programme's detail window: “☆ Add to favourites” and a link to the TMDB search,
 - get a **reminder** for a programme – 5 minutes before it starts an ntfy message arrives; tapping it opens the channel in the player,
 - create and fill **channel lists**; Live TV, TV guide and “Tonight” can show only the channels of one list (stored as channel tags in Tvheadend, so Kodi & co. see them too),
 - see the **status**: tuners with signal and errors, running recordings and streams, temperature, load and memory of the computer, plus the **reception history** per transponder (SNR and errors per hour, recordings with errors) – so you can tell whether it is the weather, the dish or a single transponder,
@@ -69,7 +69,7 @@ Runs on a Linux computer with Tvheadend (x86 or ARM). Python 3.7+, no additional
 curl -fsSL https://raw.githubusercontent.com/PerFermat/tvh-aufnahmen/main/install.sh | sudo bash
 ```
 
-The script finds the user Tvheadend runs as, installs python3, ffmpeg and optionally comskip, downloads the latest release to `~<user>/tvh-aufnahmen`, sets up the systemd service and starts it. Optionally it allows the user to stop and start Tvheadend for restoring a full backup (sudo rule for exactly these two commands). At the end it shows the address of the interface; there, enter the Tvheadend user and password under “Settings”. Running it again updates to the latest release, settings are kept. Options (user, folder, port, version, uninstall): `bash install.sh --help`.
+The script finds the user Tvheadend runs as, installs python3, ffmpeg and optionally comskip, downloads the latest release to `~<user>/tvh-aufnahmen`, sets up the systemd service and starts it. Optionally it allows the user to stop and start Tvheadend for restoring a full backup (sudo rule for exactly these two commands). At the end it shows the address of the interface; there, enter the Tvheadend user and password under “Settings”. Running it again updates to the latest release, settings are kept. From version 1.2 on this also works in the interface: when there is a new version, an “Update” button appears at the top right; under “Settings → Updates” you choose whether only releases, also development versions or nothing is offered. Options (user, folder, port, version, uninstall): `bash install.sh --help`.
 
 **Manually:** the tool runs on any Linux computer that also runs Tvheadend. Copy the launcher `tvh-aufnahmen.py` and the folder `tvh_aufnahmen` next to it – preferably into the home directory of the user Tvheadend runs as (`<user>`), so the tool may read and write recordings and configuration:
 
@@ -193,7 +193,9 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/tvh.py` | Access to the Tvheadend API (digest login with UTF-8) |
 | `tvh_aufnahmen/files.py` | Find video files, guess title and times from the file name |
 | `tvh_aufnahmen/live.py` | Live TV: channels with programme data, stream playlist, channel logos |
-| `tvh_aufnahmen/epg.py` | TV guide, scheduling, series recordings, scheduled recordings, forms from the Tvheadend classes |
+| `tvh_aufnahmen/epg.py` | TV guide, search, detail window, repeats |
+| `tvh_aufnahmen/schedule.py` | Scheduling recordings, conflicts and alternatives, scheduled recordings |
+| `tvh_aufnahmen/autorec.py` | Series recordings with preview, forms from the Tvheadend classes |
 | `tvh_aufnahmen/epg_archive.py` | Permanent archive of past programmes (SQLite, compressed) |
 | `tvh_aufnahmen/player.py` | Internal player: live TV and recordings via ffmpeg as H.264/AAC MPEG-TS for the browser |
 | `tvh_aufnahmen/teletext.py` | Teletext: reads the teletext packets from the channel stream and assembles the pages |
@@ -203,6 +205,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/snapshot.py` | Still images of running channels and services (channel scan) |
 | `tvh_aufnahmen/channels.py` | Arrange channels: channel list, check and save new numbers, channel lists (tags) |
 | `tvh_aufnahmen/favorites.py` | Favourites: keywords in categories, matches, marking in the TV guide, ntfy for new matches |
+| `tvh_aufnahmen/updater.py` | Updating from the interface: look for a new version on GitHub, check, install, restart |
 | `tvh_aufnahmen/reception.py` | Reception history: per-minute measurement of the working tuners (SQLite) and recording errors per transponder |
 | `tvh_aufnahmen/ads.py` | Ad detection: comskip in the background, ad breaks per recording |
 | `tvh_aufnahmen/status.py` | Status page: tuners, running recordings and streams, computer |
