@@ -12,7 +12,7 @@ async function showEvent(id,ch,start){let e;try{e=await api('/api/epg/event?'+ev
   widescreen:'16:9',subtitled:L('ev.subtitled'),audiodesc:L('ev.audiodesc'),deafsigned:L('ev.signed'),new:L('ev.new'),
   repeat:L('ev.repeat')})[k]);
  const extra=[[L('ev.episode'),e.episodeOnscreen],[L('ev.season'),e.seasonNumber?
-  `S${e.seasonNumber} E${e.episodeNumber||'?'}`:e.season_pending?L('ev.searching_season'):''],[L('ev.year'),e.copyright_year],[L('ev.age'),e.ageRating],[L(
+  `S${e.seasonNumber} E${e.episodeNumber||'?'}`:e.season_pending?'…':''],[L('ev.year'),e.copyright_year],[L('ev.age'),e.ageRating],[L(
   'ev.rating'),e.starRating],[L('ev.category'),(e.category||[]).join(', ')],[L('ev.keywords'),(e.keyword||[]).join(', ')],
   [L('ev.first_aired'),e.first_aired?fmt(e.first_aired):'']].filter(x=>x[1]);
  const wdv=(new Date(e.start*1000).getDay()+6)%7+1;
@@ -25,8 +25,8 @@ async function showEvent(id,ch,start){let e;try{e=await api('/api/epg/event?'+ev
   `<figure class="wp muted" style="font-size:12px">${L('ev.searching_image')}</figure>`:''}</div>
  ${e.summary&&e.summary!=e.description?`<p><i>${esc(e.summary)}</i></p>`:''}<p style="white-space:pre-line">${esc(
   e.description||L('rec.no_desc'))}</p>
- ${extra.length?`<table>${extra.map(x=>`<tr${x[0]==L('ev.season')?' id="evse"':''}><td class="muted">${x[0]}</td><td>${esc(
-  x[1])}</td></tr>`).join('')}</table>`:''}
+ ${extra.length?`<table>${extra.map(x=>`<tr${x[0]==L('ev.season')?` id="evse"${e.seasonNumber?'':' hidden'}`:
+  ''}><td class="muted">${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('')}</table>`:''}
  ${d?`<p class="tag">${d.enabled===false?L('ev.skipped'):d.sched_status=='recording'?L('up.recording_now'):L('ev.planned')}</p>`:''}
  ${e.stop<=Date.now()/1000?`<p class="muted" style="margin-top:14px">${e.archived?L('ev.over_archived'):L(
   'ev.over')}</p>`:`<div class="bar" style="margin-top:14px">${d?'':`<select id="evcfg">${cfg.map(o=>
@@ -57,13 +57,14 @@ const posterFig=p=>`<figure class="wp"><a href="${esc(p.page)}" target="_blank" 
  'ev.image')}: <a href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.caption)}${p.kind?' – '+L('ev.kind_'+
  p.kind):''}</a> (${p.src=='tvmaze'?'TVmaze':p.src=='trakt'?'Trakt':p.src=='wikidata'||String(p.thumb).includes(
  'Special:FilePath')?'Wikidata':'Wikipedia'})</figcaption></figure>`;
-// Staffel/Folge für die geöffnete Sendung: wird gerade bei Trakt nachgeschlagen – nachfragen, bis es da ist
+// Staffel/Folge für die geöffnete Sendung: wird gerade bei Trakt nachgeschlagen – nachfragen, bis es da ist.
+// Bis dahin ist die Zeile verborgen (kein „wird gesucht“, das wieder verschwindet und beim Lesen stört)
 async function eventSeason(e,tries=0){if(EVENT!==e||!$('#dlg').open||!$('#evse'))return;
  let r;try{r=await api('/api/epg/season?'+evQuery(e.eventId,e.channelUuid,e.start))}catch(err){r={pending:true}}
  if(EVENT!==e||!$('#evse'))return;
- if(r.se){[e.seasonNumber,e.episodeNumber]=r.se;$('#evse').lastElementChild.textContent=`S${r.se[0]} E${r.se[1]}`}
- else if(r.pending&&tries<30)setTimeout(()=>eventSeason(e,tries+1),2000);
- else $('#evse').remove()}
+ if(r.se){[e.seasonNumber,e.episodeNumber]=r.se;$('#evse').lastElementChild.textContent=`S${r.se[0]} E${r.se[1]}`;
+  $('#evse').hidden=false}
+ else if(r.pending&&tries<30)setTimeout(()=>eventSeason(e,tries+1),2000)}
 // Bild für die geöffnete Sendung: Der Server sucht es vorrangig, hier nachfragen, bis es da ist (max. 1 Minute)
 async function eventPoster(e,tries=0){if(EVENT!==e||!$('#dlg').open)return;
  let res;try{res=await api('/api/posters',{keys:[e.poster_key],urgent:true})}catch(err){return}

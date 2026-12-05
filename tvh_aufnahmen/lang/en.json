@@ -924,6 +924,5 @@
   "bk.set_done": "Settings from {d} restored ({n} favourites).",
   "bk.set_bad": "The file can't be read.",
   "srv.settings_bad": "This is not a tvh-aufnahmen settings backup.",
-  "srv.settings_read": "Backup not readable: {err}",
-  "ev.searching_season": "searching …"
+  "srv.settings_read": "Backup not readable: {err}"
 }
