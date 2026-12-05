@@ -884,5 +884,20 @@
   "fav.season_pending": "looking up on Trakt …",
   "srv.fav_season_title": "★ {term}: season {season} – {n} new episodes in the guide",
   "srv.fav_season_unknown": "★ {term}: {n} episodes of unknown season – possibly new",
-  "fav.season_unknown_tip": "Season unknown (not matched on Trakt) – could be a new season"
+  "fav.season_unknown_tip": "Season unknown (not matched on Trakt) – could be a new season",
+  "fav.bulk": "Edit several",
+  "fav.bulk_n": "{n} selected",
+  "fav.bulk_all": "All",
+  "fav.bulk_none": "None",
+  "fav.bulk_done": "Done",
+  "fav.bulk_cat": "All in this category",
+  "fav.bulk_title": "Edit {n} favourites",
+  "fav.bulk_hint": "Only ticked sections are applied – everything else stays as it is for each favourite. Changing a field ticks its section.",
+  "fav.bulk_differs": "differs",
+  "fav.bulk_notify_on": "Notifications on (off if unticked)",
+  "fav.bulk_move": "Move to category",
+  "fav.bulk_apply": "Apply to {n} favourites",
+  "fav.bulk_nothing": "Please tick at least one section",
+  "fav.bulk_saved": "{n} favourites changed",
+  "fav.bulk_del": "Delete {n} favourites?"
 }

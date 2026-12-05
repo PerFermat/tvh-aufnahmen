@@ -293,6 +293,33 @@ class Favorites:
         self.store(d)
         return self.overview()
 
+    @staticmethod
+    def clean_fields(f, cats):
+        """Filterfelder eines Favoriten prüfen und vereinheitlichen – nur die Schlüssel, die f enthält
+        (Einzelformular: alle, Sammelbearbeitung: die angehakten)."""
+        out = dict(f)
+        if 'cat' in f and not any(c['id'] == f['cat'] for c in cats):
+            raise ValueError(_('srv.fav_cat_missing'))
+        if 'fulltext' in f:
+            out['fulltext'] = f['fulltext'] is not False
+        if 'notify' in f:
+            out['notify'] = bool(f['notify'])
+        if 'season_from' in f:
+            out['season_from'] = min(99, max(0, int(f['season_from'] or 0)))
+        if 'channels' in f:
+            out['channels'] = [c for c in f['channels'] or [] if isinstance(c, str)]
+        if 'tag' in f:
+            out['tag'] = f['tag'] if isinstance(f['tag'], str) else ''
+        if 'weekdays' in f:
+            out['weekdays'] = sorted({int(w) for w in f['weekdays'] or [] if 1 <= int(w) <= 7}) or list(range(1, 8))
+        for k in ('minduration', 'maxduration'):
+            if k in f:
+                out[k] = max(0, int(f[k] or 0))
+        for k in ('start', 'start_window'):
+            if k in f:
+                out[k] = f[k] if re.fullmatch(r'\d{1,2}:\d{2}', str(f[k] or '')) else ''
+        return out
+
     def save_item(self, req):
         d = self.data
         item = {k: req.get(k) for k in ITEM_KEYS}
@@ -304,17 +331,7 @@ class Favorites:
             compile_term(item)
         except re.error as e:
             raise ValueError(_('srv.fav_regex', err=e)) from None
-        if not any(c['id'] == item['cat'] for c in d['cats']):
-            raise ValueError(_('srv.fav_cat_missing'))
-        item['fulltext'] = item['fulltext'] is not False
-        item['notify'] = bool(item['notify'])
-        item['season_from'] = min(99, max(0, int(item['season_from'] or 0)))
-        item['channels'] = [c for c in item['channels'] or [] if isinstance(c, str)]
-        item['weekdays'] = sorted({int(w) for w in item['weekdays'] or [] if 1 <= int(w) <= 7}) or list(range(1, 8))
-        for k in ('minduration', 'maxduration'):
-            item[k] = max(0, int(item[k] or 0))
-        for k in ('start', 'start_window'):
-            item[k] = item[k] if re.fullmatch(r'\d{1,2}:\d{2}', str(item[k] or '')) else ''
+        item = self.clean_fields(item, d['cats'])
         old = next((i for i in d['items'] if i['id'] == req.get('id')), None)
         if old:
             old.update(item)
@@ -324,6 +341,32 @@ class Favorites:
             d['items'].append(item)
         self.store(d)
         return dict(self.overview(), saved=item['id'])
+
+    def bulk_update(self, ids, fields):
+        """Sammelbearbeitung: dieselben Filterwerte in mehrere Favoriten schreiben. Nur die übergebenen Felder
+        ändern sich; Stichwort und Regex bleiben je Favorit. Senderwahl immer als Paar (Liste oder Auswahl)."""
+        d = self.data
+        f = {k: v for k, v in (fields or {}).items() if k in ITEM_KEYS and k not in ('term', 'regex')}
+        if 'channels' in f or 'tag' in f:
+            f.setdefault('channels', [])
+            f.setdefault('tag', '')
+        f = self.clean_fields(f, d['cats'])
+        ids = set(ids or [])
+        n = 0
+        for it in d['items']:
+            if it['id'] in ids:
+                it.update(f)
+                n += 1
+        if n:
+            self.store(d)
+        return dict(self.overview(), changed=n)
+
+    def bulk_delete(self, ids):
+        d = self.data
+        ids = set(ids or [])
+        d['items'] = [i for i in d['items'] if i['id'] not in ids]
+        self.store(d)
+        return self.overview()
 
     def delete_item(self, item_id):
         d = self.data

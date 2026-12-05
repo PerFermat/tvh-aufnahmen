@@ -110,6 +110,7 @@ textarea{min-height:70px;resize:vertical}
  background:color-mix(in srgb,var(--solid) 55%,transparent);border:1px solid var(--line);border-radius:var(--r)}
 .ed label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px;font-weight:500}
 .ed .wide{grid-column:1/-1}
+.ed [hidden]{display:none!important}
 label.chk{flex-direction:row!important;align-items:center;gap:7px;display:inline-flex;margin-right:12px;color:var(--fg);font-size:14px}
 fieldset{border:1px solid var(--line);border-radius:var(--rs);font-size:12px;color:var(--muted)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--rs);overflow:hidden;background:color-mix(in srgb,var(--solid) 60%,transparent)}
@@ -384,6 +385,14 @@ tr.hit.fav td:first-child{box-shadow:inset 4px 0 0 var(--fc,#f59e0b)}.favstar{co
 .favcolor{display:inline-flex;align-items:center;gap:4px;font-size:13px;cursor:pointer}
 .favcolor input{width:28px;height:24px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
 .favlist li.all{border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;margin-bottom:2px}
+.favlist li input[type=checkbox]{margin:0;pointer-events:none}.favlist li.sel{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.favlist li input+span{flex:1}
+.favbulkbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;margin-bottom:10px;border:1px solid var(--line);
+ border-radius:10px;background:var(--solid);position:sticky;top:56px;z-index:2}
+.favbulkbar b{margin-right:auto}
+.favbf{border:1px solid var(--line);border-radius:10px;padding:4px 10px 8px;margin:0}
+.favbf legend{padding:0 4px;font-size:13px}.favbf legend .chk{display:inline-flex;flex-direction:row;font-size:13px;color:inherit}
+.favbf .ed{padding:6px 0 0;border:0;background:none;box-shadow:none}
 td.acts{white-space:nowrap;text-align:right;vertical-align:top}td.acts>*{margin:0 0 4px 4px}
 @media (max-width:760px){.srch tr.hit,#favright tr.hit{display:grid;grid-template-columns:auto 1fr}.srch tr.hit td,#favright tr.hit td{width:auto!important}
  .srch tr.hit td:nth-child(3),#favright tr.hit td:nth-child(3),td.acts{grid-column:1/-1;text-align:left}}

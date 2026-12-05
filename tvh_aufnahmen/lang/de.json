@@ -884,5 +884,20 @@
   "fav.season_pending": "wird bei Trakt nachgeschlagen …",
   "srv.fav_season_title": "★ {term}: Staffel {season} – {n} neue Folgen im Programm",
   "srv.fav_season_unknown": "★ {term}: {n} Folgen mit unbekannter Staffel – evtl. neu",
-  "fav.season_unknown_tip": "Staffel unbekannt (bei Trakt nicht zugeordnet) – könnte eine neue Staffel sein"
+  "fav.season_unknown_tip": "Staffel unbekannt (bei Trakt nicht zugeordnet) – könnte eine neue Staffel sein",
+  "fav.bulk": "Mehrere bearbeiten",
+  "fav.bulk_n": "{n} ausgewählt",
+  "fav.bulk_all": "Alle",
+  "fav.bulk_none": "Keine",
+  "fav.bulk_done": "Fertig",
+  "fav.bulk_cat": "Alle dieser Kategorie",
+  "fav.bulk_title": "{n} Favoriten bearbeiten",
+  "fav.bulk_hint": "Nur angehakte Bereiche werden übernommen – alles andere bleibt bei jedem Favoriten, wie es ist. Ändern eines Felds hakt seinen Bereich an.",
+  "fav.bulk_differs": "unterschiedlich",
+  "fav.bulk_notify_on": "Benachrichtigung ein (aus, wenn nicht angekreuzt)",
+  "fav.bulk_move": "In Kategorie verschieben",
+  "fav.bulk_apply": "Für {n} Favoriten übernehmen",
+  "fav.bulk_nothing": "Bitte mindestens einen Bereich anhaken",
+  "fav.bulk_saved": "{n} Favoriten geändert",
+  "fav.bulk_del": "{n} Favoriten löschen?"
 }

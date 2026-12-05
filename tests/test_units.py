@@ -153,6 +153,31 @@ class Favoriten(unittest.TestCase):
         self.assertTrue(fav.app.cfg['favorites']['items'][0]['regex'])
 
 
+    def test_sammelbearbeitung(self):
+        class FakeApp:
+            cfg = {'favorites': {'cats': [{'id': 'k', 'name': 'K'}, {'id': 'm', 'name': 'M'}], 'items': [
+                {'id': 'a', 'cat': 'k', 'term': 'Tatort', 'channels': ['c1'], 'tag': '', 'weekdays': [1]},
+                {'id': 'b', 'cat': 'k', 'term': 'Asterix', 'channels': [], 'tag': 't1', 'weekdays': [2]},
+                {'id': 'c', 'cat': 'm', 'term': 'Tom Hanks', 'channels': ['c2'], 'tag': '', 'weekdays': [3]}]}}
+
+            def change(self, **kw):
+                self.cfg = dict(self.cfg, **kw)
+        fav = favorites.Favorites(FakeApp())
+        fav.overview = lambda: {}
+        # Senderliste für a und b: Auswahl wird geleert, Wochentage und Stichwort bleiben
+        self.assertEqual(fav.bulk_update(['a', 'b'], {'tag': 't9', 'term': 'X'})['changed'], 2)
+        items = {i['id']: i for i in fav.app.cfg['favorites']['items']}
+        self.assertEqual((items['a']['tag'], items['a']['channels'], items['a']['weekdays'], items['a']['term']),
+                         ('t9', [], [1], 'Tatort'))
+        self.assertEqual(items['b']['tag'], 't9')
+        self.assertEqual((items['c']['tag'], items['c']['channels']), ('', ['c2']))  # nicht ausgewählt
+        # Senderauswahl leert die Liste
+        fav.bulk_update(['b'], {'channels': ['c5']})
+        b = {i['id']: i for i in fav.app.cfg['favorites']['items']}['b']
+        self.assertEqual((b['channels'], b['tag']), (['c5'], ''))
+        with self.assertRaises(ValueError):
+            fav.bulk_update(['a'], {'cat': 'gibtsnicht'})
+
 
 class Staffeln(unittest.TestCase):
     """Staffel/Folge einer Sendung: ausdrücklich im EPG oder über den Episodentitel (Trakt-Tabelle)."""

@@ -123,6 +123,8 @@ def make_handler(app):
         '/api/fav-item': lambda h, req: app.favorites.save_item(req),
         '/api/fav-item-delete': lambda h, req: app.favorites.delete_item(req.get('id')),
         '/api/fav-seasons': lambda h, req: app.favorites.season_hint(req),
+        '/api/fav-bulk': lambda h, req: app.favorites.bulk_update(req.get('ids'), req.get('fields')),
+        '/api/fav-bulk-delete': lambda h, req: app.favorites.bulk_delete(req.get('ids')),
         '/api/ads-config': lambda h, req: app.ads.configure(req),
         '/api/update-config': lambda h, req: app.updater.configure(req.get('channel')),
         '/api/update-check': lambda h, req: app.updater.check(),

@@ -9,12 +9,20 @@ async function renderFav(){try{FAV=await api('/api/favorites')}catch(e){$('#main
   'fav.hint')}</p><div class="favgrid"><div id="favleft"></div><div id="favright"></div></div>`;
  favLeft();favHits()}
 function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a.term.localeCompare(b.term));
- $('#favleft').innerHTML=FAV.cats.map(c=>`<details class="favcat" ${FOPEN.has(c.id)?'open':''} ontoggle="favToggle('${c.id}',this.open)">
+ if(FBULK)FBULK.forEach(id=>{if(!FAV.items.some(i=>i.id==id))FBULK.delete(id)});
+ $('#favleft').innerHTML=(FBULK?`<div class="favbulkbar"><b>${L('fav.bulk_n',{n:FBULK.size})}</b>
+  <button class="b sec sm" onclick="favBulkPick('all')">${L('fav.bulk_all')}</button><button class="b sec sm"
+   onclick="favBulkPick('none')">${L('fav.bulk_none')}</button><button class="b sm" ${FBULK.size?'':'disabled'}
+   onclick="favBulkEdit()">${L('common.edit')}</button><button class="b bad sm" ${FBULK.size?'':'disabled'}
+   onclick="favBulkDel()">${L('common.delete')}</button><button class="b sec sm" onclick="favBulkMode(false)">${L(
+   'fav.bulk_done')}</button></div>`:'')+FAV.cats.map(c=>`<details class="favcat" ${FOPEN.has(c.id)?'open':''} ontoggle="favToggle('${c.id}',this.open)">
   <summary title="${L(items(c).length==1?'fav.cat_tip1':'fav.cat_tip',{n:items(c).length})}"><span class="favdot" style="background:${esc(
    c.color||FAVC)}"></span><b>${esc(c.name)}</b> <span class="muted">(${c.count??0})</span></summary>
-  <ul class="favlist">${items(c).length?`<li class="all${FSEL=='cat:'+c.id?' on':
+  <ul class="favlist">${FBULK?(items(c).length?`<li class="all" onclick="favBulkPick('cat:${c.id}')"><span>☑ ${L(
+   'fav.bulk_cat')}</span></li>`:''):items(c).length?`<li class="all${FSEL=='cat:'+c.id?' on':
    ''}" onclick="favPick('cat:${c.id}')"><span>★ ${L('fav.all',{name:esc(c.name)})}</span></li>`:''}${items(c).map(i=>
-   `<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span${i.regex?
+   `<li class="${i.id==FSEL&&!FBULK?'on':''}${FBULK&&FBULK.has(i.id)?' sel':''}" onclick="${FBULK?`favBulkPick('${i.id}')`:
+    `favPick('${i.id}')`}">${FBULK?`<input type="checkbox" tabindex="-1" ${FBULK.has(i.id)?'checked':''}>`:''}<span${i.regex?
    ` class="favrx" title="${L('fav.regex')}"`:''}>${esc(i.term)}</span>${i.notify?' <span title="'+
    L('fav.notify_on')+'">🔔</span>':''}${i.season_from?` <span class="tag se" title="${esc(L('fav.season_tip',{s:i.season_from}))}">${
    L('fav.season_short',{s:i.season_from})}</span>`:''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
@@ -23,7 +31,8 @@ function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a
     'fav.rename')}</button><button class="b sec sm" onclick="favCatDel('${c.id}')">${L(
     'common.delete')}</button><label class="favcolor" title="${L('fav.color_tip')}">${L('fav.color')}<input type="color"
     value="${esc(c.color||FAVC)}" onchange="favCatColor('${c.id}',this.value)"></label></div></details>`).join('')
-  +`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="favCatName()">＋ ${L('fav.cat_new')}</button></div>`
+  +`<div class="bar" style="margin-top:10px"><button class="b sec" onclick="favCatName()">＋ ${L('fav.cat_new')}</button>${
+   FAV.items.length&&!FBULK?`<button class="b sec" onclick="favBulkMode(true)">☑ ${L('fav.bulk')}</button>`:''}</div>`
   +(FAV.cats.length?'':`<p class="muted">${L('fav.empty')}</p>`)}
 function favToggle(id,open){open?FOPEN.add(id):FOPEN.delete(id);store('favopen',[...FOPEN].join(','))}
 function favPick(id){FSEL=id;store('favsel',id);favLeft();favHits();if(innerWidth<760)$('#favright').scrollIntoView({behavior:'smooth'})}
@@ -66,7 +75,6 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
  if(!FCHANS)try{FCHANS=(await api('/api/channels')).channels}catch(e){FCHANS=[]}
  const it=Object.assign({fulltext:true,channels:[],tag:'',weekdays:[1,2,3,4,5,6,7],start:'',start_window:'',minduration:0,maxduration:0,notify:false},
   FAV.items.find(x=>x.id==id)||{},preset||{});
- const mode=it.channels.length?'sel':it.tag?'tag':'all',own=TAGS.filter(t=>t.own),other=TAGS.filter(t=>!t.own);
  dialog(`<h2 style="margin:0 90px 12px 0">${id?L('fav.edit'):L(
   'fav.new')}</h2><form class="ed" onsubmit="event.preventDefault();favSave(this,'${id||''}')">
   <label class="wide">${L('fav.term')}<input name="term" required minlength="2" maxlength="200" value="${esc(it.term||
@@ -80,22 +88,8 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
   <div class="wide"><span class="muted">${L('fav.scope')}</span>
    <label class="chk"><input type="radio" name="fulltext" value="0" ${it.fulltext?'':'checked'}> ${L('fav.scope_title')}</label>
    <label class="chk"><input type="radio" name="fulltext" value="1" ${it.fulltext?'checked':''}> ${L('fav.scope_full')}</label></div>
-  <label class="wide">${L(
-   'common.channel')}<select name="chmode" onchange="this.form.querySelector('.favtag').hidden=this.value!='tag';this.form.querySelector('.favch').hidden=this.value!='sel'">
-   <option value="all" ${mode=='all'?'selected':''}>${L('ar.all_channels')}</option><option value="tag" ${mode=='tag'?
-    'selected':''}>${L('fav.ch_list')}</option><option value="sel" ${mode=='sel'?'selected':''}>${L('fav.ch_sel')}</option></select></label>
-  <label class="wide favtag" ${mode=='tag'?'':'hidden'}>${L('fav.list')}<select name="tag">${own.length?
-   `<optgroup label="${L('chn.own_lists')}">${own.map(t=>`<option value="${t.uuid}" ${t.uuid==it.tag?'selected':''}>${esc(
-   t.name)}</option>`).join('')}</optgroup>`:''}${other.length?`<optgroup label="${L('chn.tvh_tags')}">${other.map(t=>
-   `<option value="${t.uuid}" ${t.uuid==it.tag?'selected':''}>${esc(t.name)}</option>`).join('')}</optgroup>`:''}</select></label>
-  <div class="wide favch" ${mode=='sel'?'':'hidden'}><input type="search" placeholder="${L(
-   'chn.search')}" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll('label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))">
-   <div class="favchbox">${FCHANS.map(c=>
-    `<label class="chk"><input type="checkbox" name="ch" value="${c.uuid}" ${it.channels.includes(c.uuid)?'checked':
-    ''}> ${c.number?c.number+' ':''}${esc(c.name)}</label>`).join('')}</div></div>
-  <div class="wide"><span class="muted">${L('fav.weekdays')}</span> ${[1,2,3,4,5,6,7].map(d=>
-   `<label class="chk"><input type="checkbox" name="wd" value="${d}" ${it.weekdays.includes(d)?'checked':''}> ${days([
-   d])}</label>`).join('')}</div>
+  ${favChanHtml(it)}
+  ${favDaysHtml(it)}
   <label>${L('fav.from')}<input type="time" name="start" value="${esc(it.start||'')}"></label>
   <label>${L('fav.to')}<input type="time" name="start_window" value="${esc(it.start_window||'')}"></label>
   <label>${L('fav.mindur')}<input type="number" name="mind" min="0" max="600" value="${Math.round(it.minduration/60)||''}"></label>
@@ -121,13 +115,34 @@ async function favSeasons(f){const n=++FSEQ,box=$('#favse');if(!box||f.term.valu
   L('fav.season_epg_none')}${s.unknown?' · '+L('fav.season_unknown',{n:s.unknown}):''}${s.trakt?' · '+L('fav.season_trakt',
   {n:s.trakt.seasons}):s.pending?' · '+L('fav.season_pending'):''}</div>`).join('');
  if(r.series.some(s=>s.pending))setTimeout(()=>{if(n==FSEQ)favSeasons(f)},3000)}
+// Formularteile, auch für die Sammelbearbeitung
+function favChanHtml(it){const mode=it.channels.length?'sel':it.tag?'tag':'all',own=TAGS.filter(t=>t.own),other=TAGS.filter(
+  t=>!t.own);
+ return `<label class="wide">${L(
+   'common.channel')}<select name="chmode" onchange="this.form.querySelector('.favtag').hidden=this.value!='tag';this.form.querySelector('.favch').hidden=this.value!='sel'">
+   <option value="all" ${mode=='all'?'selected':''}>${L('ar.all_channels')}</option><option value="tag" ${mode=='tag'?
+    'selected':''}>${L('fav.ch_list')}</option><option value="sel" ${mode=='sel'?'selected':''}>${L('fav.ch_sel')}</option></select></label>
+  <label class="wide favtag" ${mode=='tag'?'':'hidden'}>${L('fav.list')}<select name="tag">${own.length?
+   `<optgroup label="${L('chn.own_lists')}">${own.map(t=>`<option value="${t.uuid}" ${t.uuid==it.tag?'selected':''}>${esc(
+   t.name)}</option>`).join('')}</optgroup>`:''}${other.length?`<optgroup label="${L('chn.tvh_tags')}">${other.map(t=>
+   `<option value="${t.uuid}" ${t.uuid==it.tag?'selected':''}>${esc(t.name)}</option>`).join('')}</optgroup>`:''}</select></label>
+  <div class="wide favch" ${mode=='sel'?'':'hidden'}><input type="search" placeholder="${L(
+   'chn.search')}" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll('label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q))">
+   <div class="favchbox">${FCHANS.map(c=>
+    `<label class="chk"><input type="checkbox" name="ch" value="${c.uuid}" ${it.channels.includes(c.uuid)?'checked':
+    ''}> ${c.number?c.number+' ':''}${esc(c.name)}</label>`).join('')}</div></div>`}
+const favDaysHtml=it=>`<div class="wide"><span class="muted">${L('fav.weekdays')}</span> ${[1,2,3,4,5,6,7].map(d=>
+   `<label class="chk"><input type="checkbox" name="wd" value="${d}" ${it.weekdays.includes(d)?'checked':''}> ${days([
+   d])}</label>`).join('')}</div>`;
 async function favNewCatInForm(sel){const id=await favCatName();if(!id){sel.value=FAV.cats[0]?FAV.cats[0].id:'';return}
  sel.innerHTML=FAV.cats.map(c=>`<option value="${c.id}" ${c.id==id?'selected':''}>${esc(c.name)}</option>`).join('')+
   `<option value="+">＋ ${L('fav.cat_new')} …</option>`}
-async function favSave(f,id){const mode=f.chmode.value;
+const favChanVal=f=>({channels:f.chmode.value=='sel'?[...f.querySelectorAll('[name=ch]:checked')].map(x=>x.value):[],
+ tag:f.chmode.value=='tag'?f.tag.value:''});
+const favDaysVal=f=>[...f.querySelectorAll('[name=wd]:checked')].map(x=>+x.value);
+async function favSave(f,id){
  const req={id:id||undefined,cat:f.cat.value,term:f.term.value,regex:f.regex.checked,fulltext:f.fulltext.value=='1',
-  channels:mode=='sel'?[...f.querySelectorAll('[name=ch]:checked')].map(x=>x.value):[],tag:mode=='tag'?f.tag.value:'',
-  weekdays:[...f.querySelectorAll('[name=wd]:checked')].map(x=>+x.value),start:f.start.value,start_window:f.start_window.value,
+  ...favChanVal(f),weekdays:favDaysVal(f),start:f.start.value,start_window:f.start_window.value,
   minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60,notify:f.notify.checked,
   season_from:+f.season_from.value||0};
  if(req.cat=='+'||!req.cat)return msg(L('fav.cat_missing'));
@@ -138,3 +153,59 @@ async function favDel(id){const it=FAV.items.find(i=>i.id==id);if(!confirm(L('fa
  try{FAV=await api('/api/fav-item-delete',{id});FSEL='';store('favsel','');renderFav()}catch(e){msg(e.message)}}
 // Aus dem Detailfenster einer Sendung: Titel als Stichwort, nur im Titel suchen
 function favFromEvent(){if(!EVENT)return;favEdit(null,{term:EVENT.title,fulltext:false})}
+// ---------- Sammelbearbeitung ----------
+// Auswahlmodus: Favoriten ankreuzen (einzeln, je Kategorie, alle), dann nur die angehakten Felder für alle ändern
+let FBULK=null;
+function favBulkMode(on){FBULK=on?new Set():null;favLeft()}
+function favBulkPick(x){const ids=x=='all'?FAV.items.map(i=>i.id):x=='none'?[]:x.startsWith('cat:')?FAV.items.filter(i=>
+  i.cat==x.slice(4)).map(i=>i.id):null;
+ if(x=='none')FBULK.clear();else if(ids){const all=ids.every(id=>FBULK.has(id));ids.forEach(id=>all&&x!='all'?
+  FBULK.delete(id):FBULK.add(id))}else FBULK.has(x)?FBULK.delete(x):FBULK.add(x);
+ favLeft()}
+// Gruppen des Formulars: Schlüssel, die zusammen übernommen werden
+const FBGROUPS={ch:['channels','tag'],wd:['weekdays'],time:['start','start_window'],dur:['minduration','maxduration'],
+ scope:['fulltext'],notify:['notify'],season:['season_from'],cat:['cat']};
+async function favBulkEdit(){if(!FCHANS)try{FCHANS=(await api('/api/channels')).channels}catch(e){FCHANS=[]}
+ const sel=FAV.items.filter(i=>FBULK.has(i.id));if(!sel.length)return;
+ const def={fulltext:true,channels:[],tag:'',weekdays:[1,2,3,4,5,6,7],start:'',start_window:'',minduration:0,maxduration:0,
+  notify:false,season_from:0,cat:sel[0].cat},val=(i,k)=>JSON.stringify(i[k]??def[k]);
+ const same=g=>FBGROUPS[g].every(k=>sel.every(i=>val(i,k)==val(sel[0],k)));
+ const it={};Object.keys(def).forEach(k=>{const g=Object.keys(FBGROUPS).find(g=>FBGROUPS[g].includes(k));
+  it[k]=same(g)?(sel[0][k]??def[k]):def[k]});
+ const grp=(g,label,body)=>`<fieldset class="favbf wide" data-g="${g}"><legend><label class="chk"><input type="checkbox"
+  class="bk" name="bk_${g}"> ${label}</label>${same(g)?'':` <span class="muted small">· ${L('fav.bulk_differs')}</span>`}</legend>
+  <div class="ed">${body}</div></fieldset>`;
+ dialog(`<h2 style="margin:0 90px 6px 0">${L('fav.bulk_title',{n:sel.length})}</h2><p class="muted small">${L(
+  'fav.bulk_hint')}</p><form class="ed" onsubmit="event.preventDefault();favBulkSave(this)"
+  onchange="const g=event.target.closest('.favbf');if(g&&!event.target.classList.contains('bk'))g.querySelector('.bk').checked=true">
+  ${grp('ch',L('common.channel'),favChanHtml(it))}
+  ${grp('wd',L('fav.weekdays').replace(/:$/,''),favDaysHtml(it))}
+  ${grp('time',L('fav.from')+' / '+L('fav.to'),`<label>${L('fav.from')}<input type="time" name="start" value="${esc(
+   it.start)}"></label><label>${L('fav.to')}<input type="time" name="start_window" value="${esc(it.start_window)}"></label>`)}
+  ${grp('dur',L('fav.mindur')+' / '+L('fav.maxdur'),`<label>${L('fav.mindur')}<input type="number" name="mind" min="0"
+   max="600" value="${Math.round(it.minduration/60)||''}"></label><label>${L('fav.maxdur')}<input type="number" name="maxd"
+   min="0" max="600" value="${Math.round(it.maxduration/60)||''}"></label>`)}
+  ${grp('scope',L('fav.scope').replace(/:$/,''),`<div class="wide"><label class="chk"><input type="radio" name="fulltext" value="0"
+   ${it.fulltext?'':'checked'}> ${L('fav.scope_title')}</label><label class="chk"><input type="radio" name="fulltext" value="1"
+   ${it.fulltext?'checked':''}> ${L('fav.scope_full')}</label></div>`)}
+  ${grp('notify','🔔 '+L('fav.notify'),`<label class="chk wide"><input type="checkbox" name="notify" ${it.notify?'checked':
+   ''}> ${L('fav.bulk_notify_on')}</label>`)}
+  ${grp('season',L('fav.season'),`<label>${L('fav.season')}<input type="number" name="season_from" min="0" max="99"
+   value="${it.season_from||''}" placeholder="${L('fav.season_all')}"></label>`)}
+  ${grp('cat',L('fav.bulk_move'),`<label class="wide">${L('fav.cat')}<select name="cat">${FAV.cats.map(c=>
+   `<option value="${c.id}" ${c.id==it.cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`)}
+  <div class="wide bar" style="margin:0"><button class="b">${L('fav.bulk_apply',{n:sel.length})}</button></div></form>`)}
+async function favBulkSave(f){const on=g=>f['bk_'+g].checked,fields={};
+ if(on('ch'))Object.assign(fields,favChanVal(f));
+ if(on('wd'))fields.weekdays=favDaysVal(f);
+ if(on('time'))Object.assign(fields,{start:f.start.value,start_window:f.start_window.value});
+ if(on('dur'))Object.assign(fields,{minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60});
+ if(on('scope'))fields.fulltext=f.fulltext.value=='1';
+ if(on('notify'))fields.notify=f.notify.checked;
+ if(on('season'))fields.season_from=+f.season_from.value||0;
+ if(on('cat'))fields.cat=f.cat.value;
+ if(!Object.keys(fields).length)return msg(L('fav.bulk_nothing'));
+ try{FAV=await api('/api/fav-bulk',{ids:[...FBULK],fields});$('#dlg').close();msg(L('fav.bulk_saved',{n:FAV.changed}),true);
+  renderFav()}catch(e){msg(e.message)}}
+async function favBulkDel(){const n=FBULK.size;if(!n||!confirm(L('fav.bulk_del',{n})))return;
+ try{FAV=await api('/api/fav-bulk-delete',{ids:[...FBULK]});FBULK.clear();renderFav()}catch(e){msg(e.message)}}
