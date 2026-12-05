@@ -735,7 +735,7 @@
   "srv.fav_not_found": "Favourite not found",
   "srv.fav_cat_name": "Please enter a name for the category (at most 40 characters)",
   "srv.fav_cat_exists": "The category “{name}” already exists",
-  "srv.fav_term": "The keyword must be 2 to 80 characters long",
+  "srv.fav_term": "The keyword must be 2 to 80 characters long (up to 200 as a regular expression)",
   "srv.fav_cat_missing": "Please choose a category",
   "srv.fav_n_more": "… and {n} more",
   "srv.fav_n_title": "★ {term}: {n} new programmes",
@@ -867,5 +867,8 @@
   "cab.running": "A frequency scan is already running",
   "cab.no_network": "No cable network (DVB-C) found in TVHeadend",
   "cab.bad_input": "Please enter a frequency range, raster, at least one symbol rate and one modulation",
-  "cab.too_many": "{n} attempts are too many – please narrow the range, symbol rates or modulations"
+  "cab.too_many": "{n} attempts are too many – please narrow the range, symbol rates or modulations",
+  "fav.regex": "As a regular expression (e.g. ^Cycling = title starts with \"Cycling\")",
+  "fav.regex_hint": "Instead of a whole word, the keyword is searched as a regular expression (case-insensitive). ^ stands for the start of the title, | for \"or\", e.g. ^(Tatort|Polizeiruf).",
+  "srv.fav_regex": "Not a valid regular expression: {err}"
 }

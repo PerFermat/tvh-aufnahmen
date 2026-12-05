@@ -109,12 +109,14 @@ def epg_search(tvh, query, fulltext=False):
         params['fulltext'] = 1
     res = tvh.call('epg/events/grid', **params)
     is_planned = planned_check(tvh)
+    icons = {c['uuid']: icon_url(c) for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', [])}
     now = time.time()
     events = []
     for e in res.get('entries', []):
         if e.get('stop', 0) <= now:
             continue
         ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
+        ev['icon'] = icons.get(e.get('channelUuid'), '')
         ev['description'] = shorten(ev.get('description'), 300)
         ev['planned'] = is_planned(e)
         events.append(ev)

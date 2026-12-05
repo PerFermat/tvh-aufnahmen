@@ -14,7 +14,8 @@ function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a
    c.color||FAVC)}"></span><b>${esc(c.name)}</b> <span class="muted">(${c.count??0})</span></summary>
   <ul class="favlist">${items(c).length?`<li class="all${FSEL=='cat:'+c.id?' on':
    ''}" onclick="favPick('cat:${c.id}')"><span>★ ${L('fav.all',{name:esc(c.name)})}</span></li>`:''}${items(c).map(i=>
-   `<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span>${esc(i.term)}</span>${i.notify?' <span title="'+
+   `<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span${i.regex?
+   ` class="favrx" title="${L('fav.regex')}"`:''}>${esc(i.term)}</span>${i.notify?' <span title="'+
    L('fav.notify_on')+'">🔔</span>':''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
   <div class="bar" style="margin:4px 0 0"><button class="b sec sm" onclick="favEdit(null,{cat:'${c.id}'})">＋ ${L('fav.new')}</button>
    <button class="b sec sm" onclick="favCatName('${c.id}')">${L(
@@ -66,8 +67,10 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
  const mode=it.channels.length?'sel':it.tag?'tag':'all',own=TAGS.filter(t=>t.own),other=TAGS.filter(t=>!t.own);
  dialog(`<h2 style="margin:0 90px 12px 0">${id?L('fav.edit'):L(
   'fav.new')}</h2><form class="ed" onsubmit="event.preventDefault();favSave(this,'${id||''}')">
-  <label class="wide">${L('fav.term')}<input name="term" required minlength="2" maxlength="80" value="${esc(it.term||
+  <label class="wide">${L('fav.term')}<input name="term" required minlength="2" maxlength="200" value="${esc(it.term||
    '')}" placeholder="${L('fav.term_ph')}"></label>
+  <label class="chk wide" title="${L('fav.regex_hint')}"><input type="checkbox" name="regex" ${it.regex?'checked':''}> ${L(
+   'fav.regex')}</label>
   <label class="wide">${L(
    'fav.cat')}<select name="cat" onchange="if(this.value=='+')favNewCatInForm(this)">${FAV.cats.map(c=>
    `<option value="${c.id}" ${c.id==it.cat?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="+">＋ ${L(
@@ -103,7 +106,7 @@ async function favNewCatInForm(sel){const id=await favCatName();if(!id){sel.valu
  sel.innerHTML=FAV.cats.map(c=>`<option value="${c.id}" ${c.id==id?'selected':''}>${esc(c.name)}</option>`).join('')+
   `<option value="+">＋ ${L('fav.cat_new')} …</option>`}
 async function favSave(f,id){const mode=f.chmode.value;
- const req={id:id||undefined,cat:f.cat.value,term:f.term.value,fulltext:f.fulltext.value=='1',
+ const req={id:id||undefined,cat:f.cat.value,term:f.term.value,regex:f.regex.checked,fulltext:f.fulltext.value=='1',
   channels:mode=='sel'?[...f.querySelectorAll('[name=ch]:checked')].map(x=>x.value):[],tag:mode=='tag'?f.tag.value:'',
   weekdays:[...f.querySelectorAll('[name=wd]:checked')].map(x=>+x.value),start:f.start.value,start_window:f.start_window.value,
   minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60,notify:f.notify.checked};

@@ -31,12 +31,15 @@ async function quickRecord(id,btn){btn.disabled=true;
    ', '));else msg(L('ev.quick_planned'),true)}
  catch(e){btn.disabled=false;msg(e.message)}}
 async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLabel(id)}
+// Getroffene Stichwörter sichtbar als Marken (in „Alle in …“ und in der Suche; ein einzelner Favorit liefert keine)
+const favKw=e=>e.fav?`<span class="favkws">${e.fav.map(t=>`<span class="favkw">${esc(t)}</span>`).join('')}</span>`:'';
 function evTable(events){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
  return Object.values(days).map(evs=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?
   ' fav':''}" onclick="if(!event.target.closest('.acts'))showEvent(${e.eventId})"${favTip(e)}>
-   <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td><td style="width:180px">${esc(e.channelName||'')}</td>
+   <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td><td class="evch">${e.icon?`<img class="evlogo" src="${esc(e.icon)}" alt="" loading="lazy" title="${esc(
+    e.channelName||'')}">`:''}<span>${esc(e.channelName||'')}</span></td>
    <td><b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(
-    e.title)}</b>${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:
+    e.title)}</b>${favKw(e)}${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:
     ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e)}</tr>`).join(
     '')}</table>`).join('')}
 let EPGR=null;

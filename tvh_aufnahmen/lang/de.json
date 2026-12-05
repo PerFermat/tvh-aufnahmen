@@ -735,7 +735,7 @@
   "srv.fav_not_found": "Favorit nicht gefunden",
   "srv.fav_cat_name": "Bitte einen Namen für die Kategorie eingeben (höchstens 40 Zeichen)",
   "srv.fav_cat_exists": "Die Kategorie „{name}“ gibt es schon",
-  "srv.fav_term": "Das Stichwort muss 2 bis 80 Zeichen lang sein",
+  "srv.fav_term": "Das Stichwort muss 2 bis 80 Zeichen lang sein (als regulärer Ausdruck bis 200)",
   "srv.fav_cat_missing": "Bitte eine Kategorie wählen",
   "srv.fav_n_more": "… und {n} weitere",
   "srv.fav_n_title": "★ {term}: {n} neue Sendungen",
@@ -867,5 +867,8 @@
   "cab.running": "Es läuft bereits ein Frequenz-Suchlauf",
   "cab.no_network": "Kein Kabelnetz (DVB-C) in TVHeadend gefunden",
   "cab.bad_input": "Bitte Frequenzbereich, Raster, mindestens eine Symbolrate und eine Modulation angeben",
-  "cab.too_many": "{n} Versuche sind zu viele – bitte den Bereich, die Symbolraten oder die Modulationen einschränken"
+  "cab.too_many": "{n} Versuche sind zu viele – bitte den Bereich, die Symbolraten oder die Modulationen einschränken",
+  "fav.regex": "Als regulären Ausdruck (z. B. ^Cycling = Titel beginnt mit „Cycling“)",
+  "fav.regex_hint": "Statt eines ganzen Worts wird das Stichwort als regulärer Ausdruck gesucht (Groß-/Kleinschreibung egal). ^ steht für den Titelanfang, | für „oder“, z. B. ^(Tatort|Polizeiruf).",
+  "srv.fav_regex": "Kein gültiger regulärer Ausdruck: {err}"
 }

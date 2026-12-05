@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import ads, auth, epg, posters, reception, scan  # noqa: E402
+from tvh_aufnahmen import ads, auth, epg, favorites, posters, reception, scan  # noqa: E402
 from tvh_aufnahmen.config import App  # noqa: E402
 
 
@@ -110,6 +110,47 @@ class Konfiguration(unittest.TestCase):
             app.change(k1=None)  # None entfernt
             with open(path) as f:
                 self.assertNotIn('k1', json.load(f))
+
+
+class Favoriten(unittest.TestCase):
+    """Abgleich der Stichwörter: ganzes Wort oder regulärer Ausdruck."""
+    @staticmethod
+    def ev(title, desc=''):
+        return {'eventId': 1, 'title': title, 'description': desc, 'channelUuid': 'c', 'start': 1796400000,
+                'stop': 1796403600}
+
+    def hits(self, term, titles, **opts):
+        m = favorites.Favorites(None).matcher(dict({'term': term}, **opts), [])
+        return [t for t in titles if m(self.ev(t))]
+
+    def test_ganzes_wort(self):
+        self.assertEqual(self.hits('Star', ['Star Trek', 'Starship', 'Ein Star']), ['Star Trek', 'Ein Star'])
+
+    def test_regex_titelanfang(self):
+        titles = ['Cycling: Tour de France', 'UCI Cycling', 'cycling live']
+        self.assertEqual(self.hits('^Cycling', titles, regex=True), ['Cycling: Tour de France', 'cycling live'])
+        # im Volltext beginnt der Suchtext auch mit dem Titel
+        self.assertEqual(self.hits('^Cycling', titles, regex=True, fulltext=True),
+                         ['Cycling: Tour de France', 'cycling live'])
+        # ohne regex ist ^ ein gewöhnliches Zeichen
+        self.assertEqual(self.hits('^Cycling', titles), [])
+
+    def test_regex_ungueltig(self):
+        self.assertEqual(self.hits('(', ['(', 'x'], regex=True), [])
+
+    def test_speichern_prueft_regex(self):
+        class FakeApp:
+            cfg = {'favorites': {'cats': [{'id': 'k', 'name': 'K'}], 'items': []}}
+
+            def change(self, **kw):
+                self.cfg = dict(self.cfg, **kw)
+        fav = favorites.Favorites(FakeApp())
+        fav.overview = lambda: {}
+        req = {'cat': 'k', 'term': '(Tatort', 'regex': True, 'weekdays': [], 'channels': []}
+        with self.assertRaises(ValueError):
+            fav.save_item(req)
+        fav.save_item(dict(req, term='^(Tatort|Polizeiruf)'))
+        self.assertTrue(fav.app.cfg['favorites']['items'][0]['regex'])
 
 
 if __name__ == '__main__':

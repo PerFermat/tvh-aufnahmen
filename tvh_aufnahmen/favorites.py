@@ -12,12 +12,13 @@ import time
 
 from .epg import EVENT_FIELDS, event_filter, planned_check, shorten
 from .i18n import _
+from .tvh import icon_url
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
 COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
 KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
-ITEM_KEYS = ('cat', 'term', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
+ITEM_KEYS = ('cat', 'term', 'regex', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
              'maxduration', 'notify')
 
 
@@ -28,6 +29,15 @@ def _text(value):
     if isinstance(value, list):
         return ' '.join(map(str, value))
     return str(value or '')
+
+
+def compile_term(item):
+    """Suchmuster eines Favoriten: als ganzes Wort – oder mit „regex“ als regulärer Ausdruck, z. B. „^Cycling“
+    (der Suchtext beginnt immer mit dem Titel, ^ heißt also Titelanfang). Groß-/Kleinschreibung egal."""
+    term = item['term'].strip()
+    if item.get('regex'):
+        return re.compile(term, re.I)
+    return re.compile(r'(?<!\w)' + re.escape(term) + r'(?!\w)', re.I)
 
 
 class Favorites:
@@ -93,7 +103,10 @@ class Favorites:
     # ---------- Treffer ----------
     def matcher(self, item, chans, texts=None):
         """Prüffunktion für einen Favoriten. texts: vorberechnete Suchtexte je eventId (siehe text_of)."""
-        rx = re.compile(r'(?<!\w)' + re.escape(item['term'].strip()) + r'(?!\w)', re.I)
+        try:
+            rx = compile_term(item)
+        except re.error:  # ungültiger Ausdruck (sollte beim Speichern schon abgelehnt sein) – trifft nichts
+            return lambda e: False
         ok = event_filter(item, chans)
         full = item.get('fulltext', True)
 
@@ -145,9 +158,11 @@ class Favorites:
             for e in self.matches(it):
                 found.setdefault(e['eventId'], (e, [], color[it['id']]))[1].append(it['term'])
         is_planned = planned_check(self.app.tvh)
+        icons = {c['uuid']: icon_url(c) for c in self.epg()[1]}
         out = []
         for e, terms, favc in sorted(found.values(), key=lambda x: x[0]['start']):
             ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
+            ev['icon'] = icons.get(e.get('channelUuid'), '')
             if cat_id:
                 ev['fav'], ev['favc'] = terms, favc
             ev['description'] = shorten(ev.get('description'), 300)
@@ -229,8 +244,13 @@ class Favorites:
         d = self.data
         item = {k: req.get(k) for k in ITEM_KEYS}
         item['term'] = (item['term'] or '').strip()
-        if len(item['term']) < 2 or len(item['term']) > 80:
+        item['regex'] = bool(item['regex'])
+        if len(item['term']) < 2 or len(item['term']) > (200 if item['regex'] else 80):
             raise ValueError(_('srv.fav_term'))
+        try:
+            compile_term(item)
+        except re.error as e:
+            raise ValueError(_('srv.fav_regex', err=e)) from None
         if not any(c['id'] == item['cat'] for c in d['cats']):
             raise ValueError(_('srv.fav_cat_missing'))
         item['fulltext'] = item['fulltext'] is not False
