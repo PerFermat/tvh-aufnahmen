@@ -19,7 +19,7 @@ function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),no
   return `<tr><td class="lnr">${rec}${c.number||''}</td><td class="logo">${c.icon?`<img src="${c.icon}" alt="" loading="lazy">`:''}</td>
  <td class="lname"><span class="mnum">${rec}${c.number?c.number+' ':''}</span><b>${esc(c.name)}</b></td>
  <td class="ltime">${n?`${hm(n.start)}–${hm(n.stop)}`:''}</td>
- <td>${n?`<a class="evl" onclick="showEvent(${n.eventId})" title="${L('common.details')}"><b>${esc(
+ <td>${n?`<a class="evl" onclick="showEvent(${evArgs(n)})" title="${L('common.details')}"><b>${esc(
   n.title)}</b></a> <span class="muted mtime">${hm(n.start)}–${hm(n.stop)}</span>${n.archived?
   ` <span class="tag arch" title="${L('live.cached_tip')}">${L('live.cached')}</span>`:''}${n.subtitle&&n.subtitle!=n.title?
   '<br><span class="muted">'+esc(n.subtitle.split('\n')[0])+'</span>':''}
@@ -33,4 +33,4 @@ function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),no
   'common.teletext')}</button></td></tr>`}).join('')}
 // nächste Sendung: Zeit und Titel, ein Klick öffnet die Details (wie im Programm)
 const nextLink=e=>`<div class="nxt"><span class="muted">${hm(
- e.start)}</span><a class="evl" onclick="showEvent(${e.eventId})" title="${L('common.details')}">${esc(e.title)}</a></div>`;
+ e.start)}</span><a class="evl" onclick="showEvent(${evArgs(e)})" title="${L('common.details')}">${esc(e.title)}</a></div>`;

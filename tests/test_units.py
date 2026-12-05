@@ -112,6 +112,30 @@ class Konfiguration(unittest.TestCase):
                 self.assertNotIn('k1', json.load(f))
 
 
+class Kennungen(unittest.TestCase):
+    """Nach einem Neustart vergibt TVHeadend Kennungen neu – das Detailfenster muss trotzdem die richtige zeigen."""
+    def test_archiv_statt_fremder_sendung(self):
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):  # Kennung 376403 gehört jetzt einer anderen Sendung
+                return {'entries': [{'eventId': 376403, 'title': 'Sea Patrol', 'channelUuid': 'crime', 'start': 2}]}
+
+        class FakeArchive:
+            @staticmethod
+            def at(channel, start):
+                return {'eventId': 376403, 'title': 'Die Simpsons', 'channelUuid': channel, 'start': start}
+
+            @staticmethod
+            def find(event_id):
+                return None
+        ev = epg.load_event(FakeTvh(), FakeArchive(), 376403, 'pro7', 1795548180)
+        self.assertEqual((ev['title'], ev['archived']), ('Die Simpsons', True))
+        # ohne Sender/Startzeit (alte Aufrufe) wie bisher die Sendung aus TVHeadend
+        self.assertEqual(epg.load_event(FakeTvh(), FakeArchive(), 376403)['title'], 'Sea Patrol')
+        # passt Sender und Startzeit, gilt TVHeadend
+        self.assertEqual(epg.load_event(FakeTvh(), FakeArchive(), 376403, 'crime', 2)['title'], 'Sea Patrol')
+
+
 class Favoriten(unittest.TestCase):
     """Abgleich der Stichwörter: ganzes Wort oder regulärer Ausdruck."""
     @staticmethod

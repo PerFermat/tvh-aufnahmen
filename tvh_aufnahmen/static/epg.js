@@ -78,7 +78,7 @@ const blockAt=h=>{const d=new Date(EPGS*1000);d.setHours(h,0,0,0);return d.getTi
 // Über eine Blockgrenze: Der Kasten der Sendung reicht bis zur Unterkante ihrer Zeile (spill) und geht in der
 // nächsten Zeile ohne Text weiter (cont='blank') – beide Teile wirken wie ein Kasten. Nur am Tagesanfang, wo
 // der erste Teil auf einer anderen Seite steht, kommt der Titel als Fortsetzung (cont='title').
-function evHtml(e,cont,spill){const a=`data-s="${e.start}" data-e="${e.stop}" data-id="${e.eventId}" onclick="showEvent(${e.eventId})"`;
+function evHtml(e,cont,spill){const a=`data-s="${e.start}" data-e="${e.stop}" data-id="${e.eventId}" onclick="showEvent(${evArgs(e)})"`;
  if(cont=='blank')return `<div class="ev cont blank${spill?' spill':''}" ${a} title="${esc(e.title)} · ${hm(e.start)}–${hm(e.stop)}"></div>`;
  if(cont)return `<div class="ev cont${e.planned?' pl':''}${e.fav?' fav':''}${spill?' spill':''}" ${a}${favTip(e)}>
   <b>${esc(e.title)}</b><div class="muted tt">${hm(e.start)}–${hm(e.stop)} · ${L('epg.cont')}</div>

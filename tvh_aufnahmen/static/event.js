@@ -1,6 +1,11 @@
 // Detailfenster einer Sendung: Angaben, Bild, Aufnahme/Serienaufnahme, geplante Aufnahme löschen oder
 // überspringen, Wiederholungen, Erinnerung per ntfy. Geöffnet aus Programm, Suche, Heute Abend, Favoriten …
-async function showEvent(id){let e;try{e=await api('/api/epg/event?id='+id)}catch(err){return msg(err.message)}
+// Kennung allein ist nicht eindeutig: Nach einem Neustart vergibt TVHeadend sie neu, eine archivierte Sendung
+// hätte dann die Kennung einer anderen – deshalb Sender und Startzeit mitschicken (evArgs)
+const evArgs=e=>`${+e.eventId},'${esc(e.channelUuid||'')}',${+e.start||0}`;
+const evQuery=(id,ch,start)=>'id='+id+(ch&&start?'&ch='+encodeURIComponent(ch)+'&start='+start:'');
+async function showEvent(id,ch,start){let e;try{e=await api('/api/epg/event?'+evQuery(id,ch,start))}catch(err){
+ return msg(err.message)}
  const d=e.dvr;
  const schema=await formSchema('dvrautorec'),cfg=(schema.props.find(p=>p.id=='config_name')||{enum:[]}).enum;
  const flags=['hd','widescreen','subtitled','audiodesc','deafsigned','new','repeat'].filter(k=>e[k]).map(k=>({hd:'HD',
@@ -37,7 +42,7 @@ async function showEvent(id){let e;try{e=await api('/api/epg/event?id='+id)}catc
   ${e.start>Date.now()/1000?`<button class="b sec" id="rembtn" onclick="toggleRemind(${e.eventId})">${remLabel(e.eventId)}</button>`:''}
   <button class="b sec" onclick="$('#serform').hidden=!$('#serform').hidden">${L('ev.series')} …</button></div>`}
  ${e.start<=Date.now()/1000?
-  `<div class="bar" style="margin-top:10px"><button class="b sec" onclick="findRepeats(${e.eventId},this)">🔁 ${L(
+  `<div class="bar" style="margin-top:10px"><button class="b sec" onclick="findRepeats(this,${evArgs(e)})">🔁 ${L(
   'ev.find_repeats')}</button></div><div id="reps"></div>`:''}
  <div class="bar" style="margin-top:8px"><button class="b sec" onclick="favFromEvent()">☆ ${L('fav.add')}</button>
   <a class="b sec" style="text-decoration:none" href="https://www.themoviedb.org/search?query=${encodeURIComponent(
@@ -76,14 +81,14 @@ async function saveSeries(form){const schema=await formSchema('dvrautorec'),conf
 
 
 // Wiederholungen einer laufenden oder vergangenen Sendung in den kommenden Tagen
-async function findRepeats(id,btn){btn.disabled=true;$('#reps').innerHTML=`<p class="muted">${L('ev.searching')}</p>`;
- let r;try{r=await api('/api/repeats?id='+id)}catch(e){$('#reps').innerHTML='';btn.disabled=false;return msg(e.message)}
+async function findRepeats(btn,id,ch,start){btn.disabled=true;$('#reps').innerHTML=`<p class="muted">${L('ev.searching')}</p>`;
+ let r;try{r=await api('/api/repeats?'+evQuery(id,ch,start))}catch(e){$('#reps').innerHTML='';btn.disabled=false;return msg(e.message)}
  btn.disabled=false;
  $('#reps').innerHTML=r.repeats.length?`<p class="muted" style="margin:6px 0">${L(r.episode?'ev.repeats_ep':'ev.repeats',{n:r.repeats.length})}:</p>
  <table class="reps">${r.repeats.map(e=>`<tr><td style="white-space:nowrap"><b>${esc(wday(
   e.start))}</b><br><span class="muted">${hm(e.start)}–${hm(e.stop)}</span></td>
   <td>${esc(e.channelName||'')}${e.hd?' <span class="tag">HD</span>':
-   ''}<br><a class="evl" onclick="showEvent(${e.eventId})">${esc(e.title)}</a>${e.subtitle&&e.subtitle!=e.title?
+   ''}<br><a class="evl" onclick="showEvent(${evArgs(e)})">${esc(e.title)}</a>${e.subtitle&&e.subtitle!=e.title?
    ' <span class="muted">– '+esc(e.subtitle.split('\n')[0])+'</span>':''}</td>
   <td style="white-space:nowrap">${e.planned?`<span class="tag keep">${L('ev.planned_tag')}</span>`:
    `<button class="b" onclick="recordRepeat(${e.eventId},this)">${L('ev.record')}</button>`}</td></tr>`).join('')}</table>`
@@ -94,7 +99,7 @@ async function findRepeats(id,btn){btn.disabled=true;$('#reps').innerHTML=`<p cl
  <table class="reps">${r.past.map(e=>`<tr><td style="white-space:nowrap"><b>${esc(wday(e.start))} ${new Date(
   e.start*1000).getFullYear()}</b><br><span class="muted">${hm(e.start)}–${hm(e.stop)}</span></td>
   <td>${esc(e.channelName||'')}${e.hd?' <span class="tag">HD</span>':
-   ''}<br><a class="evl" onclick="showEvent(${e.eventId})">${esc(e.title)}</a>${e.subtitle&&e.subtitle!=e.title?
+   ''}<br><a class="evl" onclick="showEvent(${evArgs(e)})">${esc(e.title)}</a>${e.subtitle&&e.subtitle!=e.title?
    ' <span class="muted">– '+esc(e.subtitle.split('\n')[0])+'</span>':''}</td></tr>`).join('')}</table></details>`)}
 async function recordRepeat(id,btn){btn.disabled=true;
  try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=`<span class="tag keep">${L('ev.planned_tag')}</span>`;

@@ -13,7 +13,7 @@ LOCAL_HOSTS = ('localhost', '127.0.0.1', '::1')
 
 def _brief(e, **extra):
     return dict({'eventId': e.get('eventId'), 'title': e.get('title') or '', 'subtitle': e.get('subtitle') or '',
-                 'start': e.get('start', 0), 'stop': e.get('stop', 0)}, **extra)
+                 'channelUuid': e.get('channelUuid'), 'start': e.get('start', 0), 'stop': e.get('stop', 0)}, **extra)
 
 
 def live_channels(tvh, archive=None, upcoming=3):

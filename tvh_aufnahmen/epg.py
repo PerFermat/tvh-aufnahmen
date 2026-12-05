@@ -124,13 +124,24 @@ def epg_search(tvh, query, fulltext=False):
     return {'query': query, 'total': res.get('totalCount', len(events)), 'events': events}
 
 
-def event_detail(tvh, posters, archive, event_id):
+def load_event(tvh, archive, event_id, channel=None, start=None):
+    """Eine Sendung nach Kennung – aus TVHeadend, sonst aus dem Archiv. Nach einem Neustart vergibt TVHeadend
+    die Kennungen neu; eine archivierte Sendung trägt dann die Kennung einer ganz anderen. Mit Sender und
+    Startzeit wird deshalb geprüft, ob es wirklich dieselbe ist, und im Archiv danach gesucht."""
     res = tvh.call('epg/events/load', eventId=int(event_id)).get('entries') or []
-    if not res:  # schon vorbei und von TVHeadend gelöscht – aus dem Archiv
-        old = archive.find(event_id)
-        if not old:
-            raise ValueError(_('srv.event_gone'))
-        res = [dict(old, archived=True)]
+    if res and channel and start and (res[0].get('channelUuid'), res[0].get('start')) != (channel, int(start)):
+        res = []
+    if res:
+        return res[0]
+    old = archive.at(channel, start) if channel and start else archive.find(event_id)
+    return dict(old, archived=True) if old else None
+
+
+def event_detail(tvh, posters, archive, event_id, channel=None, start=None):
+    ev = load_event(tvh, archive, event_id, channel, start)
+    if not ev:  # schon vorbei und auch nicht im Archiv
+        raise ValueError(_('srv.event_gone'))
+    res = [ev]
     attach(posters, res, min_duration=0, urgent=True)  # beim Öffnen für jede Sendung, sofort
     ev = res[0]
     dvr = None if ev.get('archived') else _dvr_for(upcoming_entries(tvh), ev)
@@ -138,11 +149,10 @@ def event_detail(tvh, posters, archive, event_id):
     return ev
 
 
-def repeats(tvh, archive, event_id):
+def repeats(tvh, archive, event_id, channel=None, start=None):
     """Weitere Ausstrahlungen einer Sendung in den kommenden Tagen und frühere aus dem Archiv. Hat sie
     einen eigenen Untertitel (Episode), müssen Titel und Untertitel passen, sonst genügt der gleiche Titel."""
-    res = tvh.call('epg/events/load', eventId=int(event_id)).get('entries') or []
-    ev = res[0] if res else archive.find(event_id)
+    ev = load_event(tvh, archive, event_id, channel, start)
     if not ev:
         raise ValueError(_('srv.event_not_found'))
     title, sub = _norm(ev.get('title')), _norm((ev.get('subtitle') or '').split('\n')[0])
@@ -154,7 +164,8 @@ def repeats(tvh, archive, event_id):
     is_planned = planned_check(tvh)
     hits = []
     for e in tvh.call('epg/events/grid', title=ev.get('title') or '', limit=500).get('entries', []):
-        if e.get('eventId') == ev.get('eventId') or e.get('start', 0) <= now or _norm(e.get('title')) != title:
+        same = (e.get('channelUuid'), e.get('start')) == (ev.get('channelUuid'), ev.get('start'))
+        if same or e.get('start', 0) <= now or _norm(e.get('title')) != title:
             continue
         if episode and _norm((e.get('subtitle') or '').split('\n')[0]) != episode:
             continue

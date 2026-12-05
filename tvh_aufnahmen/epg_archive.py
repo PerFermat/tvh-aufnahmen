@@ -99,6 +99,13 @@ class EpgArchive:
                                   (int(event_id),)).fetchone()
         return self.unpack(row) if row else None
 
+    def at(self, channel, start):
+        """Die archivierte Sendung eines Senders zu einer Startzeit – eindeutig, anders als die Kennung."""
+        with self.lock:
+            row = self.db.execute('SELECT data FROM events WHERE channel = ? AND start = ?',
+                                  (channel, int(start))).fetchone()
+        return self.unpack(row) if row else None
+
     def by_title(self, title, before, limit=300):
         """Frühere Ausstrahlungen eines Titels (vor dem Zeitpunkt before), neueste zuerst."""
         with self.lock:
