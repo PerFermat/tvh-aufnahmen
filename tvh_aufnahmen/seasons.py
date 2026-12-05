@@ -19,6 +19,7 @@ from .posters import TraktKeyError, trakt_get
 PATH = os.path.expanduser('~/.cache/tvh-aufnahmen/seasons.json')
 REFRESH = 7 * 86400       # Episodenlisten wöchentlich neu (neue Staffeln, nachgetragene Übersetzungen)
 REFRESH_MISS = 86400      # kommt ein unbekannter Episodentitel vor: höchstens täglich neu
+VERSION = 2               # 2: Episodentitel auch ohne Artikel am Anfang
 CANDIDATES = 3            # so viele Suchtreffer bei Trakt probieren, bis die Episodentitel passen
 # „Hauptstadtrevier (S02/E07)“, „S3 E5“, „Staffel 3, Folge 5“, „3. Staffel, Folge 5“
 EXPLICIT = (re.compile(r'\bS(\d{1,2})\s*/?\s*E(\d{1,3})\b', re.I),
@@ -46,6 +47,14 @@ def episode_name(e):
     return sub
 
 
+def ep_keys(name):
+    """Vergleichsformen eines Episodentitels: normiert und ohne Artikel am Anfang
+    („Die Straße der Verdammten“ im EPG, „Straße der Verdammten“ bei Trakt)."""
+    n = norm_title(name)
+    short = re.sub(r'^(der|die|das|ein|eine|the|a|an) ', '', n)
+    return [n, short] if short != n else [n]
+
+
 def explicit(e):
     for rx in EXPLICIT:
         for k in ('title', 'subtitle'):
@@ -59,7 +68,7 @@ def trakt_episodes(client_id, title, samples):
     """Serie bei Trakt suchen und ihre Folgen laden: {'slug', 'name', 'seasons', 'eps': {Titel: [S, F]}}.
     Unter den ersten Suchtreffern gilt der, dessen Episodentitel zu samples (Titel aus dem EPG) passen."""
     found = trakt_get(client_id, 'search/show', {'query': title, 'limit': 5}) or []
-    want = {norm_title(s) for s in samples}
+    want = {k for s in samples for k in ep_keys(s)}
     first = None
     for hit in found[:CANDIDATES]:
         show = hit.get('show') or {}
@@ -75,9 +84,10 @@ def trakt_episodes(client_id, title, samples):
                 names = [ep.get('title')] + [t.get('title') for t in ep.get('translations') or []
                                              if t.get('language') == 'de']
                 for n in names:
-                    if n and norm_title(n):
-                        eps.setdefault(norm_title(n), [s['number'], ep.get('number')])
-        entry = {'slug': slug, 'name': show.get('title'), 'seasons': seasons, 'eps': eps}
+                    for k in ep_keys(n or ''):
+                        if k:
+                            eps.setdefault(k, [s['number'], ep.get('number')])
+        entry = {'slug': slug, 'name': show.get('title'), 'seasons': seasons, 'eps': eps, 'v': VERSION}
         if want & set(eps):
             return entry
         first = first or entry
@@ -114,10 +124,11 @@ class Seasons:
             return None
         with self.lock:
             hit = self.cache.get(key)
-            se = hit and (hit.get('eps') or {}).get(norm_title(name))
+            eps = (hit or {}).get('eps') or {}
+            se = next((eps[k] for k in ep_keys(name) if k in eps), None)
             if want and self.client_id():
                 age = time.time() - (hit or {}).get('ts', 0)
-                if not hit or age > REFRESH or (not se and age > REFRESH_MISS):
+                if not hit or age > REFRESH or (not se and (age > REFRESH_MISS or hit.get('v') != VERSION)):
                     self._enqueue(key, name, urgent)
         return tuple(se) if se else None
 

@@ -179,6 +179,10 @@ class Staffeln(unittest.TestCase):
         self.assertEqual(se.episode({'title': 'Family Guy', 'subtitle': 'Schwein und Huhn'}), (23, 5))
         self.assertEqual(se.episode({'title': 'Family Guy', 'subtitle': 'Lois C.K.\nZeichentrick'}), (23, 4))
         self.assertIsNone(se.episode({'title': 'Family Guy', 'subtitle': 'Zeichentrick, USA 2024'}))
+        # Artikel am Anfang: im EPG „Die Straße …“, bei Trakt „Straße …“ (und umgekehrt)
+        se.cache['family guy']['eps']['strasse der verdammten'] = [9, 1]
+        self.assertEqual(se.episode({'title': 'Family Guy', 'subtitle': 'Die Strasse der Verdammten'}), (9, 1))
+        self.assertEqual(seasons.ep_keys('The Story'), ['the story', 'story'])
         # unbekannte Folge: wird zum Nachschlagen vorgemerkt (höchstens täglich), Ergebnis None
         se.cache['family guy']['ts'] = 0
         self.assertIsNone(se.episode({'title': 'Family Guy', 'subtitle': 'Ganz neu'}, want=True))
