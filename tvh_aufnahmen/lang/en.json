@@ -870,5 +870,17 @@
   "cab.too_many": "{n} attempts are too many – please narrow the range, symbol rates or modulations",
   "fav.regex": "As a regular expression (e.g. ^Cycling = title starts with \"Cycling\")",
   "fav.regex_hint": "Instead of a whole word, the keyword is searched as a regular expression (case-insensitive). ^ stands for the start of the title, | for \"or\", e.g. ^(Tatort|Polizeiruf).",
-  "srv.fav_regex": "Not a valid regular expression: {err}"
+  "srv.fav_regex": "Not a valid regular expression: {err}",
+  "fav.season": "Only from season",
+  "fav.season_all": "all",
+  "fav.season_short": "from S{s}",
+  "fav.season_tip": "only episodes from season {s}",
+  "fav.season_hint": "For series: only episodes from this season on count and are notified – so you learn when a new season starts. Season and episode come from Trakt (via the episode title); episodes without a known season don't count then.",
+  "fav.season_no_trakt": "For season detection, enter a Trakt client ID under Settings (without it, it only works when the EPG states the season itself).",
+  "fav.season_epg": "season {s} in the guide",
+  "fav.season_epg_none": "no season recognised in the guide",
+  "fav.season_unknown": "{n} episodes not matched",
+  "fav.season_trakt": "{n} seasons on Trakt",
+  "fav.season_pending": "looking up on Trakt …",
+  "srv.fav_season_title": "★ {term}: season {season} – {n} new episodes in the guide"
 }

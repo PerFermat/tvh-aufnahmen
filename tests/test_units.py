@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import ads, auth, epg, favorites, posters, reception, scan  # noqa: E402
+from tvh_aufnahmen import ads, auth, epg, favorites, posters, reception, scan, seasons  # noqa: E402
 from tvh_aufnahmen.config import App  # noqa: E402
 
 
@@ -151,6 +151,52 @@ class Favoriten(unittest.TestCase):
             fav.save_item(req)
         fav.save_item(dict(req, term='^(Tatort|Polizeiruf)'))
         self.assertTrue(fav.app.cfg['favorites']['items'][0]['regex'])
+
+
+
+class Staffeln(unittest.TestCase):
+    """Staffel/Folge einer Sendung: ausdrücklich im EPG oder über den Episodentitel (Trakt-Tabelle)."""
+    def make(self):
+        se = seasons.Seasons.__new__(seasons.Seasons)  # ohne Hintergrund-Thread und Datei
+        se.lock, se.queue, se.urgent, se.version = threading.Lock(), {}, [], 0
+        se.wake = threading.Event()
+        se.client_id = lambda: 'x'
+        se.cache = {'family guy': {'slug': 'family-guy', 'seasons': 24, 'ts': time.time(),
+                                   'eps': {'schwein und huhn': [23, 5], 'lois c k': [23, 4], 'alt': [3, 1]}}}
+        return se
+
+    def test_ausdruecklich(self):
+        self.assertEqual(seasons.explicit({'title': 'Hauptstadtrevier (S02/E07)'}), (2, 7))
+        self.assertEqual(seasons.explicit({'title': 'X', 'subtitle': 'Staffel 3, Folge 12'}), (3, 12))
+        self.assertIsNone(seasons.explicit({'title': 'Die Simpsons', 'subtitle': 'Das schwarze Schaf'}))
+
+    def test_serientitel(self):
+        self.assertEqual(seasons.series_title('Hauptstadtrevier (S02/E07)'), 'hauptstadtrevier')
+        self.assertEqual(seasons.series_title('In aller Freundschaft (1151) (Wh.)'), 'in aller freundschaft')
+
+    def test_episodentitel(self):
+        se = self.make()
+        self.assertEqual(se.episode({'title': 'Family Guy', 'subtitle': 'Schwein und Huhn'}), (23, 5))
+        self.assertEqual(se.episode({'title': 'Family Guy', 'subtitle': 'Lois C.K.\nZeichentrick'}), (23, 4))
+        self.assertIsNone(se.episode({'title': 'Family Guy', 'subtitle': 'Zeichentrick, USA 2024'}))
+        # unbekannte Folge: wird zum Nachschlagen vorgemerkt (höchstens täglich), Ergebnis None
+        se.cache['family guy']['ts'] = 0
+        self.assertIsNone(se.episode({'title': 'Family Guy', 'subtitle': 'Ganz neu'}, want=True))
+        self.assertEqual(se.queue, {'family guy': ['Ganz neu']})
+
+    def test_favorit_ab_staffel(self):
+        class FakeApp:
+            pass
+        app = FakeApp()
+        app.seasons = self.make()
+        fav = favorites.Favorites(app)
+        evs = [dict(Favoriten.ev('Family Guy'), eventId=i, subtitle=s)
+               for i, s in enumerate(['Schwein und Huhn', 'Alt', 'Unbekannt'])]
+        fav.epg = lambda: (evs, [])
+        fav.loaded = 1
+        got = fav.matches({'term': 'Family Guy', 'season_from': 20, 'fulltext': False})
+        self.assertEqual([e['subtitle'] for e in got], ['Schwein und Huhn'])
+        self.assertEqual(len(fav.matches({'term': 'Family Guy', 'fulltext': False})), 3)
 
 
 if __name__ == '__main__':

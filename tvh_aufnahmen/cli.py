@@ -13,6 +13,7 @@ from .favorites import Favorites
 from .i18n import _
 from .jobs import Jobs
 from .posters import Posters
+from .seasons import Seasons
 from .reception import Reception
 from .server import make_handler
 from .teletext import TeletextService
@@ -75,6 +76,7 @@ def main():
         i18n.set_default(cfg['ui_lang'])  # zuletzt in der Oberfläche gewählt – für Benachrichtigungen
     app.posters = Posters(os.path.expanduser('~/.cache/tvh-aufnahmen/posters.json'),
                           client_id=lambda: app.cfg.get('trakt_id'))
+    app.seasons = Seasons(client_id=lambda: app.cfg.get('trakt_id'))
     app.archive = EpgArchive()
     app.reception = Reception()
     app.ads = Ads(app)

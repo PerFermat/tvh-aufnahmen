@@ -16,7 +16,8 @@ function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a
    ''}" onclick="favPick('cat:${c.id}')"><span>★ ${L('fav.all',{name:esc(c.name)})}</span></li>`:''}${items(c).map(i=>
    `<li class="${i.id==FSEL?'on':''}" onclick="favPick('${i.id}')"><span${i.regex?
    ` class="favrx" title="${L('fav.regex')}"`:''}>${esc(i.term)}</span>${i.notify?' <span title="'+
-   L('fav.notify_on')+'">🔔</span>':''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
+   L('fav.notify_on')+'">🔔</span>':''}${i.season_from?` <span class="tag se" title="${esc(L('fav.season_tip',{s:i.season_from}))}">${
+   L('fav.season_short',{s:i.season_from})}</span>`:''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
   <div class="bar" style="margin:4px 0 0"><button class="b sec sm" onclick="favEdit(null,{cat:'${c.id}'})">＋ ${L('fav.new')}</button>
    <button class="b sec sm" onclick="favCatName('${c.id}')">${L(
     'fav.rename')}</button><button class="b sec sm" onclick="favCatDel('${c.id}')">${L(
@@ -48,6 +49,7 @@ function favDesc(it){const p=[L(it.fulltext?'fav.scope_full':'fav.scope_title')]
  if(it.start||it.start_window)p.push((it.start||'…')+'–'+(it.start_window||'…'));
  if(it.minduration)p.push('≥ '+Math.round(it.minduration/60)+' min');
  if(it.maxduration)p.push('≤ '+Math.round(it.maxduration/60)+' min');
+ if(it.season_from)p.push(L('fav.season_tip',{s:it.season_from}));
  return esc(p.join(' · '))}
 // ---------- Kategorien ----------
 async function favCatName(id){const c=FAV.cats.find(x=>x.id==id),name=prompt(L(c?'fav.cat_rename':'fav.cat_ask'),c?c.name:'');if(!name)return null;
@@ -98,10 +100,27 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
   <label>${L('fav.to')}<input type="time" name="start_window" value="${esc(it.start_window||'')}"></label>
   <label>${L('fav.mindur')}<input type="number" name="mind" min="0" max="600" value="${Math.round(it.minduration/60)||''}"></label>
   <label>${L('fav.maxdur')}<input type="number" name="maxd" min="0" max="600" value="${Math.round(it.maxduration/60)||''}"></label>
+  <label>${L('fav.season')}<input type="number" name="season_from" min="0" max="99" value="${it.season_from||
+   ''}" placeholder="${L('fav.season_all')}"></label>
+  <div class="wide muted small" id="favse" style="margin:-4px 0 0">${L('fav.season_hint')}</div>
   <label class="chk wide"><input type="checkbox" name="notify" ${it.notify?'checked':''}> 🔔 ${L('fav.notify')}</label>
   <p class="muted small wide" style="margin:0">${L('fav.notify_hint')}</p>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button></div></form>`);
+ const f=$('#dlg form');['term','regex','fulltext'].forEach(n=>f.querySelectorAll(`[name=${n}]`).forEach(x=>
+  x.addEventListener('change',()=>favSeasons(f))));favSeasons(f);
  if(!FAV.cats.length)favNewCatInForm($('#dlg select[name=cat]'))}
+// Unter „Nur ab Staffel“: welche Staffeln das Programm gerade zeigt und wie viele es laut Trakt gibt
+let FSEQ=0;
+async function favSeasons(f){const n=++FSEQ,box=$('#favse');if(!box||f.term.value.trim().length<2)return;
+ let r;try{r=await api('/api/fav-seasons',{term:f.term.value,regex:f.regex.checked,fulltext:f.fulltext.value=='1'})}catch(
+  e){return}
+ if(n!=FSEQ||!$('#favse'))return;
+ if(!r.trakt){box.textContent=L('fav.season_no_trakt');return}
+ if(!r.series.length){box.textContent=L('fav.season_hint');return}
+ box.innerHTML=r.series.map(s=>`<div><b>${esc(s.title)}</b>: ${s.seasons.length?L('fav.season_epg',{s:s.seasons.join(', ')}):
+  L('fav.season_epg_none')}${s.unknown?' · '+L('fav.season_unknown',{n:s.unknown}):''}${s.trakt?' · '+L('fav.season_trakt',
+  {n:s.trakt.seasons}):s.pending?' · '+L('fav.season_pending'):''}</div>`).join('');
+ if(r.series.some(s=>s.pending))setTimeout(()=>{if(n==FSEQ)favSeasons(f)},3000)}
 async function favNewCatInForm(sel){const id=await favCatName();if(!id){sel.value=FAV.cats[0]?FAV.cats[0].id:'';return}
  sel.innerHTML=FAV.cats.map(c=>`<option value="${c.id}" ${c.id==id?'selected':''}>${esc(c.name)}</option>`).join('')+
   `<option value="+">＋ ${L('fav.cat_new')} …</option>`}
@@ -109,7 +128,8 @@ async function favSave(f,id){const mode=f.chmode.value;
  const req={id:id||undefined,cat:f.cat.value,term:f.term.value,regex:f.regex.checked,fulltext:f.fulltext.value=='1',
   channels:mode=='sel'?[...f.querySelectorAll('[name=ch]:checked')].map(x=>x.value):[],tag:mode=='tag'?f.tag.value:'',
   weekdays:[...f.querySelectorAll('[name=wd]:checked')].map(x=>+x.value),start:f.start.value,start_window:f.start_window.value,
-  minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60,notify:f.notify.checked};
+  minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60,notify:f.notify.checked,
+  season_from:+f.season_from.value||0};
  if(req.cat=='+'||!req.cat)return msg(L('fav.cat_missing'));
  try{FAV=await api('/api/fav-item',req);$('#dlg').close();FSEL=FAV.saved;store('favsel',FSEL);FOPEN.add(req.cat);store(
   'favopen',[...FOPEN].join(','));

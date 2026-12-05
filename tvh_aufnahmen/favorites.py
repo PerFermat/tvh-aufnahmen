@@ -4,7 +4,8 @@ Jeder Favorit sucht sein Stichwort als ganzes Wort ohne Groß-/Kleinschreibung �
 Untertitel, Beschreibung, Mitwirkenden und Schlagwörtern – und filtert wie eine Serienaufnahme (Sender,
 Senderliste, Wochentage, Startzeit, Dauer; siehe epg.event_filter). Gespeichert in der Konfiguration
 („favorites“), also auf dem Server für alle Geräte und mit in der Sicherung. Auf Wunsch meldet ntfy neue
-Treffer eines Favoriten (check_new, stündlich)."""
+Treffer eines Favoriten (check_new, stündlich). Mit „season_from“ zählen nur Folgen ab dieser Staffel (Staffel
+und Folge aus seasons.py) – so meldet ein Favorit den Start einer neuen Staffel."""
 import re
 import secrets
 import threading
@@ -12,6 +13,7 @@ import time
 
 from .epg import EVENT_FIELDS, event_filter, planned_check, shorten
 from .i18n import _
+from .seasons import episode_name, series_title
 from .tvh import icon_url
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
@@ -19,7 +21,7 @@ TEXT_FIELDS = ('subtitle', 'summary', 'description')
 COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
 KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
 ITEM_KEYS = ('cat', 'term', 'regex', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
-             'maxduration', 'notify')
+             'maxduration', 'notify', 'season_from')
 
 
 def _text(value):
@@ -119,12 +121,47 @@ class Favorites:
         """Künftige Sendungen, die ein Favorit trifft – gemerkt, bis die Programmdaten neu geladen werden oder
         sich der Favorit ändert (der Abgleich über ~40 000 Sendungen kostet sonst bei jeder Seite gut eine Sekunde)."""
         events, chans = self.epg()
-        key = (self.loaded, tuple((k, str(item.get(k))) for k in ITEM_KEYS))
+        key = (self.loaded, tuple((k, str(item.get(k))) for k in ITEM_KEYS if k != 'season_from'))
         hit = self.hit_cache.get(key)
         if hit is None:
             m = self.matcher(item, chans, self.texts)
             hit = self.hit_cache[key] = [e for e in events if m(e)]
-        return hit
+        first = int(item.get('season_from') or 0)
+        seasons = getattr(self.app, 'seasons', None)
+        if not first or not seasons:
+            return hit
+        # nur Folgen ab Staffel „first“; ohne bekannte Staffel zählen sie nicht (lieber keine Meldung als eine falsche)
+        return [e for e in hit if (seasons.episode(e, want=True) or (0,))[0] >= first]
+
+    def season_hint(self, req):
+        """Für das Formular: welche Staffeln die Treffer eines (noch nicht gespeicherten) Favoriten im Programm
+        haben und wie viele Staffeln die Serie laut Trakt hat – je Serie."""
+        seasons = getattr(self.app, 'seasons', None)
+        item = {k: req.get(k) for k in ITEM_KEYS if k != 'season_from'}
+        item['term'] = (item.get('term') or '').strip()
+        if not seasons or len(item['term']) < 2:
+            return {'series': [], 'trakt': bool(seasons and seasons.client_id())}
+        try:
+            compile_term(item)
+        except re.error:
+            return {'series': [], 'trakt': bool(seasons.client_id())}
+        item['fulltext'] = item.get('fulltext') is not False
+        series = {}
+        for e in self.matches(item):
+            se = seasons.episode(e, want=True, urgent=True)
+            key = series_title(e.get('title'))
+            if not episode_name(e) and not se:
+                continue  # Film, Nachrichten … – keine Serienfolge
+            s = series.setdefault(key, {'title': e.get('title'), 'seasons': set(), 'unknown': 0})
+            if se:
+                s['seasons'].add(se[0])
+            else:
+                s['unknown'] += 1
+        out = []
+        for key, s in sorted(series.items(), key=lambda x: -len(x[1]['seasons']) - x[1]['unknown'])[:8]:
+            out.append({'title': s['title'], 'seasons': sorted(s['seasons']), 'unknown': s['unknown'],
+                        'trakt': seasons.info(s['title']), 'pending': seasons.pending(s['title'])})
+        return {'series': out, 'trakt': bool(seasons.client_id())}
 
     def overview(self):
         """Kategorien und Favoriten mit Trefferzahl; je Kategorie die Sendungen aller ihrer Stichwörter
@@ -159,6 +196,7 @@ class Favorites:
                 found.setdefault(e['eventId'], (e, [], color[it['id']]))[1].append(it['term'])
         is_planned = planned_check(self.app.tvh)
         icons = {c['uuid']: icon_url(c) for c in self.epg()[1]}
+        seasons = getattr(self.app, 'seasons', None)
         out = []
         for e, terms, favc in sorted(found.values(), key=lambda x: x[0]['start']):
             ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
@@ -168,11 +206,15 @@ class Favorites:
             ev['description'] = shorten(ev.get('description'), 300)
             ev['planned'] = is_planned(e)
             out.append(ev)
+        if seasons:
+            seasons.attach(out, want=True)
         return {'item': item, 'events': out}
 
     def marked(self, res):
-        """Antwort von epg_day/epg_search mit Markierung zurückgeben."""
+        """Antwort von epg_day/epg_search mit Markierung (und, soweit bekannt, Staffel/Folge) zurückgeben."""
         self.marks(res['events'])
+        if getattr(self.app, 'seasons', None):
+            self.app.seasons.attach(res['events'])
         return res
 
     def marks(self, events):
@@ -255,6 +297,7 @@ class Favorites:
             raise ValueError(_('srv.fav_cat_missing'))
         item['fulltext'] = item['fulltext'] is not False
         item['notify'] = bool(item['notify'])
+        item['season_from'] = min(99, max(0, int(item['season_from'] or 0)))
         item['channels'] = [c for c in item['channels'] or [] if isinstance(c, str)]
         item['weekdays'] = sorted({int(w) for w in item['weekdays'] or [] if 1 <= int(w) <= 7}) or list(range(1, 8))
         for k in ('minduration', 'maxduration'):
@@ -278,6 +321,10 @@ class Favorites:
         return self.overview()
 
     # ---------- ntfy ----------
+    @staticmethod
+    def seen_id(item):
+        return item['id'] + (':S%d' % item['season_from'] if item.get('season_from') else '')
+
     def check_new(self, jobs):
         """Neue Treffer der Favoriten mit „notify“ melden. Gesehene Sendungen merkt sich der Job-Zustand;
         beim ersten Lauf eines Favoriten wird nur gemerkt, damit nicht alles Vorhandene als neu gilt."""
@@ -287,22 +334,29 @@ class Favorites:
         for it in items:
             hits = self.matches(it)
             ids = {str(e['eventId']) for e in hits}
-            first = it['id'] not in seen
-            known = set(seen.get(it['id'], []))
+            sid = self.seen_id(it)  # neue Staffelgrenze = neu anfangen, sonst gälte alles dazwischen als neu
+            first = sid not in seen
+            known = set(seen.get(sid, []))
             fresh = [e for e in sorted(hits, key=lambda e: e['start']) if str(e['eventId']) not in known]
             if fresh and not first:
-                lines = ['%s %s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])),
-                                         e.get('title') or '',
-                                         e.get('channelName') or '') for e in fresh[:5]]
+                se = {e['eventId']: self.app.seasons.episode(e) for e in fresh} if it.get('season_from') else {}
+                lines = ['%s %s%s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])),
+                                           e.get('title') or '',
+                                           ' S%02dE%02d' % se[e['eventId']] if se.get(e['eventId']) else '',
+                                           e.get('channelName') or '') for e in fresh[:5]]
                 if len(fresh) > 5:
                     lines.append(_('srv.fav_n_more', n=len(fresh) - 5))
-                jobs.notify(_('srv.fav_n_title', term=it['term'], n=len(fresh)), '\n'.join(lines), 'star', 3,
-                            click='#fav')
+                if se:
+                    title = _('srv.fav_season_title', term=it['term'],
+                              season=min(s[0] for s in se.values() if s), n=len(fresh))
+                else:
+                    title = _('srv.fav_n_title', term=it['term'], n=len(fresh))
+                jobs.notify(title, '\n'.join(lines), 'star', 3, click='#fav')
             if first or fresh or known - ids:
-                seen[it['id']] = sorted(ids | (known & ids))
+                seen[sid] = sorted(ids | (known & ids))
                 changed = True
-        for k in list(seen):  # gelöschte Favoriten oder ntfy wieder aus
-            if k not in {i['id'] for i in items}:
+        for k in list(seen):  # gelöschte Favoriten, ntfy wieder aus oder andere Staffelgrenze
+            if k not in {self.seen_id(i) for i in items}:
                 del seen[k]
                 changed = True
         if changed:

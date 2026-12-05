@@ -86,7 +86,7 @@ function evHtml(e,cont,spill){const a=`data-s="${e.start}" data-e="${e.stop}" da
  return `<div class="ev${e.planned?' pl':''}${e.fav?' fav':''}${spill?' spill':''}" ${a}${favTip(e)}>
   ${e.poster?`<img class="poster" src="${esc(
    e.poster.thumb)}" alt="" loading="lazy" hidden onerror="this.remove()" onload="clearTimeout(EPGSEAM);EPGSEAM=setTimeout(epgSeams,200)">`:''}
-  <b>${esc(e.title)}</b><div class="muted tt">${hm(e.start)}–${hm(e.stop)}${e.hd?' · HD':''}</div>
+  <b>${esc(e.title)}</b><div class="muted tt">${hm(e.start)}–${hm(e.stop)}${e.hd?' · HD':''}${seTag(e)}</div>
   ${e.subtitle&&e.subtitle!=e.title?`<div class="st">${esc(e.subtitle)}</div>`:''}${e.description?
    `<div class="ds" hidden>${esc(e.description)}</div>`:''}</div>`}
 function layoutEpg(){
