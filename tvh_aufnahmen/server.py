@@ -105,7 +105,6 @@ def make_handler(app):
         '/api/scan-result': lambda h, q: scan_result(app.tvh),
         '/api/channels': lambda h, q: channel_list(app.tvh),
         '/api/ads': lambda h, q: app.ads.summary(),
-        '/api/ads-cuts': lambda h, q: app.ads.cuts(check_uuid(q.get('uuid'))),
         '/api/reception': lambda h, q: app.reception.history(app.tvh, max(1, min(60, int(q.get('days') or 7)))),
         '/api/tags': lambda h, q: tag_list(app.tvh),
     }

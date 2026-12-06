@@ -13,21 +13,6 @@ const adTag=r=>{const a=adOf(r.uuid);if(ADS&&ADS.running==r.uuid)return `<br><sp
    adSecs(a)/60)})}</span>`:`<br><span class="tag idle">${L('ads.none')}</span>`};
 async function adScan(u){try{ADS=await api('/api/ads-scan',{uuid:u});msg(L('ads.queued'),true);$('#dlg').close();
  fillRecordings()}catch(e){msg(e.message)}}
-// Avidemux-Projekt: behält alles außer den Werbeblöcken (Segmente, vom Server schon auf Schlüsselbilder gelegt),
-// Video und Ton nur kopiert. Der Pfad ist der der heruntergeladenen Datei.
-// Mit Schnittmarken gelten nur diese (übersprungen wird alles außer Beginn bis Ende ohne Werbung)
-async function avidemuxProject(u){const r=R(u),mk=MARKS[u],a=mk?{ads:markSkips(mk,r.stop-r.start)}:adOf(u);if(!a)return;
- const dir=prompt(L('ads.adm_dir'),store('admdir')||'');if(dir===null)return;store('admdir',dir.replace(/\/+$/,''));
- try{a.cuts=(await api('/api/ads-cuts?uuid='+u)).cuts}catch(e){return msg(e.message)}
- const name=r.rel.split('/').pop(),path=(dir.replace(/\/+$/,'')+'/'+name).replace(/"/g,'\\"');
- const py=['#PY  <- Needed to identify #','#--automatically built-- tvh-aufnahmen: '+r.title+(mk?' – ausgelassen laut Schnittmarken:':' – Werbung laut comskip:'),
-  ...a.ads.map(([x,y])=>'#   '+hms(x)+' – '+hms(y)),'','adm = Avidemux()','ed = Editor()',
-   `if not adm.loadVideo("${path}"):`,`    raise("Cannot load ${path}")`,
-  '# Zeiten ab dem ersten Schlüsselbild – dessen Lage bei Avidemux:','t0 = ed.getTimeOffsetForSegment(0)',
-  'adm.clearSegments()',...a.cuts.map(([s,d])=>`adm.addSegment(0, t0 + ${s}, ${d})`),'adm.markerA = 0',
-  `adm.markerB = ${a.cuts.reduce((n,[s,d])=>n+d,0)}`,'adm.videoCodec("Copy")',''].join('\n');
- const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([py],{type:'text/x-python'}));link.download=name+'.py';link.click();
- msg(L('ads.adm_saved',{f:name+'.py'}),true)}
 function renderRecordings(){
  $('#main').innerHTML=`<div class="bar"><input id="q" class="tools" type="search" placeholder="${L(
   'rec.search')}" value="${esc(Q)}" style="flex:1;min-width:220px" oninput="Q=this.value;fillRecordings()">
@@ -199,11 +184,7 @@ function recCard(r,label,keep){return `<div class="rcard${keep?' keep':
   <a class="b sec" style="text-decoration:none" href="/api/download?uuid=${r.uuid}"
    onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
   <button class="b sec" onclick="marksEdit('${r.uuid}')" title="${L('mk.btn_tip')}">✂ ${L('mk.btn')}</button>
-  ${MARKS[r.uuid]&&!(ADS&&ADS.available)?`<button class="b sec" onclick="avidemuxProject('${r.uuid}')" title="${L(
-   'ads.adm_tip')}">${L('ads.adm')}</button>`:''}
-  ${ADS&&ADS.available?(MARKS[r.uuid]||adOf(r.uuid)&&adOf(r.uuid).ads.length?
-   `<button class="b sec" onclick="avidemuxProject('${r.uuid}')" title="${L('ads.adm_tip')}">✂ ${L('ads.adm')}</button>`:'')
-   +(ADS.running==r.uuid||ADS.wanted.includes(r.uuid)?'':`<button class="b sec" onclick="adScan('${r.uuid}')">${adOf(
+  ${ADS&&ADS.available?(ADS.running==r.uuid||ADS.wanted.includes(r.uuid)?'':`<button class="b sec" onclick="adScan('${r.uuid}')">${adOf(
     r.uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}
   <button class="b sec" onclick="toggleWatched('${r.uuid}')">${watched(r)?L('rec.mark_unwatched'):L('rec.mark_watched')}</button>
   <button class="b bad" onclick="removeRec(['${r.uuid}'])">${L('common.delete')}</button></div></div>`}

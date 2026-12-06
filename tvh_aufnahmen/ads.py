@@ -2,9 +2,9 @@
 
 Die Hintergrundaufgabe nimmt sich jede Minute höchstens eine fertige Aufnahme vor – mit niedrigster Priorität
 (nice/ionice), immer nur eine zugleich. Automatisch werden nur Aufnahmen der letzten AUTO_DAYS Tage untersucht,
-ältere auf Wunsch. Ergebnis je Aufnahme: Werbeblöcke in Sekunden ab Dateianfang, die Dateilänge und der
-Versatz des ersten Videobilds (für Avidemux, das ab dem Dateianfang zählt). Die Aufnahmen selbst bleiben
-unverändert; comskip schreibt nur in den Cache-Ordner.
+ältere auf Wunsch. Ergebnis je Aufnahme: Werbeblöcke in Sekunden ab Dateianfang und die Dateilänge. Die Aufnahmen
+selbst bleiben unverändert; comskip schreibt nur in den Cache-Ordner. Hat eine Aufnahme Schnittmarken (marks.py),
+gelten nur diese.
 
 Gespeichert werden die Blöcke so, wie comskip sie findet. Der Zeitversatz aus den Einstellungen (Beginn und Ende
 je eigens, in Sekunden) wird erst bei der Ausgabe angewendet – so wirkt eine Änderung sofort auf alle Aufnahmen.
@@ -37,7 +37,7 @@ thread_count=4
 
 def probe(path):
     """Länge der Datei, Versatz des ersten Videobilds gegenüber dem Dateianfang (Sekunden) und der Zeitstempel
-    des Dateianfangs (für next_keyframe)."""
+    des Dateianfangs (für marks.keyframes)."""
     try:
         out = subprocess.run(['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_entries',
                               'format=start_time,duration:stream=codec_type,start_time', path],
@@ -51,20 +51,6 @@ def probe(path):
         return 0.0, 0.0, 0.0
 
 
-def next_keyframe(path, t, base):
-    """Erstes Schlüsselbild ab t (Sekunden ab Dateianfang). Avidemux schneidet im Kopiermodus nur an
-    Schlüsselbildern sauber – sonst fragt es nach und das Bild ist an der Schnittstelle gestört."""
-    try:
-        out = subprocess.run(['ffprobe', '-v', 'quiet', '-select_streams', 'v:0', '-read_intervals',
-                              '%.3f%%+6' % max(0.0, base + t - 1), '-show_entries', 'packet=pts_time,flags',
-                              '-of', 'csv=p=0', path], capture_output=True, text=True, timeout=60).stdout
-        keys = sorted(float(p) - base for p, f in (l.split(',')[:2] for l in out.splitlines() if l.count(',') >= 1)
-                      if 'K' in f and p not in ('', 'N/A') and float(p) - base >= t - 0.001)
-        return keys[0] if keys else t
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return t
-
-
 def shifted(ads, duration, start, end):
     """Werbeblöcke mit Zeitversatz. Ein Block ab Dateianfang bzw. bis Dateiende bleibt dort verankert."""
     out = []
@@ -73,26 +59,6 @@ def shifted(ads, duration, start, end):
         b2 = b if duration and b >= duration - 1 else (min(duration, b + end) if duration else b + end)
         if b2 - a2 > 1:
             out.append([round(a2, 2), round(b2, 2)])
-    return out
-
-
-def cut_list(path, ads, duration, offset, base):
-    """Teile ohne Werbung für Avidemux in Mikrosekunden: [[Anfang, Länge], …], jeder Anfang auf einem
-    Schlüsselbild. Gezählt ab dem ersten Schlüsselbild – wo das bei Avidemux liegt, liest das Projektskript selbst
-    aus (getTimeOffsetForSegment), denn Avidemux legt den Nullpunkt anders als ffprobe."""
-    first = next_keyframe(path, offset, base)
-    end, keep, t = max(0.0, duration - offset), [], 0.0
-    for a, b in ads:
-        if a > t + 1:
-            keep.append([t, a])
-        t = max(t, b)
-    if end > t + 1:
-        keep.append([t, end])
-    out = []
-    for a, b in keep:
-        start = next_keyframe(path, a + offset, base)
-        if b + offset - start > 1:
-            out.append([round((start - first) * 1e6), round((b + offset - start) * 1e6)])
     return out
 
 
@@ -183,22 +149,6 @@ class Ads:
             if self.proc:
                 self.proc[1].terminate()
                 self.proc = None
-
-    def cuts(self, uuid):
-        """Teile ohne Werbung für Avidemux – mit dem aktuellen Zeitversatz, Schnitte auf Schlüsselbildern.
-        Hat die Aufnahme Schnittmarken (marks.py), gelten nur diese."""
-        from .marks import skip_blocks  # marks braucht dieses Modul selbst
-        r = self.results.get(uuid)
-        m = self.app.marks.get(uuid) if getattr(self.app, 'marks', None) else None
-        if not r and not m:
-            raise ValueError(_('srv.ads_none'))
-        fn = (self.app.tvh.call('idnode/load', uuid=uuid).get('entries') or [{}])[0]
-        fn = next((p.get('value') for p in fn.get('params', []) if p['id'] == 'filename'), '')
-        if not os.path.isfile(fn or ''):
-            raise ValueError(_('srv.file_not_found'))
-        duration, offset, base = probe(fn)
-        blocks = skip_blocks(m, duration) if m else self.blocks(r)
-        return {'cuts': cut_list(fn, blocks, duration, offset, base)}
 
     def request(self, uuid):
         if self.settings()['mode'] == 'off':

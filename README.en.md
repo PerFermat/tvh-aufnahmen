@@ -16,7 +16,7 @@ Web interface for Tvheadend 4.3 (German and English, more languages via a JSON f
 - **free up space** (“Free up space” view under Recordings): watched and oldest recordings first, with the total and the free space afterwards; the ntfy warning “Disk almost full” leads straight there,
 - **resume playback**: the internal player stores the position in Tvheadend (like Kodi) and continues there; watched recordings are marked, started ones get a progress bar,
 - set **cut marks**: mark start, ad breaks and end of a recording on a still image – the file stays unchanged. When playing (“Apply edits”: from the start, skip ads, stop at the end) and downloading (cut without re-encoding, or original) you choose whether they apply; with cut marks the automatically detected ads no longer count for that recording. On request the file is then really cut – in the background, only while no recording is running and nobody is watching, without re-encoding; the original can be kept as well. Downloads offer file name suggestions, for series e.g. `S10E03 - Series - Episode title`,
-- **detect ads** (with comskip, in the background): ad breaks appear red on the timeline and can be skipped; for Avidemux there is a project file that loads the downloaded recording without the ad breaks,
+- **detect ads** (with comskip, in the background): ad breaks appear red on the timeline and can be skipped; in the cut marks dialog they can be taken over as marks,
 - schedule recordings **manually** (channel, title, date, start, end, padding) – button “＋ New recording” in the header of “Recordings” and “Scheduled recordings”,
 - manage **series recordings** (create, edit, enable/disable, delete) – with a **preview** of which programmes the rule matches (scheduled, already recorded, warning if there are too many) – and see and delete all **scheduled recordings** individually,
 - **Live TV**: show all channels with logo, the current programme (with progress bar) and the next three, and play a channel right in the browser (or externally, e.g. in VLC),
@@ -160,15 +160,13 @@ The proxy must pass on the original host (`Host` or `X-Forwarded-Host`), the cli
 
 **Proxy on another server** (e.g. a rented server with nginx that reaches the computer at home through a WireGuard tunnel – this works without port forwarding and with DS-Lite too): its tunnel address is private and would look like the home network. It therefore belongs in the configuration file as a trusted proxy, e.g. `"trusted_proxies": ["10.77.0.1"]` – then the client from `X-Forwarded-For` counts, and the proxy itself never counts as home network. The matching nginx block: `proxy_pass http://<tunnel-address>:8099;` with `proxy_set_header` for `Host`, `X-Forwarded-Host`, `X-Forwarded-For $remote_addr` and `X-Forwarded-Proto https`, plus `proxy_buffering off`, `proxy_request_buffering off`, `client_max_body_size 0` and long `proxy_read_timeout` values for streams and uploads. On the computer at home, the firewall should only let port 8099 through the tunnel.
 
-## Ads and Avidemux
+## Ads
 
 If comskip is installed, the tool examines new recordings of the last 30 days in the background – at the lowest priority and only one at a time; older ones on request via “Find ads” in a recording’s detail window. The recordings themselves stay untouched, the results are stored in `~/.cache/tvh-aufnahmen/werbung/`. Under Settings → “Detect ads” you choose: automatic, only on request, or off (then nothing is shown either). There you can also shift the start and end of the ad breaks by a few seconds – for channels that hide their logo before the ads or show a programme trailer with logo after them. The shift applies immediately to all recordings, including those already examined.
 
 In the internal player the ad breaks are red on the timeline; with “Skip ads” it jumps to the end of a break when reaching it.
 
-**Avidemux:** in a recording’s detail window, “Avidemux project” downloads a project file (`<recording>.ts.py`). Before that the tool asks in which folder the downloaded recording lies on the PC (e.g. `/home/name/Downloads`) – it remembers this. Open it in Avidemux via **File → Project Script → Run Project**: the recording appears without the ad breaks (as segments; the cuts are visible on the timeline and can be adjusted), video and audio are only copied when saving. The cuts lie on keyframes, so Avidemux saves in copy mode without asking. The `.idx2` file, on the other hand, is just Avidemux’s own index, which it creates itself the first time a `.ts` file is opened – marks cannot be stored in it.
-
-comskip detects ads by black frames, the missing channel logo, silence and format changes. With German private channels the ads are often not separated by black frames – then everything depends on the logo, and detection is not always exact. So check the breaks before the final cut.
+comskip detects ads by black frames, the missing channel logo, silence and format changes. With German private channels the ads are often not separated by black frames – then everything depends on the logo, and detection is not always exact. So check and adjust the breaks in the cut marks dialog before cutting.
 
 ## Backup
 
