@@ -17,6 +17,7 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
   open:null,sel:null,detected:d.detected||[],saved:JSON.stringify(m)};
+ MKIMG={busy:false,shown:null};
  dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
  <div class="mkimgw"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span></div>
@@ -32,11 +33,15 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
   `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.detected',{n:MK.detected.length})}</button>`:''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div>`);
  mkGo(MK.t);mkList()}
-let MKTIMER=null;
-function mkGo(t,slow){if(!MK)return;MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
- if(!slow)$('#mkseek').value=MK.t;clearTimeout(MKTIMER);MKTIMER=setTimeout(()=>{const img=$('#mkimg');if(!img)return;
-  $('#mkload').textContent=L('common.loading');img.onload=img.onerror=()=>{if($('#mkload'))$('#mkload').textContent=''};
-  img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${MK.t}`},slow?300:50)}
+// Bild folgt der Position laufend, auch beim Ziehen des Schiebers: immer nur ein Bild zugleich laden, danach gleich
+// das zur inzwischen erreichten Stelle (ein Standbild dauert gut 0,2 s)
+let MKIMG={busy:false,shown:null};
+function mkGo(t,fromSlider){if(!MK)return;MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
+ if(!fromSlider)$('#mkseek').value=MK.t;mkFrame()}
+function mkFrame(){const img=$('#mkimg');if(!img||!MK||MKIMG.busy||MKIMG.shown===MK.t+MK.uuid)return;
+ MKIMG.busy=true;const want=MK.t+MK.uuid;$('#mkload').textContent=L('common.loading');
+ img.onload=img.onerror=()=>{MKIMG.busy=false;MKIMG.shown=want;if($('#mkload'))$('#mkload').textContent='';mkFrame()};
+ img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${MK.t}`}
 // Ist ein Werbeblock ausgewählt (Klick auf seine Zeit in der Liste), ändern „Werbung beginnt/endet“ diesen Block,
 // statt einen neuen anzulegen – z. B. um übernommene Werbung genauer zu setzen
 function mkSet(what){const t=MK.t;
