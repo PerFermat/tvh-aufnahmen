@@ -17,7 +17,8 @@ from .epg import check_uuid, epg_day, epg_search, event_detail, load_event, post
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import download_names, frame, marks_info, rec_file, safe_name, step_keyframe
+from .marks import (download_names, frame, keyframes_around, marks_info, rec_file, safe_name,
+                    step_keyframe)
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -56,6 +57,8 @@ def make_handler(app):
         '/api/cut-status': lambda h, q: app.cutter.status(),
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0)),
+        '/api/rec-keyframes': lambda h, q: keyframes_around(rec_file(app, q['uuid'])['filename'],
+                                                            float(q.get('t') or 0)),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
         '/api/playlist': lambda h, q: h.playlist(q['uuid']),

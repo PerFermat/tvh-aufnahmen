@@ -1016,5 +1016,7 @@
   "mk.key": "I-frame",
   "srv.cut_relink": "The Tvheadend entry could not be recreated with the new length – the recording is cut but still shows the old length",
   "mk.play_click": "Click: play from here – click again: pause (that position then applies to the marks)",
-  "mk.merged": "{n} overlapping ad block(s) removed"
+  "mk.merged": "{n} overlapping ad block(s) removed",
+  "mk.img_prev": "I-frame before {t} – cut here",
+  "mk.img_next": "next I-frame {t}"
 }

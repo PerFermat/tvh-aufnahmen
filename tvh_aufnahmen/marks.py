@@ -140,10 +140,29 @@ def keyframes(fn, t, base, window=8):
     return sorted(set(keys))
 
 
+BASES = {}  # (Datei, Änderungszeit) → Zeitstempel des Dateianfangs – ffprobe nicht bei jedem Schritt
+
+
+def file_base(fn):
+    key = (fn, os.path.getmtime(fn))
+    if key not in BASES:
+        if len(BASES) > 50:
+            BASES.clear()
+        BASES[key] = probe(fn)[2]
+    return BASES[key]
+
+
+def keyframes_around(fn, t):
+    """Schlüsselbild an/vor t (dort schneidet der Download, wenn die Marke bei t liegt) und das nächste danach."""
+    keys = keyframes(fn, t, file_base(fn))
+    prev = [k for k in keys if k <= t + 0.02]
+    nxt = [k for k in keys if k > t + 0.02]
+    return {'prev': prev[-1] if prev else max(0.0, t), 'next': nxt[0] if nxt else t}
+
+
 def step_keyframe(fn, t, direction):
     """Nächstes (direction > 0) bzw. vorheriges Schlüsselbild ab t – dort schneidet der Download genau."""
-    base = probe(fn)[2]
-    keys = keyframes(fn, t, base)
+    keys = keyframes(fn, t, file_base(fn))
     if direction > 0:
         nxt = [k for k in keys if k > t + 0.02]
         return nxt[0] if nxt else t
