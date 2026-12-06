@@ -30,7 +30,8 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  MKIMG={busy:false,shown:null};
  dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
- <div class="mkimgw"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span></div>
+ <div class="mkimgw" onclick="mkPlay()" title="${L('mk.play_click')}"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span>
+  <b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
   Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,true)"></span><span>${hms(MK.dur)}</span></div>
  <div class="mkjump">${[240,120,60,30,15,5,1,'k'].map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
@@ -54,11 +55,27 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
 // Bild folgt der Position laufend, auch beim Ziehen des Schiebers: immer nur ein Bild zugleich laden, danach gleich
 // das zur inzwischen erreichten Stelle (ein Standbild dauert gut 0,2 s)
 let MKIMG={busy:false,shown:null};
-function mkGo(t,fromSlider){if(!MK)return;MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
+// Klick aufs Bild: ab der aktuellen Stelle abspielen (wie im Player, mit Ton), nochmal Klick: anhalten – die
+// Stelle, an der angehalten wurde, gilt dann für die Marken
+let MKPLAY=null;  // {player, t0, timer}
+function mkPlay(){if(MKPLAY)return mkStop();const w=$('.mkimgw');if(!w||!MK)return;
+ const t0=Math.floor(MK.t),v=document.createElement('video');v.id='mkvid';v.playsInline=true;w.append(v);w.classList.add('playing');
+ const url=new URL(`/api/play-rec?uuid=${MK.uuid}&q=${encodeURIComponent(pq())}&t=${t0}`,location.href).href;
+ const p=mpegts.createPlayer({type:'mpegts',isLive:true,url},{enableWorker:true,lazyLoad:false,liveBufferLatencyChasing:false});
+ p.attachMediaElement(v);p.load();v.play().catch(()=>{});
+ MKPLAY={player:p,t0,timer:setInterval(()=>{if(!MK||!$('#mkvid'))return mkStop(true);if(v.currentTime>0){
+  MK.t=Math.min(MK.dur-1,Math.round((t0+v.currentTime)*10)/10);$('#mktime').textContent=hms(MK.t);$('#mkseek').value=MK.t}},250)};
+ $('#dlg').addEventListener('close',()=>mkStop(true),{once:true})}
+function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(pl.timer);const v=$('#mkvid');
+ if(v&&v.currentTime>0&&MK)MK.t=Math.min(MK.dur-1,Math.round((pl.t0+v.currentTime)*10)/10);
+ try{pl.player.pause();pl.player.unload();pl.player.detachMediaElement();pl.player.destroy()}catch(e){}
+ if(v)v.remove();const w=$('.mkimgw');if(w)w.classList.remove('playing');
+ if(!silent&&MK){$('#mktime').textContent=hms(MK.t);$('#mkseek').value=MK.t;MKIMG.shown=null;mkFrame()}}
+function mkGo(t,fromSlider){if(!MK)return;if(MKPLAY)mkStop(true);MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
  if(!fromSlider)$('#mkseek').value=MK.t;mkFrame()}
 // Zum vorherigen/nächsten Schlüsselbild (I-Bild) – die kleinste sinnvolle Schrittweite: Der Download schneidet
 // ohne Neukodieren genau dort
-async function mkKey(dir){let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
+async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t)+' ('+MK.t.toFixed(2)+' s)';
  $('#mkseek').value=MK.t;mkFrame()}
 function mkFrame(){const img=$('#mkimg');if(!img||!MK||MKIMG.busy||MKIMG.shown===MK.t+MK.uuid)return;
