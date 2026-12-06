@@ -940,7 +940,7 @@
   "mk.tag": "bearbeitet",
   "mk.tag_tip": "Hat Schnittmarken – beim Abspielen und Herunterladen wählbar",
   "mk.title": "Schnittmarken",
-  "mk.hint": "Stelle mit Schieber und Sprüngen suchen, dann die Marke setzen. Die Datei wird nicht verändert; beim Abspielen und Herunterladen lässt sich wählen, ob die Marken gelten. Mit Schnittmarken zählt die automatisch erkannte Werbung für diese Aufnahme nicht mehr.",
+  "mk.hint": "Stelle mit Schieber und Sprüngen suchen, dann die Marke setzen. „Beginn“ entfernt alle Marken davor, „Ende“ alle danach. Die Datei wird nicht verändert; beim Abspielen und Herunterladen lässt sich wählen, ob die Marken gelten. Mit Schnittmarken zählt die automatisch erkannte Werbung für diese Aufnahme nicht mehr.",
   "mk.start": "Beginn",
   "mk.end": "Ende",
   "mk.ad_start": "Werbung beginnt",

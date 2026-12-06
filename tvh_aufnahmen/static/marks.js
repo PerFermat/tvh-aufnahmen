@@ -69,11 +69,16 @@ function mkSet(what){const t=MK.t;
   if(n[1]<=n[0])return msg(L('mk.bad_ad'));
   if(MK.ads.some(([x,y],i)=>i!=MK.sel&&x<n[1]&&y>n[0]))return msg(L('mk.overlap'));
   MK.ads[MK.sel]=n;MK.ads.sort((x,y)=>x[0]-y[0]);MK.sel=MK.ads.indexOf(n);return mkList()}
- if(what=='start')MK.start=t;else if(what=='end')MK.end=t;
- else if(what=='adA')MK.open=t;
+ // Beginn/Ende: Marken davor bzw. danach fallen weg, ein Werbeblock über die Stelle hinweg wird dort gekürzt
+ if(what=='start'||what=='end'){const st=what=='start';
+  if(st?MK.end!=null&&MK.end<=t:MK.start!=null&&t<=MK.start)return msg(L('mk.bad_order'));
+  if(st)MK.start=t;else MK.end=t;
+  MK.ads=MK.ads.filter(([a,b])=>st?b>t:a<t).map(([a,b])=>st?[Math.max(a,t),b]:[a,Math.min(b,t)]).filter(([a,b])=>b-a>=.5);
+  if(MK.open!=null&&(st?MK.open<t:MK.open>t))MK.open=null;
+  MK.sel=null;return mkList()}
+ if(what=='adA')MK.open=t;
  else{if(MK.open==null||MK.open>=t)return msg(L('mk.need_ad_start'));
   MK.ads=MK.ads.filter(([a,b])=>b<=MK.open||a>=t);MK.ads.push([MK.open,t]);MK.ads.sort((x,y)=>x[0]-y[0]);MK.open=null}
- if(MK.start!=null&&MK.end!=null&&MK.end<=MK.start){msg(L('mk.bad_order'));if(what=='start')MK.start=null;else MK.end=null}
  mkList()}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
