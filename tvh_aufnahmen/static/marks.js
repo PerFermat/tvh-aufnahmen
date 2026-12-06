@@ -83,6 +83,9 @@ function mkSet(what){const t=MK.t;
  else{if(MK.open==null||MK.open>=t)return msg(L('mk.need_ad_start'));
   MK.ads=MK.ads.filter(([a,b])=>b<=MK.open||a>=t);MK.ads.push([MK.open,t]);MK.ads.sort((x,y)=>x[0]-y[0]);MK.open=null}
  mkList()}
+// Ein „Werbung beginnt“ ohne „Werbung endet“ zählt wie das Ende des Films: ab dort fällt alles weg
+function mkEff(){if(MK.open==null)return MK;const end=MK.end==null?MK.open:Math.min(MK.end,MK.open);
+ return {start:MK.start,end,ads:MK.ads.filter(([a])=>a<end).map(([a,b])=>[a,Math.min(b,end)])}}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
 function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkGo(t);mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
@@ -99,14 +102,14 @@ function mkList(){const rows=[];
   onclick="MK.sel=null;mkList()">${L('mk.unselect')}</button></p>`:'')+(rows.length?`<table class="mktab">${rows.map(([t,label,k,
   i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkGo(${t})`}">${hms(
   t)}</a></td><td>${label}</td><td style="text-align:right"><button class="b sec sm" onclick="mkDel('${k}',${i??0})">✕</button></td></tr>`).join(
-  '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(MK,MK.dur).reduce((n,[a,b])=>n+b-a,0))})}${
+  '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(mkEff(),MK.dur).reduce((n,[a,b])=>n+b-a,0))})}${
   MK.ads.length&&!sel?' '+L('mk.pick_hint'):''}</p>`:`<p class="muted small">${L('mk.none')}</p>`);
  const bar=$('#mkbar');bar.querySelectorAll('.admark').forEach(x=>x.remove());
- bar.insertAdjacentHTML('afterbegin',markSkips(MK,MK.dur).map(([x,y])=>`<i class="admark" style="left:${(x/MK.dur*100).toFixed(
+ bar.insertAdjacentHTML('afterbegin',markSkips(mkEff(),MK.dur).map(([x,y])=>`<i class="admark" style="left:${(x/MK.dur*100).toFixed(
   2)}%;width:${Math.max(.3,(y-x)/MK.dur*100).toFixed(2)}%"></i>`).join(''))}
 function mkDetected(){if(MK.ads.length&&!confirm(L('mk.detected_q')))return;MK.ads=MK.detected.map(x=>[...x]);MK.sel=null;mkList()}
-async function mkSave(){if(MK.open!=null&&!confirm(L('mk.open_q')))return;
- try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:MK.start,end:MK.end,ads:MK.ads});
+async function mkSave(){const e=mkEff();
+ try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:e.start,end:e.end,ads:e.ads});
   if(r.marks)MARKS[MK.uuid]=r.marks;else delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.saved'),true);
   if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}
 async function mkClear(){if(!confirm(L('mk.clear_q')))return;
@@ -153,8 +156,8 @@ async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
  catch(e){btn.disabled=false;msg(e.message)}}
 // ---------- Datei schneiden (im Hintergrund) ----------
 // Erst die Marken speichern, dann in die Warteschlange – geschnitten wird, wenn sonst nichts passiert
-async function cutRequest(){if(MK.open!=null)return msg(L('mk.open_q'));if(!MK.ads.length&&MK.start==null&&MK.end==null)return msg(L('cut.no_marks'));
- try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:MK.start,end:MK.end,ads:MK.ads});MARKS[MK.uuid]=r.marks;
+async function cutRequest(){const e=mkEff();if(!e.ads.length&&e.start==null&&e.end==null)return msg(L('cut.no_marks'));
+ try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:e.start,end:e.end,ads:e.ads});MARKS[MK.uuid]=r.marks;
   CUT=await api('/api/cut-request',{uuid:MK.uuid,keep:$('#mkkeep').checked});$('#dlg').close();
   msg(L(CUT.idle?'cut.requested_now':'cut.requested'),true);if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}
 async function cutCancel(u){try{CUT=await api('/api/cut-cancel',{uuid:u});$('#dlg').close();msg(L('cut.cancelled'),true);
