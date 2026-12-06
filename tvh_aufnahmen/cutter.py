@@ -29,6 +29,7 @@ TOLERANCE = 3.0  # Sekunden: so weit darf die Länge der neuen Datei von der Sum
 HEADROOM = 200 * 1024 * 1024  # so viel muss auf der Platte zusätzlich frei bleiben
 THROTTLE = 20 * 1024 * 1024  # Byte/s beim Schneiden, solange eine Aufnahme läuft
 PREP_KEEP = 6 * 3600  # vorbereitete geschnittene Fassungen so lange aufheben
+NO_EXTRA = -2  # Vor-/Nachlauf „keiner“ (siehe set_length)
 
 
 class Cutter:
@@ -263,7 +264,9 @@ class Cutter:
         Gibt die neue uuid zurück (oder None, wenn die Länge schon passt)."""
         e = entry_info(self.app.tvh, uuid)
         fn, start = e.get('filename'), int(e.get('start') or 0)
-        if not file_exists(fn) or abs((int(e.get('stop') or 0) - start) - seconds) < 30:
+        # Kodi zeigt die Zeit samt Vor- und Nachlauf (start_real … stop_real) – auch die muss passen
+        span = int(e.get('stop_real') or e.get('stop') or 0) - int(e.get('start_real') or start)
+        if not file_exists(fn) or (abs((int(e.get('stop') or 0) - start) - seconds) < 30 and abs(span - seconds) < 90):
             return None
         alias = os.path.join(os.path.dirname(fn), '.tvha-alt-%s%s' % (uuid, os.path.splitext(fn)[1]))
         os.link(fn, alias)
@@ -274,8 +277,10 @@ class Cutter:
             conf = {k: e[k] for k in ('title', 'subtitle', 'description', 'summary', 'channel', 'channelname',
                                       'comment', 'pri', 'retention', 'removal', 'owner', 'creator', 'config_name',
                                       'episode_disp') if e.get(k) not in (None, '', {}, [])}
-            conf.update(enabled=True, start=start, stop=start + int(round(seconds)), start_extra=0, stop_extra=0,
-                        files=[{'filename': fn}])
+            # Vor-/Nachlauf: 0 hieße „Standard aus den Einstellungen“ – ein negativer Wert gilt dagegen als gesetzt
+            # und wird auf 0 begrenzt (TVHeadend dvr_entry_get_extra_time_pre/post)
+            conf.update(enabled=True, start=start, stop=start + int(round(seconds)), start_extra=NO_EXTRA,
+                        stop_extra=NO_EXTRA, files=[{'filename': fn}])
             new = create_entry(self.app.tvh, conf)
             if not new:
                 raise ValueError(_('srv.cut_relink'))
