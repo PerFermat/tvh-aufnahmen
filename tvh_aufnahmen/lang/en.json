@@ -978,8 +978,6 @@
   "mk.pick_hint": "Click an ad block's time to change it.",
   "mk.bad_ad": "The ad must end after it starts.",
   "mk.overlap": "The block would overlap another ad block.",
-  "mk.key_prev": "◀ I-frame",
-  "mk.key_next": "I-frame ▶",
   "mk.key_tip": "To the previous or next keyframe (I-frame) – the smallest step; the download cuts exactly there",
   "mk.key_none": "No further keyframe found nearby",
   "cut.btn": "Cut file",
@@ -1016,5 +1014,6 @@
   "dl.preparing": "Creating the cut version … {p} %",
   "dl.ready": "Done ({mb} MB)",
   "dl.replaced": "Recording cut and replaced – {mb} MB saved",
-  "dl.now": "Download now ({mb} MB)"
+  "dl.now": "Download now ({mb} MB)",
+  "mk.key": "I-frame"
 }

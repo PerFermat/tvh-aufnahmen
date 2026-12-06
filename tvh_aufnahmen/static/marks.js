@@ -21,6 +21,8 @@ function markTag(r){const st=cutState(r.uuid),d=CUT.done[r.uuid];
 // ---------- Bearbeiten ----------
 // Standbild an der gewählten Stelle (vom Server), Schieber und Sprünge; Marken an der aktuellen Stelle setzen
 let MK=null;
+// Sprünge von links nach rechts immer feiner (4 min … 1 s, dann Schlüsselbild): je Spalte vor (+) und zurück (−)
+const mkStep=s=>s>=60?s/60+' min':s+' s';
 async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
@@ -31,9 +33,10 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  <div class="mkimgw"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
   Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,true)"></span><span>${hms(MK.dur)}</span></div>
- <div class="bar mkjump">${[-300,-60,-10,-1,'k-','k+',1,10,60,300].map(s=>s=='k-'||s=='k+'?`<button class="b sec sm" onclick="mkKey(${
-  s=='k+'?1:-1})" title="${L('mk.key_tip')}">${s=='k+'?L('mk.key_next'):L('mk.key_prev')}</button>`:`<button class="b sec sm"
-  onclick="mkGo(MK.t+(${s}))">${s>0?'+':'−'}${Math.abs(s)>=60?Math.abs(s)/60+' min':Math.abs(s)+' s'}</button>`).join('')}</div>
+ <div class="mkjump">${[240,120,60,30,15,5,1,'k'].map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
+  'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
+  'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
+  onclick="mkGo(MK.t-${s})">−${mkStep(s)}</button></div>`).join('')}</div>
  <div class="bar mkset"><button class="b" onclick="mkSet('start')">⏵ ${L('mk.start')}</button><button class="b warn"
   onclick="mkSet('adA')">${L('mk.ad_start')}</button><button class="b warn" onclick="mkSet('adB')">${L('mk.ad_end')}</button><button
   class="b" onclick="mkSet('end')">⏹ ${L('mk.end')}</button></div>

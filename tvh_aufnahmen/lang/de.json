@@ -978,8 +978,6 @@
   "mk.pick_hint": "Zum Ändern eines Werbeblocks auf seine Zeit klicken.",
   "mk.bad_ad": "Die Werbung muss enden, nachdem sie beginnt.",
   "mk.overlap": "Der Block würde einen anderen Werbeblock überschneiden.",
-  "mk.key_prev": "◀ I-Bild",
-  "mk.key_next": "I-Bild ▶",
   "mk.key_tip": "Zum vorherigen bzw. nächsten Schlüsselbild (I-Bild) – die kleinste Schrittweite; dort schneidet der Download genau",
   "mk.key_none": "Kein weiteres Schlüsselbild in der Nähe gefunden",
   "cut.btn": "Datei schneiden",
@@ -1016,5 +1014,6 @@
   "dl.preparing": "Geschnittene Fassung wird erzeugt … {p} %",
   "dl.ready": "Fertig ({mb} MB)",
   "dl.replaced": "Aufnahme geschnitten und ersetzt – {mb} MB gespart",
-  "dl.now": "Jetzt herunterladen ({mb} MB)"
+  "dl.now": "Jetzt herunterladen ({mb} MB)",
+  "mk.key": "I-Bild"
 }
