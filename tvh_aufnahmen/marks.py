@@ -211,13 +211,28 @@ def rec_file(app, uuid):
     return e
 
 
+def padding_marks(e, duration):
+    """Beginn und Ende der Sendung in der Datei aus Vor- und Nachlauf: Die Datei beginnt bei start_real plus
+    Aufwärmzeit (Tuner, ~30 s; aus Länge laut TVHeadend minus Dateilänge), die Sendung nach dem Vorlauf und
+    dauert so lange wie im EPG. Ohne nennenswerten Vor-/Nachlauf None."""
+    start, stop = int(e.get('start') or 0), int(e.get('stop') or 0)
+    start_real, stop_real = int(e.get('start_real') or start), int(e.get('stop_real') or stop)
+    warm = (stop_real - start_real) - duration
+    warm = warm if 0 <= warm <= 120 else 30  # Aufnahme unterbrochen o. Ä.: Standard-Aufwärmzeit
+    a = (start - start_real) - warm
+    b = a + (stop - start)
+    return {'start': round(a, 2) if a > 45 else None,
+            'end': round(b, 2) if a + 60 < b < duration - 45 else None}
+
+
 def marks_info(app, uuid):
-    """Für den Bearbeiten-Dialog: gespeicherte Marken, Länge der Datei und die automatisch erkannte Werbung
-    (nur als Vorschlag zum Übernehmen)."""
+    """Für den Bearbeiten-Dialog: gespeicherte Marken, Länge der Datei, die automatisch erkannte Werbung und
+    Beginn/Ende der Sendung laut Vor- und Nachlauf (beides nur als Vorschlag zum Übernehmen)."""
     e = rec_file(app, uuid)
     r = app.ads.results.get(uuid) if getattr(app, 'ads', None) else None
-    return {'marks': app.marks.get(uuid), 'duration': round(probe(e['filename'])[0], 2),
-            'detected': app.ads.blocks(r) if r else []}
+    duration = round(probe(e['filename'])[0], 2)
+    return {'marks': app.marks.get(uuid), 'duration': duration,
+            'detected': app.ads.blocks(r) if r else [], 'padding': padding_marks(e, duration)}
 
 
 def download_names(app, uuid):

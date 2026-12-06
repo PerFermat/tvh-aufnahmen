@@ -951,9 +951,8 @@
   "mk.bad_order": "Das Ende muss nach dem Beginn liegen.",
   "mk.kept": "Übrig bleiben {t}.",
   "mk.none": "Noch keine Marken.",
-  "mk.detected": "Erkannte Werbung übernehmen ({n})",
-  "mk.detected_tip": "Die automatisch erkannten Werbeblöcke als Marken übernehmen – danach lassen sie sich anpassen",
-  "mk.detected_q": "Die bisherigen Werbemarken durch die erkannten ersetzen?",
+  "mk.detected_tip": "Beginn und Ende der Sendung aus Vor- und Nachlauf der Aufnahme setzen und die automatisch erkannte Werbung als Marken übernehmen – danach lässt sich alles anpassen",
+  "mk.detected_q": "Die bisherigen Marken durch den Vorschlag ersetzen?",
   "mk.clear": "Alle Marken löschen",
   "mk.clear_q": "Alle Schnittmarken dieser Aufnahme löschen?",
   "mk.saved": "Schnittmarken gespeichert",
@@ -1019,5 +1018,7 @@
   "mk.merged": "{n} überlappende(r) Werbeblock/-blöcke entfernt",
   "mk.img_prev": "I-Bild davor {t}",
   "mk.img_next": "I-Bild danach {t}",
-  "mk.cut_here": "Hier wird geschnitten"
+  "mk.cut_here": "Hier wird geschnitten",
+  "mk.suggest": "Vorschlag übernehmen",
+  "mk.suggest_ads": "{n} Werbeblöcke"
 }

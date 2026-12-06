@@ -387,6 +387,14 @@ class Schnittmarken(unittest.TestCase):
         # nur Werbung, kein Beginn/Ende
         self.assertEqual(marks.keep_parts({'ads': [[0, 30]]}, 100), [[30, 100]])
 
+    def test_vor_nachlauf(self):
+        # Enid Blyton: 15 min Vor-/Nachlauf, 30 s Aufwärmzeit, Datei 3591 s
+        e = {'start': 10000, 'stop': 11789, 'start_real': 9070, 'stop_real': 12689}
+        self.assertEqual(marks.padding_marks(e, 3591), {'start': 902, 'end': 2691})
+        # ohne Vorlauf (schon geschnitten): kein Vorschlag
+        self.assertEqual(marks.padding_marks({'start': 100, 'stop': 2886, 'start_real': 70, 'stop_real': 2886}, 2786),
+                         {'start': None, 'end': None})
+
     def test_pruefung(self):
         for bad in ({'start': 100, 'end': 50}, {'ads': [[10, 5]]}, {'ads': [[10, 50], [40, 60]]}, {'start': 9999}):
             with self.assertRaises(ValueError):

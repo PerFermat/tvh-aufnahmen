@@ -951,9 +951,8 @@
   "mk.bad_order": "The end must be after the start.",
   "mk.kept": "{t} remain.",
   "mk.none": "No marks yet.",
-  "mk.detected": "Use detected ads ({n})",
-  "mk.detected_tip": "Take over the automatically detected ad blocks as marks – they can be adjusted afterwards",
-  "mk.detected_q": "Replace the current ad marks with the detected ones?",
+  "mk.detected_tip": "Set start and end of the programme from the recording's pre- and post-padding and take over the automatically detected ads as marks – everything can be adjusted afterwards",
+  "mk.detected_q": "Replace the current marks with the suggestion?",
   "mk.clear": "Delete all marks",
   "mk.clear_q": "Delete all cut marks of this recording?",
   "mk.saved": "Cut marks saved",
@@ -1019,5 +1018,7 @@
   "mk.merged": "{n} overlapping ad block(s) removed",
   "mk.img_prev": "I-frame before {t}",
   "mk.img_next": "I-frame after {t}",
-  "mk.cut_here": "Cut here"
+  "mk.cut_here": "Cut here",
+  "mk.suggest": "Use suggestion",
+  "mk.suggest_ads": "{n} ad blocks"
 }

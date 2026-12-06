@@ -26,7 +26,7 @@ const mkStep=s=>s>=60?s/60+' min':s+' s';
 async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
-  open:null,sel:null,detected:d.detected||[],saved:JSON.stringify(m)};
+  open:null,sel:null,detected:d.detected||[],pad:d.padding||{},saved:JSON.stringify(m)};
  MKIMG={busy:false,shown:null};
  dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
@@ -47,8 +47,9 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
  <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>
-  <button class="b sec" onclick="$('#mkcut').hidden=!$('#mkcut').hidden" title="${L('cut.btn_tip')}">✂ ${L('cut.btn')} …</button>${MK.detected.length?
-  `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.detected',{n:MK.detected.length})}</button>`:''}
+  <button class="b sec" onclick="$('#mkcut').hidden=!$('#mkcut').hidden" title="${L('cut.btn_tip')}">✂ ${L('cut.btn')} …</button>${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
+  `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.suggest')}${MK.detected.length?' ('+L(
+   'mk.suggest_ads',{n:MK.detected.length})+')':''}</button>`:''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div>
  <div id="mkcut" class="alert" hidden style="margin-top:10px"><p style="margin:0 0 6px">${L('cut.hint')}</p>
   <label class="chk"><input type="checkbox" id="mkkeep"> ${L('cut.keep')}</label>
@@ -137,7 +138,11 @@ function mkList(){const rows=[];
  const bar=$('#mkbar');bar.querySelectorAll('.admark').forEach(x=>x.remove());
  bar.insertAdjacentHTML('afterbegin',markSkips(mkEff(),MK.dur).map(([x,y])=>`<i class="admark" style="left:${(x/MK.dur*100).toFixed(
   2)}%;width:${Math.max(.3,(y-x)/MK.dur*100).toFixed(2)}%"></i>`).join(''))}
-function mkDetected(){if(MK.ads.length&&!confirm(L('mk.detected_q')))return;MK.ads=MK.detected.map(x=>[...x]);MK.sel=null;mkList()}
+// Vorschlag übernehmen: erkannte Werbung, dazu Beginn und Ende der Sendung aus Vor- und Nachlauf der Aufnahme
+function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
+ MK.ads=MK.detected.map(x=>[...x]);MK.sel=null;MK.open=null;MK.start=MK.end=null;const t=MK.t;
+ if(MK.pad.start!=null){MK.t=MK.pad.start;mkSet('start')}if(MK.pad.end!=null){MK.t=MK.pad.end;mkSet('end')}
+ MK.t=t;mkList();mkGo(MK.start??MK.t)}
 async function mkSave(){const e=mkEff();
  try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:e.start,end:e.end,ads:e.ads});
   if(r.marks)MARKS[MK.uuid]=r.marks;else delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.saved'),true);
