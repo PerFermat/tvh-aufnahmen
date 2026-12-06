@@ -150,6 +150,35 @@ def frame(fn, t, out):
     return out if r.returncode == 0 and os.path.getsize(out) else None
 
 
+def keyframes(fn, t, base, window=8):
+    """Zeiten der Schlüsselbilder (I-Bilder) um t herum, Sekunden ab Dateianfang. base: Zeitstempel des
+    Dateianfangs (probe). Nur ein kurzes Stück der Datei wird gelesen."""
+    try:
+        out = subprocess.run(['ffprobe', '-v', 'quiet', '-select_streams', 'v:0', '-read_intervals',
+                              '%.3f%%+%d' % (max(0.0, base + t - window), 2 * window),
+                              '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', fn],
+                             capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    keys = []
+    for line in out.splitlines():
+        p = line.split(',')
+        if len(p) >= 2 and 'K' in p[1] and p[0] not in ('', 'N/A'):
+            keys.append(round(float(p[0]) - base, 3))
+    return sorted(set(keys))
+
+
+def step_keyframe(fn, t, direction):
+    """Nächstes (direction > 0) bzw. vorheriges Schlüsselbild ab t – dort schneidet der Download genau."""
+    base = probe(fn)[2]
+    keys = keyframes(fn, t, base)
+    if direction > 0:
+        nxt = [k for k in keys if k > t + 0.02]
+        return nxt[0] if nxt else t
+    prev = [k for k in keys if k < t - 0.02]
+    return prev[-1] if prev else t
+
+
 def safe_name(s):
     """Für Dateinamen: keine Pfad- oder Sonderzeichen, Leerraum zusammengefasst."""
     return re.sub(r'\s+', ' ', re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', s or '')).strip(' .')

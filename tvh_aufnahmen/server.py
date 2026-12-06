@@ -17,7 +17,8 @@ from .epg import check_uuid, epg_day, epg_search, event_detail, load_event, post
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import cut_stream, download_names, frame, keep_parts, marks_info, safe_name
+from .marks import (cut_stream, download_names, frame, keep_parts, marks_info, rec_file, safe_name,
+                    step_keyframe)
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -54,6 +55,8 @@ def make_handler(app):
         '/api/marks': lambda h, q: marks_info(app, q['uuid']),
         '/api/marks-all': lambda h, q: app.marks.all(),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0)),
+        '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
+                                                              float(q.get('t') or 0), int(q.get('dir') or 1))},
         '/api/playlist': lambda h, q: h.playlist(q['uuid']),
         '/api/live': lambda h, q: live_channels(app.tvh, app.archive),
         '/api/channel-playlist': lambda h, q: h.channel_playlist(q['uuid'], q.get('profile')),

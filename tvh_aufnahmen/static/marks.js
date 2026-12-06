@@ -23,8 +23,9 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  <div class="mkimgw"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
   Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,true)"></span><span>${hms(MK.dur)}</span></div>
- <div class="bar mkjump">${[-300,-60,-10,-1,1,10,60,300].map(s=>`<button class="b sec sm" onclick="mkGo(MK.t+(${s}))">${s>0?'+':
-  '−'}${Math.abs(s)>=60?Math.abs(s)/60+' min':Math.abs(s)+' s'}</button>`).join('')}</div>
+ <div class="bar mkjump">${[-300,-60,-10,-1,'k-','k+',1,10,60,300].map(s=>s=='k-'||s=='k+'?`<button class="b sec sm" onclick="mkKey(${
+  s=='k+'?1:-1})" title="${L('mk.key_tip')}">${s=='k+'?L('mk.key_next'):L('mk.key_prev')}</button>`:`<button class="b sec sm"
+  onclick="mkGo(MK.t+(${s}))">${s>0?'+':'−'}${Math.abs(s)>=60?Math.abs(s)/60+' min':Math.abs(s)+' s'}</button>`).join('')}</div>
  <div class="bar mkset"><button class="b" onclick="mkSet('start')">⏵ ${L('mk.start')}</button><button class="b warn"
   onclick="mkSet('adA')">${L('mk.ad_start')}</button><button class="b warn" onclick="mkSet('adB')">${L('mk.ad_end')}</button><button
   class="b" onclick="mkSet('end')">⏹ ${L('mk.end')}</button></div>
@@ -38,6 +39,11 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
 let MKIMG={busy:false,shown:null};
 function mkGo(t,fromSlider){if(!MK)return;MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
  if(!fromSlider)$('#mkseek').value=MK.t;mkFrame()}
+// Zum vorherigen/nächsten Schlüsselbild (I-Bild) – die kleinste sinnvolle Schrittweite: Der Download schneidet
+// ohne Neukodieren genau dort
+async function mkKey(dir){let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
+ if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t)+' ('+MK.t.toFixed(2)+' s)';
+ $('#mkseek').value=MK.t;mkFrame()}
 function mkFrame(){const img=$('#mkimg');if(!img||!MK||MKIMG.busy||MKIMG.shown===MK.t+MK.uuid)return;
  MKIMG.busy=true;const want=MK.t+MK.uuid;$('#mkload').textContent=L('common.loading');
  img.onload=img.onerror=()=>{MKIMG.busy=false;MKIMG.shown=want;if($('#mkload'))$('#mkload').textContent='';mkFrame()};
