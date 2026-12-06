@@ -1015,5 +1015,6 @@
   "dl.replace_gone": "das Original ist danach weg",
   "dl.preparing": "Geschnittene Fassung wird erzeugt … {p} %",
   "dl.ready": "Fertig ({mb} MB)",
-  "dl.replaced": "Aufnahme geschnitten und ersetzt – {mb} MB gespart"
+  "dl.replaced": "Aufnahme geschnitten und ersetzt – {mb} MB gespart",
+  "dl.now": "Jetzt herunterladen ({mb} MB)"
 }

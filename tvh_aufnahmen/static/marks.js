@@ -142,7 +142,9 @@ async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
   try{st=await api('/api/cut-prepare-status?uuid='+uuid)}catch(e){}}
  if(st.state!='ready'){btn.disabled=false;show(0,'');return msg(st.error||L('srv.cut_failed'))}
  show(100,L('dl.ready',{mb:Math.round(st.size/1048576)}));
- if(mode=='1'){location.href=href+'&cut=1';setTimeout(()=>{if($('#dlprog'))$('#dlg').close()},1500);return}
+ // Nach der Wartezeit lassen Browser einen Download ohne Klick oft nicht mehr zu – deshalb ein eigener Knopf
+ if(mode=='1'){btn.outerHTML=`<a class="b" id="dlgo" style="text-decoration:none" href="${href}&cut=1" download
+  onclick="setTimeout(()=>$('#dlg').close(),800)">⤓ ${L('dl.now',{mb:Math.round(st.size/1048576)})}</a>`;return}
  try{const r=await api('/api/cut-apply',{uuid,keep:f.keep.checked});delete MARKS[uuid];$('#dlg').close();
   msg(L('dl.replaced',{mb:Math.round((r.saved||0)/1048576)}),true);await loadMarks();if(cur=='rec')fillRecordings()}
  catch(e){btn.disabled=false;msg(e.message)}}

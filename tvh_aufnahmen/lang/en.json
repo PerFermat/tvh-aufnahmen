@@ -1015,5 +1015,6 @@
   "dl.replace_gone": "the original is gone afterwards",
   "dl.preparing": "Creating the cut version … {p} %",
   "dl.ready": "Done ({mb} MB)",
-  "dl.replaced": "Recording cut and replaced – {mb} MB saved"
+  "dl.replaced": "Recording cut and replaced – {mb} MB saved",
+  "dl.now": "Download now ({mb} MB)"
 }
