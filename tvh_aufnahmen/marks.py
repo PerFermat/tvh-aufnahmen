@@ -105,12 +105,12 @@ class Marks:
         return {'marks': None}
 
 
-def part_cmd(fn, a, b, offset):
+def part_cmd(fn, a, b, offset, nice=10):
     """ffmpeg für einen Teil: ab a (vor der Eingabe = schnell, ab dem Schlüsselbild davor) bis b, ohne Neukodieren,
     nur Bild, Ton und Untertitel (DVB-Aufnahmen haben z. B. noch einen EPG-Datenstrom, den ffmpeg nicht
     kopieren kann). Die Zeitstempel laufen über alle Teile fort (offset), damit Spieler die Datei als ein Stück
     sehen und darin springen können."""
-    return ['nice', '-n', '10', 'ffmpeg', '-v', 'error', '-ss', '%.3f' % a, '-i', fn, '-t', '%.3f' % (b - a),
+    return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', '-ss', '%.3f' % a, '-i', fn, '-t', '%.3f' % (b - a),
             '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', '-output_ts_offset', '%.3f' % offset,
             '-f', 'mpegts', 'pipe:1']
 

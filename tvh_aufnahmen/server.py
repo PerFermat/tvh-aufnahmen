@@ -54,6 +54,7 @@ def make_handler(app):
         '/api/download-names': lambda h, q: download_names(app, q['uuid']),
         '/api/marks': lambda h, q: marks_info(app, q['uuid']),
         '/api/marks-all': lambda h, q: app.marks.all(),
+        '/api/cut-status': lambda h, q: app.cutter.status(),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0)),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
@@ -147,6 +148,8 @@ def make_handler(app):
         '/api/marks-save': lambda h, req: app.marks.save(req.get('uuid'), req, marks_info(app, req.get('uuid'))[
             'duration']),
         '/api/marks-delete': lambda h, req: app.marks.delete(req.get('uuid')),
+        '/api/cut-request': lambda h, req: app.cutter.request(req.get('uuid'), req.get('keep')),
+        '/api/cut-cancel': lambda h, req: app.cutter.cancel(req.get('uuid')),
         '/api/fav-bulk': lambda h, req: app.favorites.bulk_update(req.get('ids'), req.get('fields')),
         '/api/fav-bulk-delete': lambda h, req: app.favorites.bulk_delete(req.get('ids')),
         '/api/ads-config': lambda h, req: app.ads.configure(req),

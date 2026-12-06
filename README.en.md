@@ -15,7 +15,7 @@ Web interface for Tvheadend 4.3 (German and English, more languages via a JSON f
 - find **duplicate recordings** (“Duplicates” view under Recordings: same title and subtitle, without subtitle the same description) – the HD or error-free, longest version is kept, the others are preselected for deletion,
 - **free up space** (“Free up space” view under Recordings): watched and oldest recordings first, with the total and the free space afterwards; the ntfy warning “Disk almost full” leads straight there,
 - **resume playback**: the internal player stores the position in Tvheadend (like Kodi) and continues there; watched recordings are marked, started ones get a progress bar,
-- set **cut marks**: mark start, ad breaks and end of a recording on a still image – the file stays unchanged. When playing (“Apply edits”: from the start, skip ads, stop at the end) and downloading (cut without re-encoding, or original) you choose whether they apply; with cut marks the automatically detected ads no longer count for that recording. Downloads offer file name suggestions, for series e.g. `S10E03 - Series - Episode title`,
+- set **cut marks**: mark start, ad breaks and end of a recording on a still image – the file stays unchanged. When playing (“Apply edits”: from the start, skip ads, stop at the end) and downloading (cut without re-encoding, or original) you choose whether they apply; with cut marks the automatically detected ads no longer count for that recording. On request the file is then really cut – in the background, only while no recording is running and nobody is watching, without re-encoding; the original can be kept as well. Downloads offer file name suggestions, for series e.g. `S10E03 - Series - Episode title`,
 - **detect ads** (with comskip, in the background): ad breaks appear red on the timeline and can be skipped; for Avidemux there is a project file that loads the downloaded recording without the ad breaks,
 - schedule recordings **manually** (channel, title, date, start, end, padding) – button “＋ New recording” in the header of “Recordings” and “Scheduled recordings”,
 - manage **series recordings** (create, edit, enable/disable, delete) – with a **preview** of which programmes the rule matches (scheduled, already recorded, warning if there are too many) – and see and delete all **scheduled recordings** individually,
@@ -210,6 +210,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/updater.py` | Updating from the interface: look for a new version on GitHub, check, install, restart |
 | `tvh_aufnahmen/reception.py` | Reception history: per-minute measurement of the working tuners (SQLite) and recording errors per transponder |
 | `tvh_aufnahmen/marks.py` | Cut marks per recording, cut download, file name suggestions |
+| `tvh_aufnahmen/cutter.py` | Cut recordings according to the cut marks, in the background when nothing else is running |
 | `tvh_aufnahmen/ads.py` | Ad detection: comskip in the background, ad breaks per recording |
 | `tvh_aufnahmen/status.py` | Status page: tuners, running recordings and streams, computer |
 | `tvh_aufnahmen/thumbs.py` | Recording thumbnails via ffmpeg |

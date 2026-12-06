@@ -25,6 +25,7 @@ QUALITY = {'pass': None,
            'Mobil-sparsam': (360, '500k', 'veryfast')}
 AUDIO = {'pass': '160k', 'WLAN-Extern': '128k', 'Mobil': '96k', 'Mobil-sparsam': '64k'}
 ENCODES = threading.BoundedSemaphore(2)  # der Raspberry schafft kaum mehr als eine Umrechnung gleichzeitig
+STREAMS = {'n': 0, 'lock': threading.Lock()}  # laufende Wiedergaben (cutter.py schneidet nur, wenn keine läuft)
 SUBS = os.path.expanduser('~/.cache/tvh-aufnahmen/subs')  # Untertitel je Wiedergabe (WebVTT), nur solange sie läuft
 SUB_MAX = 7  # Videotext-Untertitel haben kein Ende: bis zum nächsten, höchstens so viele Sekunden
 
@@ -149,6 +150,8 @@ def stream(handler, src, video, teletext, quality, start=0, sid=None, busy=None)
     if encode and not ENCODES.acquire(blocking=False):
         raise ValueError(_('srv.too_many_encodes'))
     proc = None
+    with STREAMS['lock']:
+        STREAMS['n'] += 1
     try:
         proc = subprocess.Popen(ffmpeg_args(src, video, quality, start, subs), stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
@@ -169,6 +172,8 @@ def stream(handler, src, video, teletext, quality, start=0, sid=None, busy=None)
     except (BrokenPipeError, ConnectionResetError):
         pass  # Player geschlossen oder gespult
     finally:
+        with STREAMS['lock']:
+            STREAMS['n'] -= 1
         if proc and proc.poll() is None:
             proc.kill()
         if proc:

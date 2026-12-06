@@ -1,14 +1,22 @@
 // Schnittmarken einer Aufnahme (Beginn, Werbung von–bis, Ende): nur markiert, die Datei bleibt, wie sie ist.
 // Beim Abspielen und Herunterladen lässt sich wählen, ob sie gelten. Hat eine Aufnahme Schnittmarken, zählt die
 // automatisch erkannte Werbung für sie nicht mehr (siehe recBlocks).
-let MARKS={};
-async function loadMarks(){try{MARKS=await api('/api/marks-all')}catch(e){MARKS={}}}
+let MARKS={},CUT={queue:[],done:{},running:null};
+async function loadMarks(){try{[MARKS,CUT]=await Promise.all([api('/api/marks-all'),api('/api/cut-status')])}catch(e){}}
 // Was beim Abspielen übersprungen wird – wie skip_blocks in marks.py
 function markSkips(m,dur){const keep=[];let t=m.start||0;const stop=m.end||dur;
  for(const [a,b] of m.ads||[]){if(b<=t||a>=stop)continue;if(a>t+.5)keep.push([t,Math.min(a,stop)]);t=Math.max(t,b)}
  if(stop>t+.5)keep.push([t,stop]);const out=[];t=0;
  for(const [a,b] of keep){if(a>t+.5)out.push([t,a]);t=b}if(dur>t+.5)out.push([t,dur]);return out}
-const markTag=r=>MARKS[r.uuid]?`<br><span class="tag" title="${L('mk.tag_tip')}">✂ ${L('mk.tag')}</span>`:'';
+// Zustand des Schneidens im Hintergrund (cutter.py): wartet, läuft, fertig oder fehlgeschlagen
+const cutState=u=>CUT.running==u?'running':CUT.queue.some(q=>q.uuid==u)?'queued':CUT.done[u]?(CUT.done[u].ok?'ok':'failed'):'';
+function markTag(r){const st=cutState(r.uuid),d=CUT.done[r.uuid];
+ if(st=='running')return `<br><span class="tag idle">⏳ ✂ ${L('cut.running')}</span>`;
+ if(st=='queued')return `<br><span class="tag idle" title="${L('cut.queued_tip')}">✂ ${L('cut.queued')}</span>`;
+ if(st=='failed')return `<br><span class="tag" style="color:var(--bad)" title="${esc(d.error||'')}">✂ ${L('cut.failed')}</span>`;
+ if(st=='ok'&&!MARKS[r.uuid])return `<br><span class="tag ok" title="${L('cut.ok_tip',{mb:Math.round((d.saved||0)/1048576)})}">✂ ${L(
+  'cut.ok')}</span>`;
+ return MARKS[r.uuid]?`<br><span class="tag" title="${L('mk.tag_tip')}">✂ ${L('mk.tag')}</span>`:''}
 
 // ---------- Bearbeiten ----------
 // Standbild an der gewählten Stelle (vom Server), Schieber und Sprünge; Marken an der aktuellen Stelle setzen
@@ -30,9 +38,15 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
   onclick="mkSet('adA')">${L('mk.ad_start')}</button><button class="b warn" onclick="mkSet('adB')">${L('mk.ad_end')}</button><button
   class="b" onclick="mkSet('end')">⏹ ${L('mk.end')}</button></div>
  <div id="mklist"></div>
- <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>${MK.detected.length?
+ ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
+  'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
+ <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>
+  <button class="b sec" onclick="$('#mkcut').hidden=!$('#mkcut').hidden" title="${L('cut.btn_tip')}">✂ ${L('cut.btn')} …</button>${MK.detected.length?
   `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.detected',{n:MK.detected.length})}</button>`:''}
-  <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div>`);
+  <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div>
+ <div id="mkcut" class="alert" hidden style="margin-top:10px"><p style="margin:0 0 6px">${L('cut.hint')}</p>
+  <label class="chk"><input type="checkbox" id="mkkeep"> ${L('cut.keep')}</label>
+  <div class="bar" style="margin:8px 0 0"><button class="b bad" onclick="cutRequest()">✂ ${L('cut.go')}</button></div></div>`);
  mkGo(MK.t);mkList()}
 // Bild folgt der Position laufend, auch beim Ziehen des Schiebers: immer nur ein Bild zugleich laden, danach gleich
 // das zur inzwischen erreichten Stelle (ein Standbild dauert gut 0,2 s)
@@ -107,3 +121,12 @@ async function downloadDialog(uuid){let d;try{d=await api('/api/download-names?u
 function downloadGo(f,uuid){const cut=f.cut&&f.cut.value=='1';
  location.href=`/api/download?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}${cut?'&cut=1':''}`;
  $('#dlg').close();if(cut)msg(L('dl.cut_started'),true)}
+
+// ---------- Datei schneiden (im Hintergrund) ----------
+// Erst die Marken speichern, dann in die Warteschlange – geschnitten wird, wenn sonst nichts passiert
+async function cutRequest(){if(MK.open!=null)return msg(L('mk.open_q'));if(!MK.ads.length&&MK.start==null&&MK.end==null)return msg(L('cut.no_marks'));
+ try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:MK.start,end:MK.end,ads:MK.ads});MARKS[MK.uuid]=r.marks;
+  CUT=await api('/api/cut-request',{uuid:MK.uuid,keep:$('#mkkeep').checked});$('#dlg').close();
+  msg(L(CUT.idle?'cut.requested_now':'cut.requested'),true);if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}
+async function cutCancel(u){try{CUT=await api('/api/cut-cancel',{uuid:u});$('#dlg').close();msg(L('cut.cancelled'),true);
+ if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}

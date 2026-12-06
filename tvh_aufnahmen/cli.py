@@ -12,6 +12,7 @@ from .epg_archive import EpgArchive
 from .favorites import Favorites
 from .i18n import _
 from .jobs import Jobs
+from .cutter import Cutter
 from .marks import Marks
 from .posters import Posters
 from .seasons import Seasons
@@ -82,6 +83,7 @@ def main():
     app.reception = Reception()
     app.ads = Ads(app)
     app.marks = Marks(app)
+    app.cutter = Cutter(app)
     app.favorites = Favorites(app)
     app.teletext = TeletextService(lambda: app.tvh)
     app.updater = Updater(app)

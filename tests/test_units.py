@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, auth, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
+from tvh_aufnahmen import (ads, auth, cutter, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
                           settings_backup)
 from tvh_aufnahmen.config import App  # noqa: E402
 
@@ -407,6 +407,26 @@ class Schnittmarken(unittest.TestCase):
         film = marks.file_names({'title': 'Stirb langsam: Teil 1', 'subtitle': 'Action, USA 1988',
                                  'filename': '/x/a.ts'})
         self.assertEqual(film[0], 'Stirb langsam Teil 1 (1988).ts')  # Doppelpunkt geht in Dateinamen nicht
+
+    def test_schneiden_nur_in_ruhe(self):
+        """Geschnitten wird nur, wenn nichts läuft – Aufnahme, Fernsehen über TVHeadend, Wiedergabe."""
+        class FakeTvh:
+            subs, recs = [], []
+
+            def call(self, path, **kw):
+                return {'entries': self.subs if path == 'status/subscriptions' else self.recs}
+
+        class FakeApp:
+            tvh, ads = FakeTvh(), None
+        c = cutter.Cutter.__new__(cutter.Cutter)
+        c.app = FakeApp()
+        self.assertIsNone(c.idle_reason())
+        c.app.tvh.subs = [{'title': 'epggrab'}, {'title': 'scan'}]  # zählt nicht
+        self.assertIsNone(c.idle_reason())
+        c.app.tvh.subs = [{'title': 'Kodi'}]
+        self.assertEqual(c.idle_reason(), 'stream')
+        c.app.tvh.subs, c.app.tvh.recs = [], [{'sched_status': 'recording'}]
+        self.assertEqual(c.idle_reason(), 'rec')
 
 if __name__ == '__main__':
     unittest.main()

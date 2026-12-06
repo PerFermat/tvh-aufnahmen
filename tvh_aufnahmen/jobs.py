@@ -273,8 +273,8 @@ class Jobs:
         while True:
             time.sleep(60)
             for step in (self.check_cable, self.check_reminders, self.check_favorites, self.sample_reception,
-                         self.find_ads, self.archive_epg, self.maybe_backup, self.check_recordings, self.check_disk,
-                         self.check_update):
+                         self.find_ads, self.cut_recordings, self.archive_epg, self.maybe_backup, self.check_recordings,
+                         self.check_disk, self.check_update):
                 try:
                     step()
                 except Exception as e:  # ein Fehler darf die anderen Aufgaben nicht stoppen
@@ -284,6 +284,11 @@ class Jobs:
         updater = getattr(self.app, 'updater', None)
         if updater:
             updater.maybe_check()
+
+    def cut_recordings(self):
+        cutter = getattr(self.app, 'cutter', None)
+        if cutter:
+            cutter.step()
 
     def find_ads(self):
         ads = getattr(self.app, 'ads', None)
