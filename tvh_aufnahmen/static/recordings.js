@@ -86,6 +86,10 @@ function editRec(u){const row=$('#er-'+u);if(!row.hidden)return closeRec(u);
  <div class="wide muted">${L('common.file')}: ${esc(r.rel)}</div>
  <div class="wide" style="display:flex;gap:10px"><button class="b">${L('common.save')}</button>
   <button type="button" class="b sec" onclick="closeRec('${u}')">${L('common.close')}</button></div>
+ <div class="wide" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted">${L('rec.cut_section')}</span>
+  <button type="button" class="b sec" onclick="marksEdit('${u}')" title="${L('mk.btn_tip')}">✂ ${L('mk.btn')} …</button>
+  ${ADS&&ADS.available?(ADS.running==u||ADS.wanted.includes(u)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
+   `<button type="button" class="b sec" onclick="adScan('${u}')">${adOf(u)?L('ads.rescan'):L('ads.scan')}</button>`):''}</div>
  <label class="wide">${L('rec.replace')}<input type="file" accept="video/*,.ts,.mkv,.mp4,.m2ts,.mpg,.mpeg,.avi,.mov" id="up-${u}"></label>
  <div class="wide" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
   <button type="button" class="b sec" onclick="upload('${u}')">${L('rec.upload')}</button><span id="pr-${u}" class="muted"></span>

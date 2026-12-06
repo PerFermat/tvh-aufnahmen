@@ -1004,5 +1004,6 @@
   "srv.cut_length": "Die geschnittene Datei ist {got} s lang statt {want} s – das Original bleibt unverändert",
   "srv.n_cut_done": "✂ Geschnitten: {t}",
   "srv.n_cut_saved": "{mb} MB gespart",
-  "srv.n_cut_failed": "✂ Schneiden fehlgeschlagen: {t}"
+  "srv.n_cut_failed": "✂ Schneiden fehlgeschlagen: {t}",
+  "rec.cut_section": "Schneiden:"
 }

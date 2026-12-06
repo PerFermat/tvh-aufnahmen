@@ -1004,5 +1004,6 @@
   "srv.cut_length": "The cut file is {got} s long instead of {want} s – the original stays unchanged",
   "srv.n_cut_done": "✂ Cut: {t}",
   "srv.n_cut_saved": "{mb} MB saved",
-  "srv.n_cut_failed": "✂ Cutting failed: {t}"
+  "srv.n_cut_failed": "✂ Cutting failed: {t}",
+  "rec.cut_section": "Cutting:"
 }
