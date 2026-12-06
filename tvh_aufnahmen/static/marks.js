@@ -31,7 +31,7 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
  <div class="mkimgw" onclick="mkPlay()" title="${L('mk.play_click')}"><div class="mkpair">
-  <figure><img id="mkimgA" alt=""><figcaption id="mkcapA"></figcaption></figure>
+  <figure><img id="mkimgA" alt=""><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
   <figure><img id="mkimgB" alt=""><figcaption id="mkcapB"></figcaption></figure></div>
   <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
@@ -80,7 +80,7 @@ function mkGo(t,fromSlider){if(!MK)return;if(MKPLAY)mkStop(true);MK.t=Math.max(0
 async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t)+' ('+MK.t.toFixed(2)+' s)';
  $('#mkseek').value=MK.t;mkFrame()}
-// Zwei Bilder: links das Schlüsselbild an/vor der Position (dort wird geschnitten), rechts das nächste danach
+// Zwei Bilder: links das Schlüsselbild an/vor der Position, rechts das nächste danach – geschnitten wird dazwischen
 const mkClock=t=>hms(t)+'.'+String(Math.round(t%1*100)).padStart(2,'0');
 async function mkFrame(){const a=$('#mkimgA'),b=$('#mkimgB');if(!a||!MK||MKIMG.busy||MKIMG.shown===MK.t+MK.uuid)return;
  MKIMG.busy=true;const want=MK.t+MK.uuid,t=MK.t;$('#mkload').textContent=L('common.loading');
