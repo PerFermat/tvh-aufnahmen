@@ -1014,5 +1014,6 @@
   "dl.ready": "Done ({mb} MB)",
   "dl.replaced": "Recording cut and replaced – {mb} MB saved",
   "dl.now": "Download now ({mb} MB)",
-  "mk.key": "I-frame"
+  "mk.key": "I-frame",
+  "srv.cut_relink": "The Tvheadend entry could not be recreated with the new length – the recording is cut but still shows the old length"
 }

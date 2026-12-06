@@ -151,6 +151,7 @@ def make_handler(app):
         '/api/cut-cancel': lambda h, req: app.cutter.cancel(req.get('uuid')),
         '/api/cut-prepare': lambda h, req: app.cutter.prepare(req.get('uuid')),
         '/api/cut-apply': lambda h, req: app.cutter.apply(req.get('uuid'), req.get('keep')),
+        '/api/cut-fix-lengths': lambda h, req: app.cutter.fix_lengths(),
         '/api/fav-bulk': lambda h, req: app.favorites.bulk_update(req.get('ids'), req.get('fields')),
         '/api/fav-bulk-delete': lambda h, req: app.favorites.bulk_delete(req.get('ids')),
         '/api/ads-config': lambda h, req: app.ads.configure(req),

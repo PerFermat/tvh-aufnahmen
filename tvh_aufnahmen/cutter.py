@@ -21,6 +21,7 @@ from .files import file_exists
 from .i18n import _
 from .marks import keep_parts, part_cmd
 from .player import STREAMS
+from .recordings import create_entry
 from .tvh import entry_info, file_moved, running_recordings
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/schneiden.json')
@@ -129,7 +130,8 @@ class Cutter:
                 self.save()
                 return
             self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
-            self.state['done'][uuid] = dict(result, at=int(time.time()), title=job.get('title'))
+            # mit neuer Länge neu angelegt: der Eintrag hat jetzt eine andere uuid
+            self.state['done'][result.get('uuid') or uuid] = dict(result, at=int(time.time()), title=job.get('title'))
             self.save()
         if result.get('ok'):
             self.app.jobs.notify(_('srv.n_cut_done', t=job.get('title') or ''), _('srv.n_cut_saved', mb=round(
@@ -224,7 +226,75 @@ class Cutter:
                 break
             file_moved(self.app.tvh, cur, dst)
         self.after(uuid)
-        return {'ok': True, 'saved': pl['size'] - os.path.getsize(dst), 'kept': pl['want']}
+        res = {'ok': True, 'saved': pl['size'] - os.path.getsize(dst), 'kept': pl['want']}
+        try:
+            new = self.set_length(uuid, pl['want'])
+            if new:
+                res['uuid'] = new
+        except (OSError, ValueError) as e:
+            res['length_error'] = str(e)
+        return res
+
+    def fix_lengths(self):
+        """Für schon geschnittene Aufnahmen (vor dieser Funktion) die Länge in TVHeadend nachtragen."""
+        fixed, failed = [], []
+        with self.lock:
+            done = dict(self.state['done'])
+        for uuid, d in done.items():
+            if not d.get('ok') or not d.get('kept'):
+                continue
+            try:
+                new = self.set_length(uuid, d['kept'])
+            except (OSError, ValueError) as e:
+                failed.append({'title': d.get('title'), 'error': str(e)})
+                continue
+            if new:
+                with self.lock:
+                    self.state['done'][new] = dict(self.state['done'].pop(uuid, d), uuid=new)
+                    self.save()
+                fixed.append(d.get('title'))
+        return {'fixed': fixed, 'failed': failed}
+
+    def set_length(self, uuid, seconds):
+        """Die neue Länge in TVHeadend eintragen, damit Kodi & Co. sie anzeigen. Bei einer fertigen Aufnahme lässt
+        TVHeadend Beginn und Ende nicht mehr ändern – der Eintrag wird deshalb mit denselben Angaben und der neuen
+        Länge neu angelegt. Damit TVHeadend beim Löschen des alten Eintrags die Datei nicht mitlöscht, zeigt dieser
+        vorher auf einen zweiten Namen (harter Link) derselben Datei; gelöscht wird nur dieser Name.
+        Gibt die neue uuid zurück (oder None, wenn die Länge schon passt)."""
+        e = entry_info(self.app.tvh, uuid)
+        fn, start = e.get('filename'), int(e.get('start') or 0)
+        if not file_exists(fn) or abs((int(e.get('stop') or 0) - start) - seconds) < 30:
+            return None
+        alias = os.path.join(os.path.dirname(fn), '.tvha-alt-%s%s' % (uuid, os.path.splitext(fn)[1]))
+        os.link(fn, alias)
+        try:
+            file_moved(self.app.tvh, fn, alias)
+            if entry_info(self.app.tvh, uuid).get('filename') != alias:
+                raise ValueError(_('srv.cut_relink'))
+            conf = {k: e[k] for k in ('title', 'subtitle', 'description', 'summary', 'channel', 'channelname',
+                                      'comment', 'pri', 'retention', 'removal', 'owner', 'creator', 'config_name',
+                                      'episode_disp') if e.get(k) not in (None, '', {}, [])}
+            conf.update(enabled=True, start=start, stop=start + int(round(seconds)), start_extra=0, stop_extra=0,
+                        files=[{'filename': fn}])
+            new = create_entry(self.app.tvh, conf)
+            if not new:
+                raise ValueError(_('srv.cut_relink'))
+        except Exception:
+            try:  # alles zurück: der alte Eintrag zeigt wieder auf die Datei
+                file_moved(self.app.tvh, alias, fn)
+            finally:
+                os.remove(alias)
+            raise
+        self.app.tvh.call('idnode/save', node=json.dumps({'uuid': new, 'playcount': e.get('playcount') or 0,
+                                                         'playposition': 0}))
+        self.app.tvh.call('idnode/delete', uuid=uuid)  # löscht nur den zweiten Namen
+        for _i in range(10):
+            if not os.path.exists(alias):
+                break
+            time.sleep(0.5)
+        if os.path.exists(alias):
+            os.remove(alias)
+        return new
 
     def cut(self, uuid, keep, stop):
         """Im Hintergrund schneiden; None = abgebrochen, weil etwas los war (später neu), sonst {'ok': …}."""
@@ -298,10 +368,10 @@ class Cutter:
         p = self.prep.pop(uuid)
         with self.lock:
             self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
+        title = entry_info(self.app.tvh, uuid).get('disp_title') or ''
         res = self.install(uuid, p['plan'], path, keep)
         with self.lock:
-            self.state['done'][uuid] = dict(res, at=int(time.time()), title=entry_info(self.app.tvh, uuid).get(
-                'disp_title') or '')
+            self.state['done'][res.get('uuid') or uuid] = dict(res, at=int(time.time()), title=title)
             self.save()
         return res
 

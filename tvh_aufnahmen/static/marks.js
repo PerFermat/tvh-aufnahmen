@@ -152,7 +152,8 @@ async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
  if(mode=='1'){btn.outerHTML=`<a class="b" id="dlgo" style="text-decoration:none" href="${href}&cut=1" download
   onclick="setTimeout(()=>$('#dlg').close(),800)">⤓ ${L('dl.now',{mb:Math.round(st.size/1048576)})}</a>`;return}
  try{const r=await api('/api/cut-apply',{uuid,keep:f.keep.checked});delete MARKS[uuid];$('#dlg').close();
-  msg(L('dl.replaced',{mb:Math.round((r.saved||0)/1048576)}),true);await loadMarks();if(cur=='rec')fillRecordings()}
+  msg(L('dl.replaced',{mb:Math.round((r.saved||0)/1048576)})+(r.length_error?'\n'+r.length_error:''),!r.length_error);
+  await loadMarks();if(cur=='rec')await load()}  // neu geladen: der Eintrag hat jetzt eine andere uuid
  catch(e){btn.disabled=false;msg(e.message)}}
 // ---------- Datei schneiden (im Hintergrund) ----------
 // Erst die Marken speichern, dann in die Warteschlange – geschnitten wird, wenn sonst nichts passiert

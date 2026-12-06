@@ -1014,5 +1014,6 @@
   "dl.ready": "Fertig ({mb} MB)",
   "dl.replaced": "Aufnahme geschnitten und ersetzt – {mb} MB gespart",
   "dl.now": "Jetzt herunterladen ({mb} MB)",
-  "mk.key": "I-Bild"
+  "mk.key": "I-Bild",
+  "srv.cut_relink": "TVHeadend-Eintrag ließ sich nicht mit der neuen Länge anlegen – die Aufnahme ist geschnitten, zeigt aber noch die alte Länge"
 }
