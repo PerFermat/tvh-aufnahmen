@@ -977,5 +977,10 @@
   "srv.marks_order": "Das Ende muss nach dem Beginn liegen",
   "srv.marks_ad": "Ungültiger Werbeblock",
   "srv.marks_overlap": "Werbeblöcke überschneiden sich",
-  "srv.cut_failed": "Die geschnittene Fassung ließ sich nicht erzeugen"
+  "srv.cut_failed": "Die geschnittene Fassung ließ sich nicht erzeugen",
+  "mk.selected": "Ausgewählt: Werbung {a} – {b}. „Werbung beginnt“ bzw. „Werbung endet“ ändern jetzt diesen Block.",
+  "mk.unselect": "Auswahl aufheben",
+  "mk.pick_hint": "Zum Ändern eines Werbeblocks auf seine Zeit klicken.",
+  "mk.bad_ad": "Die Werbung muss enden, nachdem sie beginnt.",
+  "mk.overlap": "Der Block würde einen anderen Werbeblock überschneiden."
 }

@@ -16,7 +16,7 @@ let MK=null;
 async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
-  open:null,detected:d.detected||[],saved:JSON.stringify(m)};
+  open:null,sel:null,detected:d.detected||[],saved:JSON.stringify(m)};
  dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
  <div class="mkimgw"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span></div>
@@ -37,7 +37,13 @@ function mkGo(t,slow){if(!MK)return;MK.t=Math.max(0,Math.min(MK.dur-1,Math.round
  if(!slow)$('#mkseek').value=MK.t;clearTimeout(MKTIMER);MKTIMER=setTimeout(()=>{const img=$('#mkimg');if(!img)return;
   $('#mkload').textContent=L('common.loading');img.onload=img.onerror=()=>{if($('#mkload'))$('#mkload').textContent=''};
   img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${MK.t}`},slow?300:50)}
+// Ist ein Werbeblock ausgewählt (Klick auf seine Zeit in der Liste), ändern „Werbung beginnt/endet“ diesen Block,
+// statt einen neuen anzulegen – z. B. um übernommene Werbung genauer zu setzen
 function mkSet(what){const t=MK.t;
+ if((what=='adA'||what=='adB')&&MK.sel!=null){const [a,b]=MK.ads[MK.sel],n=what=='adA'?[t,b]:[a,t];
+  if(n[1]<=n[0])return msg(L('mk.bad_ad'));
+  if(MK.ads.some(([x,y],i)=>i!=MK.sel&&x<n[1]&&y>n[0]))return msg(L('mk.overlap'));
+  MK.ads[MK.sel]=n;MK.ads.sort((x,y)=>x[0]-y[0]);MK.sel=MK.ads.indexOf(n);return mkList()}
  if(what=='start')MK.start=t;else if(what=='end')MK.end=t;
  else if(what=='adA')MK.open=t;
  else{if(MK.open==null||MK.open>=t)return msg(L('mk.need_ad_start'));
@@ -45,22 +51,27 @@ function mkSet(what){const t=MK.t;
  if(MK.start!=null&&MK.end!=null&&MK.end<=MK.start){msg(L('mk.bad_order'));if(what=='start')MK.start=null;else MK.end=null}
  mkList()}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
- else MK.ads.splice(i,1);mkList()}
+ else{MK.ads.splice(i,1);MK.sel=null}mkList()}
+function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkGo(t);mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
 // Liste der Marken und die Zeitleiste: was übersprungen wird, rot
 function mkList(){const rows=[];
  if(MK.start!=null)rows.push([MK.start,'⏵ '+L('mk.start'),'start']);
- MK.ads.forEach(([a,b],i)=>rows.push([a,`📺 ${L('mk.ad')} ${hms(a)} – ${hms(b)} (${hms(b-a)})`,'ad',i]));
+ MK.ads.forEach(([a,b],i)=>rows.push([a,`📺 ${L('mk.ad')} <a onclick="mkPick(${i},${a})">${hms(a)}</a> – <a onclick="mkPick(${i},${
+  b})">${hms(b)}</a> (${hms(b-a)})`,'ad',i]));
  if(MK.open!=null)rows.push([MK.open,`📺 ${L('mk.ad_open')}`,'open']);
  if(MK.end!=null)rows.push([MK.end,'⏹ '+L('mk.end'),'end']);
  rows.sort((x,y)=>x[0]-y[0]);
- $('#mklist').innerHTML=rows.length?`<table class="mktab">${rows.map(([t,label,k,i])=>`<tr><td><a onclick="mkGo(${t})">${hms(
+ const sel=MK.sel!=null&&MK.ads[MK.sel];
+ $('#mklist').innerHTML=(sel?`<p class="mksel">${L('mk.selected',{a:hms(sel[0]),b:hms(sel[1])})} <button class="b sec sm"
+  onclick="MK.sel=null;mkList()">${L('mk.unselect')}</button></p>`:'')+(rows.length?`<table class="mktab">${rows.map(([t,label,k,
+  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkGo(${t})`}">${hms(
   t)}</a></td><td>${label}</td><td style="text-align:right"><button class="b sec sm" onclick="mkDel('${k}',${i??0})">✕</button></td></tr>`).join(
-  '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(MK,MK.dur).reduce((n,[a,b])=>n+b-a,0))})}</p>`:
-  `<p class="muted small">${L('mk.none')}</p>`;
+  '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(MK,MK.dur).reduce((n,[a,b])=>n+b-a,0))})}${
+  MK.ads.length&&!sel?' '+L('mk.pick_hint'):''}</p>`:`<p class="muted small">${L('mk.none')}</p>`);
  const bar=$('#mkbar');bar.querySelectorAll('.admark').forEach(x=>x.remove());
  bar.insertAdjacentHTML('afterbegin',markSkips(MK,MK.dur).map(([x,y])=>`<i class="admark" style="left:${(x/MK.dur*100).toFixed(
   2)}%;width:${Math.max(.3,(y-x)/MK.dur*100).toFixed(2)}%"></i>`).join(''))}
-function mkDetected(){if(MK.ads.length&&!confirm(L('mk.detected_q')))return;MK.ads=MK.detected.map(x=>[...x]);mkList()}
+function mkDetected(){if(MK.ads.length&&!confirm(L('mk.detected_q')))return;MK.ads=MK.detected.map(x=>[...x]);MK.sel=null;mkList()}
 async function mkSave(){if(MK.open!=null&&!confirm(L('mk.open_q')))return;
  try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:MK.start,end:MK.end,ads:MK.ads});
   if(r.marks)MARKS[MK.uuid]=r.marks;else delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.saved'),true);
