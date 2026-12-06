@@ -383,9 +383,7 @@
   "scan.stale_instead": "Empfangen über",
   "scan.stale_since": "angelegt {d}",
   "scan.stale_none": "keine Kopie hat Empfang oder Dienste – das Signal wird nicht mehr gesendet",
-  "scan.stale_delete": "Ausgewählte entfernen",
-  "scan.stale_confirm": "{n} veraltete Transponder-Einträge samt ihrer Dienste aus TVHeadend entfernen? An ihnen hängen keine Sender.",
-  "scan.stale_deleted": "{n} Transponder-Einträge entfernt",
+  "scan.stale_confirm": "{n} veraltete Transponder-Einträge in TVHeadend deaktivieren? An ihnen hängen keine Sender. Deaktivieren statt löschen: Sonst legt die automatische Netzwerkerkennung sie wieder an.",
   "scan.snap_wait": "Bild folgt …",
   "scan.snap_none": "kein Bild",
   "scan.snap_at": "Standbild von {t}",
@@ -924,5 +922,7 @@
   "bk.set_done": "Einstellungen vom {d} wiederhergestellt ({n} Favoriten).",
   "bk.set_bad": "Die Datei lässt sich nicht lesen.",
   "srv.settings_bad": "Das ist keine Einstellungs-Sicherung von tvh-aufnahmen.",
-  "srv.settings_read": "Sicherung nicht lesbar: {err}"
+  "srv.settings_read": "Sicherung nicht lesbar: {err}",
+  "scan.stale_disable": "Ausgewählte deaktivieren",
+  "scan.stale_disabled": "{n} Transponder-Einträge deaktiviert"
 }

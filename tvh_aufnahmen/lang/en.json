@@ -383,9 +383,7 @@
   "scan.stale_instead": "Received via",
   "scan.stale_since": "created {d}",
   "scan.stale_none": "no copy has reception or services – the signal is no longer broadcast",
-  "scan.stale_delete": "Remove selected",
-  "scan.stale_confirm": "Remove {n} outdated transponder entries and their services from TVHeadend? No channels belong to them.",
-  "scan.stale_deleted": "{n} transponder entries removed",
+  "scan.stale_confirm": "Disable {n} outdated transponder entries in TVHeadend? No channels belong to them. Disabling instead of deleting: otherwise network discovery creates them again.",
   "scan.snap_wait": "image follows …",
   "scan.snap_none": "no image",
   "scan.snap_at": "Still image from {t}",
@@ -924,5 +922,7 @@
   "bk.set_done": "Settings from {d} restored ({n} favourites).",
   "bk.set_bad": "The file can't be read.",
   "srv.settings_bad": "This is not a tvh-aufnahmen settings backup.",
-  "srv.settings_read": "Backup not readable: {err}"
+  "srv.settings_read": "Backup not readable: {err}",
+  "scan.stale_disable": "Disable selected",
+  "scan.stale_disabled": "{n} transponder entries disabled"
 }

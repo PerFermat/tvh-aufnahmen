@@ -136,6 +136,32 @@ class Kennungen(unittest.TestCase):
         self.assertEqual(epg.load_event(FakeTvh(), FakeArchive(), 376403, 'crime', 2)['title'], 'Sea Patrol')
 
 
+class VeralteteTransponder(unittest.TestCase):
+    """Kopien ohne Empfang: deaktivieren statt löschen (die Netzwerkerkennung legt sie sonst neu an)."""
+    def test_deaktivieren(self):
+        class FakeTvh:
+            def __init__(self):
+                self.saved = []
+                self.muxes = [
+                    {'uuid': 'gut', 'name': '12343.5H', 'onid': 1, 'tsid': 1097, 'scan_result': 1, 'num_svc': 11,
+                     'num_chn': 1, 'enabled': 1},
+                    {'uuid': 'kopie', 'name': '12343.5H', 'onid': 1, 'tsid': 1097, 'scan_result': 2, 'num_svc': 0,
+                     'num_chn': 0, 'enabled': 1}]
+
+            def call(self, path, **kw):
+                if path == 'idnode/save':
+                    node = json.loads(kw['node'])
+                    self.saved.append(node)
+                    next(m for m in self.muxes if m['uuid'] == node['uuid'])['enabled'] = node['enabled']
+                    return {}
+                return {'entries': self.muxes}
+        tvh = FakeTvh()
+        self.assertEqual([m['uuid'] for g in scan.stale_muxes(tvh)['groups'] for m in g['stale']], ['kopie'])
+        self.assertEqual(scan.disable_muxes(tvh, ['kopie', 'gut'])['disabled'], ['12343.5H'])
+        self.assertEqual(tvh.saved, [{'uuid': 'kopie', 'enabled': 0}])  # der gute bleibt unberührt
+        self.assertEqual(scan.stale_muxes(tvh)['groups'], [])  # deaktiviert = nicht mehr veraltet
+
+
 class Favoriten(unittest.TestCase):
     """Abgleich der Stichwörter: ganzes Wort oder regulärer Ausdruck."""
     @staticmethod

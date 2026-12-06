@@ -18,7 +18,7 @@ from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
-from .scan import (delete_muxes, scan_add, scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start,
+from .scan import (disable_muxes, scan_add, scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start,
                    scan_status, stale_muxes)
 from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
                        upcoming_enable, upcoming_load, upcoming_save)
@@ -120,7 +120,7 @@ def make_handler(app):
         '/api/scan-cancel': lambda h, req: scan_cancel(app.tvh),
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
         '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
-        '/api/scan-mux-delete': lambda h, req: delete_muxes(app.tvh, req.get('uuids') or []),
+        '/api/scan-mux-disable': lambda h, req: disable_muxes(app.tvh, req.get('uuids') or []),
         '/api/cable-start': lambda h, req: cable.start(app.tvh, req),
         '/api/cable-cancel': lambda h, req: cable.cancel(app.tvh),
         '/api/cable-clear': lambda h, req: cable.clear(),

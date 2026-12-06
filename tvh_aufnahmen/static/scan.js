@@ -126,10 +126,10 @@ async function scanStale(){let r;try{r=await api('/api/scan-stale')}catch(e){ret
  ${r.groups.flatMap(g=>g.stale.map(m=>`<tr><td><input type="checkbox" class="sst" value="${m.uuid}" checked></td><td><b>${esc(m.name)}</b><br><span class="muted small">TSID ${g.tsid} · ${L('scan.stale_since',{d:m.created?new Date(m.created*1000).toLocaleDateString(LOCALE):'?'})}</span></td>
   <td>${par(m)}</td><td>${m.services}</td>
   <td>${g.good.length?g.good.map(x=>`<b>${esc(x.name)}</b> <span class="muted">${par(x)}</span>`).join('<br>'):`<span class="muted">${L('scan.stale_none')}</span>`}</td></tr>`)).join('')}</tbody></table>
- <div class="bar" style="margin-top:8px"><button class="b bad" onclick="scanStaleDel()">${L('scan.stale_delete')}</button></div></details>`}
-async function scanStaleDel(){const uuids=[...document.querySelectorAll('.sst:checked')].map(c=>c.value);if(!uuids.length)return msg(L('common.nothing_selected'));
+ <div class="bar" style="margin-top:8px"><button class="b bad" onclick="scanStaleOff()">${L('scan.stale_disable')}</button></div></details>`}
+async function scanStaleOff(){const uuids=[...document.querySelectorAll('.sst:checked')].map(c=>c.value);if(!uuids.length)return msg(L('common.nothing_selected'));
  if(!confirm(L('scan.stale_confirm',{n:uuids.length})))return;
- try{const r=await api('/api/scan-mux-delete',{uuids});msg(L('scan.stale_deleted',{n:r.deleted.length}),true);scanStale()}catch(e){msg(e.message)}}
+ try{const r=await api('/api/scan-mux-disable',{uuids});msg(L('scan.stale_disabled',{n:r.disabled.length}),true);scanStale()}catch(e){msg(e.message)}}
 // ---------- Standbilder ----------
 // Nur im Hintergrund: Platzhalter sofort, Bilder einzeln nacheinander und nur für sichtbare Zeilen, jede Minute
 // erneuert, solange der Reiter offen ist. Die Seite bleibt ohne Bilder voll bedienbar.

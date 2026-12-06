@@ -291,7 +291,8 @@ def stale_muxes(tvh):
     """Veraltete Transponder-Einträge: Kopien desselben Signals (gleiche ONID/TSID), an denen kein Sender hängt
     und bei denen der Suchlauf fehlschlägt – meist alte Einträge mit überholter Frequenz, Symbolrate oder
     Modulation, während eine andere Kopie das Signal empfängt. Sie erzeugen nur „Ohne Empfang“-Meldungen.
-    Haben alle Kopien eines Signals weder Empfang noch Dienste, gelten sie alle als veraltet."""
+    Haben alle Kopien eines Signals weder Empfang noch Dienste, gelten sie alle als veraltet.
+    Schon deaktivierte Einträge zählen nicht mehr (siehe disable_muxes)."""
     muxes = grid(tvh, 'mpegts/mux/grid')
     groups = {}
     for m in muxes:
@@ -306,7 +307,7 @@ def stale_muxes(tvh):
         if len(ms) < 2:
             continue
         good = [m for m in ms if m.get('scan_result') == 1]
-        dead = [m for m in ms if m.get('scan_result') != 1 and not m.get('num_chn')]
+        dead = [m for m in ms if m.get('scan_result') != 1 and not m.get('num_chn') and m.get('enabled', 1) == 1]
         if not good and any(m.get('num_svc') for m in ms):
             continue  # kein Empfang, aber Dienste – vielleicht nur gerade gestört; nicht anfassen
         if dead:
@@ -315,12 +316,15 @@ def stale_muxes(tvh):
     return {'groups': out}
 
 
-def delete_muxes(tvh, uuids):
-    """Löscht nur Einträge, die stale_muxes noch als veraltet meldet (keine Sender) – samt ihrer Dienste."""
+def disable_muxes(tvh, uuids):
+    """Deaktiviert Einträge, die stale_muxes noch als veraltet meldet (keine Sender). Nicht löschen: Ist im
+    Netzwerk die automatische Erkennung an, legt TVHeadend einen gelöschten Eintrag neu an, sobald es die
+    Senderliste des Netzes (NIT) wieder liest – dort steht das Signal oft noch mit den alten Werten. Einen
+    deaktivierten Eintrag findet es dort wieder und lässt ihn in Ruhe; abgestimmt wird er nie mehr."""
     allowed = {m['uuid']: m['name'] for g in stale_muxes(tvh)['groups'] for m in g['stale']}
-    deleted = []
+    done = []
     for u in uuids:
         if u in allowed:
-            tvh.call('idnode/delete', uuid=u)
-            deleted.append(allowed[u])
-    return {'deleted': deleted}
+            tvh.call('idnode/save', node=json.dumps({'uuid': u, 'enabled': 0}))
+            done.append(allowed[u])
+    return {'disabled': done}
