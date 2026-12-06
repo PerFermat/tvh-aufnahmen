@@ -1,0 +1,211 @@
+"""Schnittmarken einer Aufnahme: Beginn und Ende der Sendung und Werbeblöcke – nur markiert, die Datei bleibt
+unverändert. Beim Abspielen und Herunterladen lässt sich wählen, ob sie gelten.
+
+Hat eine Aufnahme Schnittmarken, gelten nur diese – die automatisch erkannte Werbung (ads.py) wird für sie
+nicht mehr berücksichtigt. Zeiten in Sekunden ab Dateianfang (wie bei comskip und beim Abspielen).
+Gespeichert in der Konfiguration („marks“, je Aufnahme-UUID) – damit sind sie in der Einstellungssicherung dabei.
+
+Geschnitten wird erst beim Herunterladen: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die
+Schnitte liegen damit auf dem Schlüsselbild davor) und reicht sie als ein MPEG-TS direkt an den Browser durch."""
+import os
+import re
+import subprocess
+import time
+
+from .ads import probe
+from .files import file_exists
+from .i18n import _
+from .posters import EPG_YEAR
+from .seasons import episode_name
+from .tvh import entry_info
+
+MAX_ADS = 50
+
+
+def clean(req, duration=0):
+    """Schnittmarken prüfen: start/end (oder None), ads als [[Beginn, Ende], …] – sortiert, ohne Überlappung."""
+    def num(v):
+        if v in (None, ''):
+            return None
+        v = float(v)
+        if v < 0 or (duration and v > duration + 5):
+            raise ValueError(_('srv.marks_range'))
+        return round(v, 2)
+    start, end = num(req.get('start')), num(req.get('end'))
+    if start is not None and end is not None and end <= start:
+        raise ValueError(_('srv.marks_order'))
+    ads = []
+    for pair in req.get('ads') or []:
+        a, b = num(pair[0]), num(pair[1])
+        if a is None or b is None or b <= a:
+            raise ValueError(_('srv.marks_ad'))
+        ads.append([a, b])
+    ads.sort()
+    for (a1, b1), (a2, b2) in zip(ads, ads[1:]):
+        if a2 < b1:
+            raise ValueError(_('srv.marks_overlap'))
+    if len(ads) > MAX_ADS:
+        raise ValueError(_('srv.marks_ad'))
+    return {'start': start, 'end': end, 'ads': ads}
+
+
+def keep_parts(marks, duration):
+    """Teile, die übrig bleiben: von Beginn bis Ende ohne die Werbeblöcke, als [[von, bis], …]."""
+    t, stop = marks.get('start') or 0.0, marks.get('end') or duration
+    out = []
+    for a, b in marks.get('ads') or []:
+        if b <= t or a >= stop:
+            continue
+        if a > t + 0.5:
+            out.append([t, min(a, stop)])
+        t = max(t, b)
+    if stop > t + 0.5:
+        out.append([t, stop])
+    return out
+
+
+def skip_blocks(marks, duration):
+    """Was beim Abspielen übersprungen wird: alles außer keep_parts (vor dem Beginn, Werbung, nach dem Ende)."""
+    out, t = [], 0.0
+    for a, b in keep_parts(marks, duration):
+        if a > t + 0.5:
+            out.append([round(t, 2), round(a, 2)])
+        t = b
+    if duration and duration > t + 0.5:
+        out.append([round(t, 2), round(duration, 2)])
+    return out
+
+
+class Marks:
+    def __init__(self, app):
+        self.app = app
+
+    def all(self):
+        return dict(self.app.cfg.get('marks') or {})
+
+    def get(self, uuid):
+        return self.all().get(uuid)
+
+    def save(self, uuid, req, duration=0):
+        if not re.fullmatch(r'[0-9a-f]{32}', uuid or ''):
+            raise ValueError(_('srv.bad_id'))
+        m = clean(req, duration)
+        allm = self.all()
+        if m['start'] is None and m['end'] is None and not m['ads']:
+            allm.pop(uuid, None)  # nichts mehr markiert = wie ohne Bearbeitung
+        else:
+            allm[uuid] = m
+        self.app.change(marks=allm)
+        return {'marks': allm.get(uuid)}
+
+    def delete(self, uuid):
+        allm = self.all()
+        allm.pop(uuid, None)
+        self.app.change(marks=allm)
+        return {'marks': None}
+
+
+def part_cmd(fn, a, b, offset):
+    """ffmpeg für einen Teil: ab a (vor der Eingabe = schnell, ab dem Schlüsselbild davor) bis b, ohne Neukodieren,
+    nur Bild, Ton und Untertitel (DVB-Aufnahmen haben z. B. noch einen EPG-Datenstrom, den ffmpeg nicht
+    kopieren kann). Die Zeitstempel laufen über alle Teile fort (offset), damit Spieler die Datei als ein Stück
+    sehen und darin springen können."""
+    return ['nice', '-n', '10', 'ffmpeg', '-v', 'error', '-ss', '%.3f' % a, '-i', fn, '-t', '%.3f' % (b - a),
+            '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', '-output_ts_offset', '%.3f' % offset,
+            '-f', 'mpegts', 'pipe:1']
+
+
+def cut_stream(handler, fn, parts, name):
+    """Geschnittene Fassung erzeugen und direkt an den Browser durchreichen (ohne Länge, ohne Fortsetzen):
+    die Teile nacheinander als MPEG-TS – das lässt sich einfach aneinanderhängen."""
+    if not parts:
+        raise ValueError(_('srv.cut_failed'))
+    sent, offset = False, 0.0
+    try:
+        for a, b in parts:
+            proc = subprocess.Popen(part_cmd(fn, a, b, offset), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            try:
+                while True:
+                    chunk = proc.stdout.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    if not sent:
+                        handler.send_file_headers(name, 'application/octet-stream')
+                        sent = True
+                    handler.wfile.write(chunk)
+            finally:
+                proc.kill()
+                proc.wait()
+            offset += b - a
+    except (BrokenPipeError, ConnectionResetError):
+        return  # Download im Browser abgebrochen
+    if not sent:
+        raise ValueError(_('srv.cut_failed'))
+
+
+def frame(fn, t, out):
+    """Standbild der Aufnahme bei Sekunde t (für das Setzen der Marken), 640 Pixel breit."""
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.2f' % max(0.0, t), '-i', fn, '-frames:v', '1',
+                        '-vf', 'yadif,scale=640:-2', '-q:v', '4', out], capture_output=True, timeout=30)
+    return out if r.returncode == 0 and os.path.getsize(out) else None
+
+
+def safe_name(s):
+    """Für Dateinamen: keine Pfad- oder Sonderzeichen, Leerraum zusammengefasst."""
+    return re.sub(r'\s+', ' ', re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', s or '')).strip(' .')
+
+
+def file_names(rec, se=None):
+    """Vorschläge für den Dateinamen beim Herunterladen, der beste zuerst. rec: Felder der Aufnahme
+    (title, subtitle, description, channel, start, filename), se: (Staffel, Folge) oder None."""
+    title = (rec.get('title') or '').strip()
+    ep = episode_name({'title': title, 'subtitle': rec.get('subtitle')})
+    day = time.strftime('%Y-%m-%d', time.localtime(rec.get('start') or time.time()))
+    m = EPG_YEAR.search((rec.get('subtitle') or '') + '\n' + (rec.get('description') or ''))
+    year = m.group(1) if m else ''
+    ext = os.path.splitext(rec.get('filename') or '')[1] or '.ts'
+    names = []
+    if se:
+        code = 'S%02dE%02d' % tuple(se)
+        names += ['%s - %s - %s' % (code, title, ep) if ep else '%s - %s' % (code, title),
+                  '%s - %s - %s' % (title, code, ep) if ep else '%s - %s' % (title, code),
+                  '%s %s' % (title, code)]
+    elif ep:
+        names += ['%s - %s' % (title, ep), '%s - %s - %s' % (title, day, ep)]
+    if year and not se and not ep:  # Film: Titel (Jahr)
+        names.append('%s (%s)' % (title, year))
+    names += ['%s - %s' % (title, day), '%s - %s - %s' % (title, rec.get('channel') or '', day)]
+    names.append(os.path.splitext(os.path.basename(rec.get('filename') or ''))[0])
+    out = []
+    for n in names:
+        n = safe_name(n)
+        if n and n + ext not in out:
+            out.append(n + ext)
+    return out
+
+
+def rec_file(app, uuid):
+    e = entry_info(app.tvh, uuid)
+    if not file_exists(e.get('filename')):
+        raise ValueError(_('srv.file_not_found'))
+    return e
+
+
+def marks_info(app, uuid):
+    """Für den Bearbeiten-Dialog: gespeicherte Marken, Länge der Datei und die automatisch erkannte Werbung
+    (nur als Vorschlag zum Übernehmen)."""
+    e = rec_file(app, uuid)
+    r = app.ads.results.get(uuid) if getattr(app, 'ads', None) else None
+    return {'marks': app.marks.get(uuid), 'duration': round(probe(e['filename'])[0], 2),
+            'detected': app.ads.blocks(r) if r else []}
+
+
+def download_names(app, uuid):
+    e = rec_file(app, uuid)
+    rec = {'title': e.get('disp_title'), 'subtitle': e.get('disp_subtitle'), 'description': e.get('disp_description'),
+           'channel': e.get('channelname'), 'start': e.get('start'), 'filename': e.get('filename')}
+    m = re.search(r'(\d+)\D+(\d+)', e.get('episode_disp') or '')  # Staffel/Folge aus TVHeadend
+    se = (int(m.group(1)), int(m.group(2))) if m else None
+    if not se and getattr(app, 'seasons', None):
+        se = app.seasons.episode(rec, want=True, urgent=True)
+    return {'names': file_names(rec, se), 'marks': bool(app.marks.get(uuid))}

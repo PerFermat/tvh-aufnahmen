@@ -185,16 +185,20 @@ class Ads:
                 self.proc = None
 
     def cuts(self, uuid):
-        """Teile ohne Werbung für Avidemux – mit dem aktuellen Zeitversatz, Schnitte auf Schlüsselbildern."""
+        """Teile ohne Werbung für Avidemux – mit dem aktuellen Zeitversatz, Schnitte auf Schlüsselbildern.
+        Hat die Aufnahme Schnittmarken (marks.py), gelten nur diese."""
+        from .marks import skip_blocks  # marks braucht dieses Modul selbst
         r = self.results.get(uuid)
-        if not r:
+        m = self.app.marks.get(uuid) if getattr(self.app, 'marks', None) else None
+        if not r and not m:
             raise ValueError(_('srv.ads_none'))
         fn = (self.app.tvh.call('idnode/load', uuid=uuid).get('entries') or [{}])[0]
         fn = next((p.get('value') for p in fn.get('params', []) if p['id'] == 'filename'), '')
         if not os.path.isfile(fn or ''):
             raise ValueError(_('srv.file_not_found'))
         duration, offset, base = probe(fn)
-        return {'cuts': cut_list(fn, self.blocks(r), duration, offset, base)}
+        blocks = skip_blocks(m, duration) if m else self.blocks(r)
+        return {'cuts': cut_list(fn, blocks, duration, offset, base)}
 
     def request(self, uuid):
         if self.settings()['mode'] == 'off':

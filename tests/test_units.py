@@ -10,7 +10,8 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import ads, auth, epg, favorites, posters, reception, scan, seasons, settings_backup  # noqa: E402
+from tvh_aufnahmen import (ads, auth, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
+                          settings_backup)
 from tvh_aufnahmen.config import App  # noqa: E402
 
 
@@ -374,6 +375,38 @@ class Einstellungssicherung(unittest.TestCase):
         r = fav.import_data(data, 'replace')
         self.assertEqual(len(app.cfg['favorites']['items']), 3)
 
+
+
+class Schnittmarken(unittest.TestCase):
+    """Beginn, Werbung, Ende: was übrig bleibt, was beim Abspielen übersprungen wird, Dateinamen."""
+    def test_teile(self):
+        m = marks.clean({'start': 60, 'end': 3000, 'ads': [[1500, 1800], [600, 900]]}, 3600)
+        self.assertEqual(m['ads'], [[600.0, 900.0], [1500.0, 1800.0]])  # sortiert
+        self.assertEqual(marks.keep_parts(m, 3600), [[60.0, 600.0], [900.0, 1500.0], [1800.0, 3000.0]])
+        self.assertEqual(marks.skip_blocks(m, 3600), [[0, 60.0], [600.0, 900.0], [1500.0, 1800.0], [3000.0, 3600]])
+        # nur Werbung, kein Beginn/Ende
+        self.assertEqual(marks.keep_parts({'ads': [[0, 30]]}, 100), [[30, 100]])
+
+    def test_pruefung(self):
+        for bad in ({'start': 100, 'end': 50}, {'ads': [[10, 5]]}, {'ads': [[10, 50], [40, 60]]}, {'start': 9999}):
+            with self.assertRaises(ValueError):
+                marks.clean(bad, 3600)
+
+    def test_ffmpeg_teil(self):
+        cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
+        self.assertEqual(cmd[cmd.index('-ss') + 1:cmd.index('-ss') + 2], ['780.000'])
+        self.assertEqual(cmd[cmd.index('-t') + 1], '1720.000')
+        self.assertEqual(cmd[cmd.index('-output_ts_offset') + 1], '505.000')
+
+    def test_dateinamen(self):
+        rec = {'title': 'Die Simpsons', 'subtitle': 'Hochzeit auf klingonisch', 'channel': 'ProSieben',
+               'start': 1795072995, 'filename': '/x/Die Simpsons.ts'}
+        names = marks.file_names(rec, (15, 17))
+        self.assertEqual(names[0], 'S15E17 - Die Simpsons - Hochzeit auf klingonisch.ts')
+        self.assertIn('Die Simpsons - S15E17 - Hochzeit auf klingonisch.ts', names)
+        film = marks.file_names({'title': 'Stirb langsam: Teil 1', 'subtitle': 'Action, USA 1988',
+                                 'filename': '/x/a.ts'})
+        self.assertEqual(film[0], 'Stirb langsam Teil 1 (1988).ts')  # Doppelpunkt geht in Dateinamen nicht
 
 if __name__ == '__main__':
     unittest.main()

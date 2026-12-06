@@ -15,11 +15,12 @@ async function adScan(u){try{ADS=await api('/api/ads-scan',{uuid:u});msg(L('ads.
  fillRecordings()}catch(e){msg(e.message)}}
 // Avidemux-Projekt: behält alles außer den Werbeblöcken (Segmente, vom Server schon auf Schlüsselbilder gelegt),
 // Video und Ton nur kopiert. Der Pfad ist der der heruntergeladenen Datei.
-async function avidemuxProject(u){const r=R(u),a=adOf(u);if(!a)return;
+// Mit Schnittmarken gelten nur diese (übersprungen wird alles außer Beginn bis Ende ohne Werbung)
+async function avidemuxProject(u){const r=R(u),mk=MARKS[u],a=mk?{ads:markSkips(mk,r.stop-r.start)}:adOf(u);if(!a)return;
  const dir=prompt(L('ads.adm_dir'),store('admdir')||'');if(dir===null)return;store('admdir',dir.replace(/\/+$/,''));
  try{a.cuts=(await api('/api/ads-cuts?uuid='+u)).cuts}catch(e){return msg(e.message)}
  const name=r.rel.split('/').pop(),path=(dir.replace(/\/+$/,'')+'/'+name).replace(/"/g,'\\"');
- const py=['#PY  <- Needed to identify #','#--automatically built-- tvh-aufnahmen: '+r.title+' – Werbung laut comskip:',
+ const py=['#PY  <- Needed to identify #','#--automatically built-- tvh-aufnahmen: '+r.title+(mk?' – ausgelassen laut Schnittmarken:':' – Werbung laut comskip:'),
   ...a.ads.map(([x,y])=>'#   '+hms(x)+' – '+hms(y)),'','adm = Avidemux()','ed = Editor()',
    `if not adm.loadVideo("${path}"):`,`    raise("Cannot load ${path}")`,
   '# Zeiten ab dem ersten Schlüsselbild – dessen Lage bei Avidemux:','t0 = ed.getTimeOffsetForSegment(0)',
@@ -41,7 +42,7 @@ function renderRecordings(){
  <table><thead><tr><th></th><th>${sh('title',L('rec.name'))}</th><th>${sh('channel',L('common.channel'))} / ${sh('date',
   L('common.date'))}</th><th>${sh('dur',L('rec.duration'))} / ${sh('size',L(
   'common.size'))}</th><th></th></tr></thead><tbody id="rbody"></tbody></table>`;
- fillRecordings();loadAds().then(()=>{if(cur=='rec')fillRecordings()})}
+ fillRecordings();Promise.all([loadAds(),loadMarks()]).then(()=>{if(cur=='rec')fillRecordings()})}
 const sh=(k,t)=>`<a class="${SORT==k?'on':''}" onclick="sortBy('${k}')">${t}${SORT==k?(DESC?' ▼':' ▲'):''}</a>`;
 function sortBy(k){if(SORT==k)DESC=!DESC;else{SORT=k;DESC=k=='date'||k=='size'||k=='dur'}store('sort',SORT);store(
  'desc',DESC?'1':'0');renderRecordings()}
@@ -80,11 +81,11 @@ const recRow=r=>`<tr><td><input type="checkbox" class="cr" value="${r.uuid}"></t
  <td><img class="thumb" src="/api/thumb?uuid=${r.uuid}&v=p20" alt="" loading="lazy" onerror="this.remove()" onclick="showThumb('${r.uuid}')" title="${L(
   'rec.enlarge')}"><a class="rtitle" onclick="recInfo('${r.uuid}')" title="${L('rec.show_details')}">${esc(
   r.title)}</a>${r.subtitle?'<br><span class="muted">'+esc(r.subtitle.split('\n')[0])+'</span>':''}${r.status&&
-  r.status!='Completed OK'?'<br><span class="tag">'+esc(r.status)+'</span>':''}${watchTag(r)}${adTag(r)}</td>
+  r.status!='Completed OK'?'<br><span class="tag">'+esc(r.status)+'</span>':''}${watchTag(r)}${MARKS[r.uuid]?markTag(r):adTag(r)}</td>
  <td>${esc(r.channel)}<br><span class="muted">${fmt(r.start)}</span></td>
  <td>${mins(r)}<br><span class="muted">${gb(r.size)}</span></td>
- <td style="white-space:nowrap"><a class="b" style="text-decoration:none;display:inline-block" href="/api/download?uuid=${r.uuid}">${L(
-  'rec.download')}</a>
+ <td style="white-space:nowrap"><a class="b" style="text-decoration:none;display:inline-block" href="/api/download?uuid=${r.uuid}"
+  onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
  <a class="b sec" style="text-decoration:none;display:inline-block" href="/api/playlist?uuid=${r.uuid}" data-playrec="${r.uuid}" title="${L(
   'rec.play_tip')}">${L('common.play')}</a>
  <button class="b sec" id="eb-${r.uuid}" onclick="editRec('${r.uuid}')">${L('common.edit')}</button>
@@ -195,8 +196,12 @@ function recCard(r,label,keep){return `<div class="rcard${keep?' keep':
  <p style="white-space:pre-line">${esc(r.description||L('rec.no_desc'))}</p>
  <div class="bar" style="margin:0"><a class="b sec" style="text-decoration:none" href="/api/playlist?uuid=${r.uuid}" data-playrec="${r.uuid}">${L(
   'common.play')}</a>
-  <a class="b sec" style="text-decoration:none" href="/api/download?uuid=${r.uuid}">${L('rec.download')}</a>
-  ${ADS&&ADS.available?(adOf(r.uuid)&&adOf(r.uuid).ads.length?
+  <a class="b sec" style="text-decoration:none" href="/api/download?uuid=${r.uuid}"
+   onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
+  <button class="b sec" onclick="marksEdit('${r.uuid}')" title="${L('mk.btn_tip')}">✂ ${L('mk.btn')}</button>
+  ${MARKS[r.uuid]&&!(ADS&&ADS.available)?`<button class="b sec" onclick="avidemuxProject('${r.uuid}')" title="${L(
+   'ads.adm_tip')}">${L('ads.adm')}</button>`:''}
+  ${ADS&&ADS.available?(MARKS[r.uuid]||adOf(r.uuid)&&adOf(r.uuid).ads.length?
    `<button class="b sec" onclick="avidemuxProject('${r.uuid}')" title="${L('ads.adm_tip')}">✂ ${L('ads.adm')}</button>`:'')
    +(ADS.running==r.uuid||ADS.wanted.includes(r.uuid)?'':`<button class="b sec" onclick="adScan('${r.uuid}')">${adOf(
     r.uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}

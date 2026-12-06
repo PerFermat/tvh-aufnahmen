@@ -1,0 +1,87 @@
+// Schnittmarken einer Aufnahme (Beginn, Werbung von–bis, Ende): nur markiert, die Datei bleibt, wie sie ist.
+// Beim Abspielen und Herunterladen lässt sich wählen, ob sie gelten. Hat eine Aufnahme Schnittmarken, zählt die
+// automatisch erkannte Werbung für sie nicht mehr (siehe recBlocks).
+let MARKS={};
+async function loadMarks(){try{MARKS=await api('/api/marks-all')}catch(e){MARKS={}}}
+// Was beim Abspielen übersprungen wird – wie skip_blocks in marks.py
+function markSkips(m,dur){const keep=[];let t=m.start||0;const stop=m.end||dur;
+ for(const [a,b] of m.ads||[]){if(b<=t||a>=stop)continue;if(a>t+.5)keep.push([t,Math.min(a,stop)]);t=Math.max(t,b)}
+ if(stop>t+.5)keep.push([t,stop]);const out=[];t=0;
+ for(const [a,b] of keep){if(a>t+.5)out.push([t,a]);t=b}if(dur>t+.5)out.push([t,dur]);return out}
+const markTag=r=>MARKS[r.uuid]?`<br><span class="tag" title="${L('mk.tag_tip')}">✂ ${L('mk.tag')}</span>`:'';
+
+// ---------- Bearbeiten ----------
+// Standbild an der gewählten Stelle (vom Server), Schieber und Sprünge; Marken an der aktuellen Stelle setzen
+let MK=null;
+async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
+ const m=d.marks||{start:null,end:null,ads:[]};
+ MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
+  open:null,detected:d.detected||[],saved:JSON.stringify(m)};
+ dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
+  r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
+ <div class="mkimgw"><img id="mkimg" alt=""><span id="mkload" class="muted small"></span></div>
+ <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
+  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,true)"></span><span>${hms(MK.dur)}</span></div>
+ <div class="bar mkjump">${[-300,-60,-10,-1,1,10,60,300].map(s=>`<button class="b sec sm" onclick="mkGo(MK.t+(${s}))">${s>0?'+':
+  '−'}${Math.abs(s)>=60?Math.abs(s)/60+' min':Math.abs(s)+' s'}</button>`).join('')}</div>
+ <div class="bar mkset"><button class="b" onclick="mkSet('start')">⏵ ${L('mk.start')}</button><button class="b warn"
+  onclick="mkSet('adA')">${L('mk.ad_start')}</button><button class="b warn" onclick="mkSet('adB')">${L('mk.ad_end')}</button><button
+  class="b" onclick="mkSet('end')">⏹ ${L('mk.end')}</button></div>
+ <div id="mklist"></div>
+ <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>${MK.detected.length?
+  `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.detected',{n:MK.detected.length})}</button>`:''}
+  <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div>`);
+ mkGo(MK.t);mkList()}
+let MKTIMER=null;
+function mkGo(t,slow){if(!MK)return;MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
+ if(!slow)$('#mkseek').value=MK.t;clearTimeout(MKTIMER);MKTIMER=setTimeout(()=>{const img=$('#mkimg');if(!img)return;
+  $('#mkload').textContent=L('common.loading');img.onload=img.onerror=()=>{if($('#mkload'))$('#mkload').textContent=''};
+  img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${MK.t}`},slow?300:50)}
+function mkSet(what){const t=MK.t;
+ if(what=='start')MK.start=t;else if(what=='end')MK.end=t;
+ else if(what=='adA')MK.open=t;
+ else{if(MK.open==null||MK.open>=t)return msg(L('mk.need_ad_start'));
+  MK.ads=MK.ads.filter(([a,b])=>b<=MK.open||a>=t);MK.ads.push([MK.open,t]);MK.ads.sort((x,y)=>x[0]-y[0]);MK.open=null}
+ if(MK.start!=null&&MK.end!=null&&MK.end<=MK.start){msg(L('mk.bad_order'));if(what=='start')MK.start=null;else MK.end=null}
+ mkList()}
+function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
+ else MK.ads.splice(i,1);mkList()}
+// Liste der Marken und die Zeitleiste: was übersprungen wird, rot
+function mkList(){const rows=[];
+ if(MK.start!=null)rows.push([MK.start,'⏵ '+L('mk.start'),'start']);
+ MK.ads.forEach(([a,b],i)=>rows.push([a,`📺 ${L('mk.ad')} ${hms(a)} – ${hms(b)} (${hms(b-a)})`,'ad',i]));
+ if(MK.open!=null)rows.push([MK.open,`📺 ${L('mk.ad_open')}`,'open']);
+ if(MK.end!=null)rows.push([MK.end,'⏹ '+L('mk.end'),'end']);
+ rows.sort((x,y)=>x[0]-y[0]);
+ $('#mklist').innerHTML=rows.length?`<table class="mktab">${rows.map(([t,label,k,i])=>`<tr><td><a onclick="mkGo(${t})">${hms(
+  t)}</a></td><td>${label}</td><td style="text-align:right"><button class="b sec sm" onclick="mkDel('${k}',${i??0})">✕</button></td></tr>`).join(
+  '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(MK,MK.dur).reduce((n,[a,b])=>n+b-a,0))})}</p>`:
+  `<p class="muted small">${L('mk.none')}</p>`;
+ const bar=$('#mkbar');bar.querySelectorAll('.admark').forEach(x=>x.remove());
+ bar.insertAdjacentHTML('afterbegin',markSkips(MK,MK.dur).map(([x,y])=>`<i class="admark" style="left:${(x/MK.dur*100).toFixed(
+  2)}%;width:${Math.max(.3,(y-x)/MK.dur*100).toFixed(2)}%"></i>`).join(''))}
+function mkDetected(){if(MK.ads.length&&!confirm(L('mk.detected_q')))return;MK.ads=MK.detected.map(x=>[...x]);mkList()}
+async function mkSave(){if(MK.open!=null&&!confirm(L('mk.open_q')))return;
+ try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:MK.start,end:MK.end,ads:MK.ads});
+  if(r.marks)MARKS[MK.uuid]=r.marks;else delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.saved'),true);
+  if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}
+async function mkClear(){if(!confirm(L('mk.clear_q')))return;
+ try{await api('/api/marks-delete',{uuid:MK.uuid});delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.cleared'),true);
+  if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}
+
+// ---------- Herunterladen ----------
+// Dateiname wählen (Vorschläge, z. B. „S10E03 - Serie - Folgentitel“) und ob die Bearbeitung gelten soll
+async function downloadDialog(uuid){let d;try{d=await api('/api/download-names?uuid='+uuid)}catch(e){return msg(e.message)}
+ const r=R(uuid);
+ dialog(`<h2 style="margin:0 90px 8px 0">⤓ ${L('dl.title')}</h2><div class="muted">${esc(r.title)}</div>
+ <form class="ed" onsubmit="event.preventDefault();downloadGo(this,'${uuid}')">
+  <div class="wide"><span class="muted">${L('dl.names')}</span>${d.names.map((n,i)=>`<label class="chk wide dlname"><input type="radio"
+   name="pick" value="${esc(n)}" ${i?'':'checked'} onchange="this.form.name.value=this.value"> ${esc(n)}</label>`).join('')}</div>
+  <label class="wide">${L('dl.name')}<input name="name" value="${esc(d.names[0])}" required></label>
+  ${d.marks?`<div class="wide"><label class="chk"><input type="radio" name="cut" value="1" checked> ✂ ${L('dl.cut')}</label>
+   <label class="chk"><input type="radio" name="cut" value="0"> ${L('dl.original')}</label>
+   <p class="muted small" style="margin:4px 0 0">${L('dl.cut_hint')}</p></div>`:''}
+  <div class="wide bar" style="margin:0"><button class="b">⤓ ${L('rec.download')}</button></div></form>`)}
+function downloadGo(f,uuid){const cut=f.cut&&f.cut.value=='1';
+ location.href=`/api/download?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}${cut?'&cut=1':''}`;
+ $('#dlg').close();if(cut)msg(L('dl.cut_started'),true)}

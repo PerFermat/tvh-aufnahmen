@@ -15,6 +15,7 @@ Web-Oberfläche für TVHeadend 4.3 (deutsch und englisch, weitere Sprachen als J
 - **doppelte Aufnahmen** zu finden (Ansicht „Doppelte“ bei Aufnahmen: gleicher Titel und Untertitel, ohne Untertitel gleiche Beschreibung) – behalten wird die HD- bzw. fehlerfreie, längste Fassung, die übrigen sind zum Löschen vorausgewählt,
 - **Platz zu schaffen** (Ansicht „Platz schaffen“ bei Aufnahmen): angesehene und älteste Aufnahmen zuerst, mit Summe und freiem Platz danach; die ntfy-Warnung „Platte fast voll“ führt direkt dorthin,
 - **weiterzuschauen**: Der interne Player merkt sich den Stand in TVHeadend (wie Kodi) und macht dort weiter; angesehene Aufnahmen sind markiert, angefangene haben einen Fortschrittsbalken,
+- **Schnittmarken** zu setzen: Beginn, Werbeblöcke und Ende einer Aufnahme an einem Standbild markieren – die Datei bleibt unverändert. Beim Abspielen („Bearbeitung berücksichtigen“: ab dem Beginn, Werbung überspringen, am Ende anhalten) und beim Herunterladen (geschnitten ohne Neukodieren oder Original) lässt sich wählen, ob sie gelten; mit Schnittmarken zählt die automatisch erkannte Werbung für diese Aufnahme nicht mehr. Beim Herunterladen gibt es Vorschläge für den Dateinamen, bei Serien z. B. `S10E03 - Serie - Folgentitel`,
 - **Werbung zu erkennen** (mit comskip, im Hintergrund): Werbeblöcke erscheinen rot auf der Zeitleiste und werden auf Wunsch übersprungen; für Avidemux gibt es eine Projektdatei, die die heruntergeladene Aufnahme ohne die Werbeblöcke lädt,
 - Aufnahmen **von Hand** zu planen (Sender, Titel, Datum, Beginn, Ende, Vor-/Nachlauf) – Knopf „＋ Neue Aufnahme“ im Kopf bei „Aufnahmen“ und „Geplante Aufnahmen“,
 - **Serienaufnahmen** zu verwalten (anlegen, bearbeiten, aktivieren/deaktivieren, löschen) – mit **Vorschau**, welche Sendungen die Regel trifft (geplant, schon aufgenommen, Warnung bei zu vielen) – und alle **geplanten Aufnahmen** einzeln zu sehen und zu löschen,
@@ -206,6 +207,7 @@ Empfohlener Ablauf nach einer Neuinstallation:
 | `tvh_aufnahmen/seasons.py` | Staffel und Folge einer Serienfolge: aus dem EPG oder über den Episodentitel bei Trakt, zwischengespeichert in `~/.cache/tvh-aufnahmen/seasons.json` |
 | `tvh_aufnahmen/updater.py` | Aktualisieren aus der Oberfläche: neue Version auf GitHub suchen, prüfen, einspielen, neu starten |
 | `tvh_aufnahmen/reception.py` | Empfangsverlauf: minütliche Messung der arbeitenden Tuner (SQLite) und Fehler der Aufnahmen je Transponder |
+| `tvh_aufnahmen/marks.py` | Schnittmarken je Aufnahme, geschnittener Download, Dateinamen-Vorschläge |
 | `tvh_aufnahmen/ads.py` | Werbung erkennen: comskip im Hintergrund, Werbeblöcke je Aufnahme |
 | `tvh_aufnahmen/status.py` | Status-Seite: Tuner, laufende Aufnahmen und Streams, Rechner |
 | `tvh_aufnahmen/thumbs.py` | Vorschaubilder der Aufnahmen per ffmpeg |

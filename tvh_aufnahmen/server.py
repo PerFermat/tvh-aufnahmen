@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -16,6 +17,7 @@ from .epg import check_uuid, epg_day, epg_search, event_detail, load_event, post
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
+from .marks import cut_stream, download_names, frame, keep_parts, marks_info, safe_name
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -47,7 +49,11 @@ def make_handler(app):
         '/api/state': lambda h, q: build_state(app.tvh, app.recdir),
         '/api/update': lambda h, q: app.updater.status(),
         '/api/config': lambda h, q: app.public(),
-        '/api/download': lambda h, q: h.download(q['uuid']),
+        '/api/download': lambda h, q: h.download(q['uuid'], q.get('name'), q.get('cut') == '1'),
+        '/api/download-names': lambda h, q: download_names(app, q['uuid']),
+        '/api/marks': lambda h, q: marks_info(app, q['uuid']),
+        '/api/marks-all': lambda h, q: app.marks.all(),
+        '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0)),
         '/api/playlist': lambda h, q: h.playlist(q['uuid']),
         '/api/live': lambda h, q: live_channels(app.tvh, app.archive),
         '/api/channel-playlist': lambda h, q: h.channel_playlist(q['uuid'], q.get('profile')),
@@ -135,6 +141,9 @@ def make_handler(app):
         '/api/fav-item': lambda h, req: app.favorites.save_item(req),
         '/api/fav-item-delete': lambda h, req: app.favorites.delete_item(req.get('id')),
         '/api/fav-seasons': lambda h, req: app.favorites.season_hint(req),
+        '/api/marks-save': lambda h, req: app.marks.save(req.get('uuid'), req, marks_info(app, req.get('uuid'))[
+            'duration']),
+        '/api/marks-delete': lambda h, req: app.marks.delete(req.get('uuid')),
         '/api/fav-bulk': lambda h, req: app.favorites.bulk_update(req.get('ids'), req.get('fields')),
         '/api/fav-bulk-delete': lambda h, req: app.favorites.bulk_delete(req.get('ids')),
         '/api/ads-config': lambda h, req: app.ads.configure(req),
@@ -226,10 +235,17 @@ def make_handler(app):
                 cached = STATIC_CACHE[path] = (tag, raw, gzip.compress(raw, 9))
             self.send(200, cached[1], ctype, {'ETag': tag, 'Cache-Control': 'no-cache'}, packed=cached[2])
 
-        def download(self, uuid):
+        def download(self, uuid, name=None, cut=False):
             fn = entry_info(app.tvh, uuid).get('filename')
             if not file_exists(fn):
                 raise ValueError(_('srv.file_not_found'))
+            ext = os.path.splitext(fn)[1]
+            name = safe_name(name or '')
+            name = (name if name.lower().endswith(ext.lower()) else name + ext) if name else os.path.basename(fn)
+            m = app.marks.get(uuid) if cut else None
+            if m:  # geschnittene Fassung: wird beim Herunterladen erzeugt, immer als MPEG-TS
+                name = os.path.splitext(name)[0] + '.ts'
+                return cut_stream(self, fn, keep_parts(m, marks_info(app, uuid)['duration']), name)
             size = os.path.getsize(fn)
             start, end = 0, size - 1
             rng = re.match(r'bytes=(\d*)-(\d*)$', self.headers.get('Range') or '')
@@ -248,7 +264,6 @@ def make_handler(app):
                 self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, size))
             else:
                 self.send_response(200)
-            name = os.path.basename(fn)
             ascii_name = name.encode('ascii', 'replace').decode().replace('"', '')
             self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Content-Disposition', 'attachment; filename="%s"; filename*=UTF-8\'\'%s'
@@ -289,6 +304,13 @@ def make_handler(app):
 
         def thumb(self, uuid, size='small'):
             self.send_jpeg(thumbnail(entry_info(app.tvh, uuid).get('filename'), size), 604800)
+
+        def rec_frame(self, uuid, t):
+            fn = entry_info(app.tvh, uuid).get('filename')
+            if not file_exists(fn):
+                raise ValueError(_('srv.file_not_found'))
+            with tempfile.TemporaryDirectory() as d:
+                self.send_jpeg(frame(fn, t, os.path.join(d, 'f.jpg')), 0)
 
         def snap(self, kind, uuid):
             self.send_jpeg(snapshot(app.tvh, kind, uuid), 0)
