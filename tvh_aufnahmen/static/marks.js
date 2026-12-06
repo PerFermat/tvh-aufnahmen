@@ -31,8 +31,8 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
  <div class="mkimgw" onclick="mkPlay()" title="${L('mk.play_click')}"><div class="mkpair">
-  <figure><img id="mkimgA" alt=""><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
-  <figure><img id="mkimgB" alt=""><figcaption id="mkcapB"></figcaption></figure></div>
+  <figure><img id="mkimgA" alt=""><b class="mkx">✕</b><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
+  <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><figcaption id="mkcapB"></figcaption></figure></div>
   <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
   Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,true)"></span><span>${hms(MK.dur)}</span></div>
@@ -40,9 +40,9 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
   'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
   onclick="mkGo(MK.t-${s})">−${mkStep(s)}</button></div>`).join('')}</div>
- <div class="bar mkset"><button class="b" onclick="mkSet('start')">⏵ ${L('mk.start')}</button><button class="b warn"
-  onclick="mkSet('adA')">${L('mk.ad_start')}</button><button class="b warn" onclick="mkSet('adB')">${L('mk.ad_end')}</button><button
-  class="b" onclick="mkSet('end')">⏹ ${L('mk.end')}</button></div>
+ <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],['adB',L('mk.ad_end'),'b warn','A'],
+  ['end','⏹ '+L('mk.end'),'b','B']].map(([w,label,cls,side])=>`<button class="${cls}" onclick="mkSet('${w}')"
+  onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`).join('')}</div>
  <div id="mklist"></div>
  ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
@@ -59,6 +59,9 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
 let MKIMG={busy:false,shown:null};
 // Klick aufs Bild: ab der aktuellen Stelle abspielen (wie im Player, mit Ton), nochmal Klick: anhalten – die
 // Stelle, an der angehalten wurde, gilt dann für die Marken
+// Beim Zeigen auf eine Marken-Taste: großes X über dem Bild, das dadurch wegfällt – Beginn und Werbung endet:
+// das davor (links), Ende und Werbung beginnt: das danach (rechts)
+function mkX(side){const p=$('.mkpair');if(p)p.dataset.x=side}
 let MKPLAY=null;  // {player, t0, timer}
 function mkPlay(){if(MKPLAY)return mkStop();const w=$('.mkimgw');if(!w||!MK)return;
  const t0=Math.floor(MK.t),v=document.createElement('video');v.id='mkvid';v.playsInline=true;w.append(v);w.classList.add('playing');
