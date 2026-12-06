@@ -967,8 +967,7 @@
   "dl.name": "Dateiname (änderbar)",
   "dl.cut": "Bearbeitung berücksichtigen (geschnitten)",
   "dl.original": "Original, unverändert",
-  "dl.cut_hint": "Die geschnittene Fassung entsteht beim Herunterladen (ohne Neukodieren, Schnitt am nächsten Schlüsselbild); die Größe steht vorher nicht fest, ein abgebrochener Download lässt sich nicht fortsetzen.",
-  "dl.cut_started": "Geschnittene Fassung wird erzeugt und heruntergeladen …",
+  "dl.cut_hint": "Die geschnittene Fassung wird zuerst auf dem Server erzeugt (ohne Neukodieren, Schnitt am Schlüsselbild) – das dauert etwa eine Minute. Danach lädt der Browser sie wie jede Datei, ein abgebrochener Download lässt sich fortsetzen.",
   "srv.marks_range": "Eine Marke liegt außerhalb der Aufnahme",
   "srv.marks_order": "Das Ende muss nach dem Beginn liegen",
   "srv.marks_ad": "Ungültiger Werbeblock",
@@ -1005,5 +1004,16 @@
   "srv.n_cut_done": "✂ Geschnitten: {t}",
   "srv.n_cut_saved": "{mb} MB gespart",
   "srv.n_cut_failed": "✂ Schneiden fehlgeschlagen: {t}",
-  "rec.cut_section": "Schneiden:"
+  "rec.cut_section": "Schneiden:",
+  "srv.cut_not_prepared": "Die geschnittene Fassung ist nicht (mehr) vorbereitet – bitte im Download-Dialog neu anstoßen",
+  "dl.replace": "Originaldatei durch die geschnittene ersetzen",
+  "dl.replace_go": "Schneiden und ersetzen",
+  "dl.original_hint": "Die Aufnahme unverändert herunterladen.",
+  "dl.replace_hint": "Die Aufnahme wird jetzt geschnitten und ersetzt die bisherige Datei – nichts wird heruntergeladen. Läuft gerade eine Aufnahme, wird gebremst, damit sie ungestört bleibt. Danach sind Marken, erkannte Werbung und Wiedergabestand zurückgesetzt.",
+  "dl.replace_q": "Die Originaldatei wird durch die geschnittene Fassung ersetzt – {keep}. Fortfahren?",
+  "dl.replace_kept": "das Original bleibt als „… .original.ts“ daneben",
+  "dl.replace_gone": "das Original ist danach weg",
+  "dl.preparing": "Geschnittene Fassung wird erzeugt … {p} %",
+  "dl.ready": "Fertig ({mb} MB)",
+  "dl.replaced": "Aufnahme geschnitten und ersetzt – {mb} MB gespart"
 }

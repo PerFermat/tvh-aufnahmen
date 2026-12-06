@@ -967,8 +967,7 @@
   "dl.name": "File name (editable)",
   "dl.cut": "Apply edits (cut)",
   "dl.original": "Original, unchanged",
-  "dl.cut_hint": "The cut version is created while downloading (no re-encoding, cut at the nearest keyframe); its size is not known in advance and an interrupted download cannot be resumed.",
-  "dl.cut_started": "Cut version is being created and downloaded …",
+  "dl.cut_hint": "The cut version is first created on the server (no re-encoding, cut at keyframes) – this takes about a minute. Then the browser downloads it like any file; an interrupted download can be resumed.",
   "srv.marks_range": "A mark lies outside the recording",
   "srv.marks_order": "The end must be after the start",
   "srv.marks_ad": "Invalid ad block",
@@ -1005,5 +1004,16 @@
   "srv.n_cut_done": "✂ Cut: {t}",
   "srv.n_cut_saved": "{mb} MB saved",
   "srv.n_cut_failed": "✂ Cutting failed: {t}",
-  "rec.cut_section": "Cutting:"
+  "rec.cut_section": "Cutting:",
+  "srv.cut_not_prepared": "The cut version is not (or no longer) prepared – please start it again in the download dialog",
+  "dl.replace": "Replace the original file with the cut version",
+  "dl.replace_go": "Cut and replace",
+  "dl.original_hint": "Download the recording unchanged.",
+  "dl.replace_hint": "The recording is cut now and replaces the current file – nothing is downloaded. If a recording is running, it is throttled so that it stays undisturbed. Afterwards marks, detected ads and play position are reset.",
+  "dl.replace_q": "The original file will be replaced by the cut version – {keep}. Continue?",
+  "dl.replace_kept": "the original stays next to it as “… .original.ts”",
+  "dl.replace_gone": "the original is gone afterwards",
+  "dl.preparing": "Creating the cut version … {p} %",
+  "dl.ready": "Done ({mb} MB)",
+  "dl.replaced": "Recording cut and replaced – {mb} MB saved"
 }

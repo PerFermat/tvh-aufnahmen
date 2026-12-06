@@ -21,11 +21,13 @@ from .files import file_exists
 from .i18n import _
 from .marks import keep_parts, part_cmd
 from .player import STREAMS
-from .tvh import entry_info, running_recordings
+from .tvh import entry_info, file_moved, running_recordings
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/schneiden.json')
 TOLERANCE = 3.0  # Sekunden: so weit darf die Länge der neuen Datei von der Summe der Teile abweichen
 HEADROOM = 200 * 1024 * 1024  # so viel muss auf der Platte zusätzlich frei bleiben
+THROTTLE = 20 * 1024 * 1024  # Byte/s beim Schneiden, solange eine Aufnahme läuft
+PREP_KEEP = 6 * 3600  # vorbereitete geschnittene Fassungen so lange aufheben
 
 
 class Cutter:
@@ -33,6 +35,7 @@ class Cutter:
         self.app = app
         self.lock = threading.Lock()
         self.running = None  # (uuid, Popen, Abbruch-Event)
+        self.prep = {}  # uuid → vorbereitete geschnittene Fassung (siehe prepare)
         try:
             with open(STATE) as f:
                 self.state = json.load(f)
@@ -83,6 +86,8 @@ class Cutter:
         """Warum gerade nicht geschnitten wird – oder None, wenn nichts los ist."""
         if STREAMS['n']:
             return 'play'
+        if any(p['state'] == 'running' for p in self.prep.values()):
+            return 'prep'  # gerade wird für einen Download vorbereitet
         ads = getattr(self.app, 'ads', None)
         if ads and ads.proc:
             return 'ads'
@@ -98,6 +103,7 @@ class Cutter:
 
     # ---------- Takt (jede Minute aus jobs.py) ----------
     def step(self):
+        self.cleanup()
         with self.lock:
             if self.running or not self.state['queue']:
                 return
@@ -132,8 +138,8 @@ class Cutter:
             self.app.jobs.notify(_('srv.n_cut_failed', t=job.get('title') or ''), result.get('error') or '',
                                  'warning', 3)
 
-    def cut(self, uuid, keep, stop):
-        """Schneidet; None = abgebrochen (später neu), sonst {'ok': …}."""
+    def plan(self, uuid):
+        """Datei, Teile, Länge danach und Größe für eine Aufnahme mit Schnittmarken."""
         m = self.app.marks.get(uuid)
         if not m:
             raise ValueError(_('srv.cut_no_marks'))
@@ -146,40 +152,166 @@ class Cutter:
         if not parts or want < 10:
             raise ValueError(_('srv.cut_failed'))
         size = os.path.getsize(fn)
-        if shutil.disk_usage(os.path.dirname(fn)).free < size * want / max(1, duration) + HEADROOM:
+        expect = size * want / max(1.0, duration)
+        if shutil.disk_usage(os.path.dirname(fn)).free < expect + HEADROOM:
             raise ValueError(_('srv.cut_no_space'))
-        base, ext = os.path.splitext(fn)
-        tmp = base + '.schnitt-tmp.ts'
-        try:
-            offset = 0.0
-            with open(tmp, 'wb') as out:
-                for a, b in parts:
-                    cmd = ['ionice', '-c', '3'] + part_cmd(fn, a, b, offset, nice=19)  # niedrigste Priorität
-                    p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.DEVNULL)
-                    with self.lock:
+        return {'marks': m, 'fn': fn, 'parts': parts, 'want': want, 'size': size, 'expect': expect}
+
+    def write(self, uuid, pl, path, stop, check=None, progress=None):
+        """Die Teile ohne Neukodieren nacheinander in path schreiben. Läuft eine Aufnahme, höchstens THROTTLE Byte/s
+        – die Aufnahmeplatte (oft NTFS über FUSE) kennt keine Platten-Priorität. check(): alle paar Sekunden
+        gefragt, True = abbrechen. Gibt False zurück, wenn abgebrochen."""
+        offset, done, last, rec = 0.0, 0, 0.0, False
+        with open(path, 'wb') as out:
+            for a, b in pl['parts']:
+                p = subprocess.Popen(['ionice', '-c', '3'] + part_cmd(pl['fn'], a, b, offset, nice=19),
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                with self.lock:
+                    if self.running and self.running[0] == uuid:
                         self.running = (uuid, p, stop)
-                    while p.poll() is None:
-                        if stop.wait(5) or self.idle_reason() not in (None, 'ads'):
-                            p.kill()
-                            p.wait()
-                            return None
+                try:
+                    t0 = time.time()
+                    while True:
+                        chunk = p.stdout.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        done += len(chunk)
+                        if progress:
+                            progress(done)
+                        if time.time() - last > 5:  # nicht bei jedem MB TVHeadend fragen
+                            last = time.time()
+                            if stop.is_set() or (check and check()):
+                                return False
+                            try:
+                                rec = bool(running_recordings(self.app.tvh))
+                            except OSError:
+                                rec = False
+                            t0, done0 = time.time(), done
+                        if rec:  # gebremst: so lange warten, bis die Rate stimmt
+                            ahead = (done - done0) / THROTTLE - (time.time() - t0)
+                            if ahead > 0:
+                                time.sleep(ahead)
+                    p.wait()
                     if p.returncode:
                         raise ValueError(_('srv.cut_failed'))
-                    offset += b - a
-            got = probe(tmp)[0]
-            if abs(got - want) > max(TOLERANCE, want * 0.002):
-                raise ValueError(_('srv.cut_length', got=round(got), want=round(want)))
-            if keep:
-                os.rename(fn, base + '.original' + ext)
-            os.replace(tmp, fn if ext.lower() == '.ts' else base + '.ts')
-            if ext.lower() != '.ts':  # andere Endung: TVHeadend den neuen Namen mitteilen
-                self.app.tvh.call('dvr/entry/filemoved', src=fn, dst=base + '.ts')
+                finally:
+                    if p.poll() is None:
+                        p.kill()
+                        p.wait()
+                offset += b - a
+        got = probe(path)[0]
+        if abs(got - pl['want']) > max(TOLERANCE, pl['want'] * 0.002):
+            raise ValueError(_('srv.cut_length', got=round(got), want=round(pl['want'])))
+        return True
+
+    def install(self, uuid, pl, path, keep):
+        """Fertige geschnittene Datei an die Stelle der Aufnahme setzen (Original wahlweise daneben behalten)."""
+        fn = pl['fn']
+        base, ext = os.path.splitext(fn)
+        dst = fn if ext.lower() == '.ts' else base + '.ts'
+        if keep:
+            os.rename(fn, base + '.original' + ext)
+        elif dst != fn:
+            os.remove(fn)
+        shutil.move(path, dst)  # gleiche Platte: nur umbenannt
+        # TVHeadend beobachtet den Ordner (inotify) und folgt dem umbenannten Original – der Eintrag muss aber auf
+        # die geschnittene Datei zeigen. Kurz warten, nachsehen und notfalls zurückstellen.
+        for _i in range(5):
+            time.sleep(1)
+            cur = entry_info(self.app.tvh, uuid).get('filename')
+            if cur == dst:
+                break
+            file_moved(self.app.tvh, cur, dst)
+        self.after(uuid)
+        return {'ok': True, 'saved': pl['size'] - os.path.getsize(dst), 'kept': pl['want']}
+
+    def cut(self, uuid, keep, stop):
+        """Im Hintergrund schneiden; None = abgebrochen, weil etwas los war (später neu), sonst {'ok': …}."""
+        pl = self.plan(uuid)
+        tmp = os.path.splitext(pl['fn'])[0] + '.schnitt-tmp.ts'
+        try:
+            if not self.write(uuid, pl, tmp, stop, check=lambda: self.idle_reason() not in (None, 'ads')):
+                return None
+            return self.install(uuid, pl, tmp, keep)
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
-        self.after(uuid)
-        return {'ok': True, 'saved': size - os.path.getsize(base + '.ts' if ext.lower() != '.ts' else fn),
-                'kept': want}
+
+    # ---------- Sofort vorbereiten (Download, Original ersetzen) ----------
+    # Die geschnittene Fassung entsteht als Datei in einem versteckten Ordner auf der Aufnahmeplatte – danach lädt
+    # sie der Browser wie jede Datei (Größe bekannt, fortsetzbar) oder sie ersetzt die Aufnahme. Sie gilt nur,
+    # solange die Marken gleich sind, und wird nach PREP_KEEP Sekunden gelöscht.
+    def prep_dir(self, fn):
+        recdir = self.app.recdir or os.path.dirname(fn)
+        return os.path.join(recdir, '.tvh-aufnahmen-schnitt')
+
+    def prepare(self, uuid):
+        pl = self.plan(uuid)
+        key = json.dumps(pl['marks'], sort_keys=True)
+        with self.lock:
+            p = self.prep.get(uuid)
+            if p and p['key'] == key and p['state'] in ('running', 'ready') and (
+                    p['state'] == 'running' or os.path.isfile(p['path'])):
+                return self.prep_status(uuid)
+            if p and p['state'] == 'running':
+                p['stop'].set()
+            os.makedirs(self.prep_dir(pl['fn']), exist_ok=True)
+            p = self.prep[uuid] = {'key': key, 'state': 'running', 'done': 0, 'expect': pl['expect'],
+                                   'path': os.path.join(self.prep_dir(pl['fn']), uuid + '.ts'), 'at': time.time(),
+                                   'stop': threading.Event(), 'plan': pl}
+        threading.Thread(target=self.prep_work, args=(uuid, p), daemon=True).start()
+        return self.prep_status(uuid)
+
+    def prep_work(self, uuid, p):
+        try:
+            ok = self.write(uuid, p['plan'], p['path'], p['stop'], progress=lambda n: p.update(done=n))
+            p.update(state='ready' if ok else 'cancelled', at=time.time())
+        except Exception as e:  # auch Unerwartetes festhalten – sonst bliebe der Zustand ewig „running“
+            p.update(state='failed', error=str(e), at=time.time())
+        if p['state'] != 'ready' and os.path.exists(p['path']):
+            os.remove(p['path'])
+
+    def prep_status(self, uuid):
+        p = self.prep.get(uuid)
+        if not p:
+            return {'state': None}
+        size = os.path.getsize(p['path']) if p['state'] == 'ready' and os.path.isfile(p['path']) else 0
+        return {'state': p['state'], 'pct': min(99, round(p['done'] / max(1, p['expect']) * 100))
+                if p['state'] == 'running' else 100, 'size': size, 'error': p.get('error')}
+
+    def prepared(self, uuid):
+        """Pfad der fertigen geschnittenen Fassung, wenn sie zu den aktuellen Marken passt – sonst None."""
+        p = self.prep.get(uuid)
+        m = self.app.marks.get(uuid)
+        if (p and m and p['state'] == 'ready' and p['key'] == json.dumps(m, sort_keys=True)
+                and os.path.isfile(p['path'])):
+            p['at'] = time.time()  # wer sie gerade lädt, soll sie behalten
+            return p['path']
+        return None
+
+    def apply(self, uuid, keep):
+        """Original sofort durch die vorbereitete Fassung ersetzen."""
+        path = self.prepared(uuid)
+        if not path:
+            raise ValueError(_('srv.cut_not_prepared'))
+        p = self.prep.pop(uuid)
+        with self.lock:
+            self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
+        res = self.install(uuid, p['plan'], path, keep)
+        with self.lock:
+            self.state['done'][uuid] = dict(res, at=int(time.time()), title=entry_info(self.app.tvh, uuid).get(
+                'disp_title') or '')
+            self.save()
+        return res
+
+    def cleanup(self):
+        """Vorbereitete Fassungen nach PREP_KEEP Sekunden löschen."""
+        for uuid, p in list(self.prep.items()):
+            if p['state'] != 'running' and time.time() - p['at'] > PREP_KEEP:
+                self.prep.pop(uuid, None)
+                if os.path.exists(p['path']):
+                    os.remove(p['path'])
 
     def after(self, uuid):
         """Marken, erkannte Werbung und Wiedergabestand gehören zur alten Datei – weg damit."""

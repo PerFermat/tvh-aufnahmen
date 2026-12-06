@@ -111,7 +111,9 @@ async function mkClear(){if(!confirm(L('mk.clear_q')))return;
   if(cur=='rec')fillRecordings()}catch(e){msg(e.message)}}
 
 // ---------- Herunterladen ----------
-// Dateiname wählen (Vorschläge, z. B. „S10E03 - Serie - Folgentitel“) und ob die Bearbeitung gelten soll
+// Dateiname wählen (Vorschläge, z. B. „S10E03 - Serie - Folgentitel“) und was mit der Bearbeitung geschieht:
+// Original, geschnitten herunterladen oder die Originaldatei durch die geschnittene ersetzen. Geschnitten wird
+// vorher auf dem Server (mit Fortschritt) – danach lädt der Browser eine fertige Datei (Größe bekannt, fortsetzbar).
 async function downloadDialog(uuid){let d;try{d=await api('/api/download-names?uuid='+uuid)}catch(e){return msg(e.message)}
  const r=R(uuid);
  dialog(`<h2 style="margin:0 90px 8px 0">⤓ ${L('dl.title')}</h2><div class="muted">${esc(r.title)}</div>
@@ -119,14 +121,31 @@ async function downloadDialog(uuid){let d;try{d=await api('/api/download-names?u
   <div class="wide"><span class="muted">${L('dl.names')}</span>${d.names.map((n,i)=>`<label class="chk wide dlname"><input type="radio"
    name="pick" value="${esc(n)}" ${i?'':'checked'} onchange="this.form.name.value=this.value"> ${esc(n)}</label>`).join('')}</div>
   <label class="wide">${L('dl.name')}<input name="name" value="${esc(d.names[0])}" required></label>
-  ${d.marks?`<div class="wide"><label class="chk"><input type="radio" name="cut" value="1" checked> ✂ ${L('dl.cut')}</label>
-   <label class="chk"><input type="radio" name="cut" value="0"> ${L('dl.original')}</label>
-   <p class="muted small" style="margin:4px 0 0">${L('dl.cut_hint')}</p></div>`:''}
-  <div class="wide bar" style="margin:0"><button class="b">⤓ ${L('rec.download')}</button></div></form>`)}
-function downloadGo(f,uuid){const cut=f.cut&&f.cut.value=='1';
- location.href=`/api/download?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}${cut?'&cut=1':''}`;
- $('#dlg').close();if(cut)msg(L('dl.cut_started'),true)}
-
+  ${d.marks?`<div class="wide" onchange="dlMode(this.closest('form'))"><label class="chk wide"><input type="radio" name="cut" value="1" checked> ✂ ${L('dl.cut')}</label>
+   <label class="chk wide"><input type="radio" name="cut" value="0"> ${L('dl.original')}</label>
+   <label class="chk wide"><input type="radio" name="cut" value="2"> ✂ ${L('dl.replace')}</label>
+   <label class="chk wide" id="dlkeep" hidden style="margin-left:26px"><input type="checkbox" name="keep"> ${L('cut.keep')}</label>
+   <p class="muted small" id="dlhint" style="margin:4px 0 0">${L('dl.cut_hint')}</p></div>`:''}
+  <div class="wide" id="dlprog" hidden><div class="meter"><div style="width:0%"></div></div><span class="muted small"></span></div>
+  <div class="wide bar" style="margin:0"><button class="b" id="dlgo">⤓ ${L('rec.download')}</button></div></form>`)}
+function dlMode(f){const v=f.cut.value;$('#dlkeep').hidden=v!='2';$('#dlhint').textContent=L(v=='2'?'dl.replace_hint':v=='1'?
+ 'dl.cut_hint':'dl.original_hint');$('#dlgo').textContent=v=='2'?'✂ '+L('dl.replace_go'):'⤓ '+L('rec.download')}
+async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
+ const href=`/api/download?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}`;
+ if(mode=='0'){location.href=href;return $('#dlg').close()}
+ if(mode=='2'&&!confirm(L('dl.replace_q',{keep:f.keep.checked?L('dl.replace_kept'):L('dl.replace_gone')})))return;
+ const btn=$('#dlgo'),bar=$('#dlprog');btn.disabled=true;bar.hidden=false;
+ const show=(p,t)=>{bar.querySelector('.meter div').style.width=p+'%';bar.querySelector('span').textContent=t};
+ let st;try{st=await api('/api/cut-prepare',{uuid})}catch(e){btn.disabled=false;bar.hidden=true;return msg(e.message)}
+ while(st.state=='running'){show(st.pct,L('dl.preparing',{p:st.pct}));await new Promise(x=>setTimeout(x,1500));
+  if(!$('#dlprog'))return;  // Dialog geschlossen – der Server macht trotzdem weiter
+  try{st=await api('/api/cut-prepare-status?uuid='+uuid)}catch(e){}}
+ if(st.state!='ready'){btn.disabled=false;show(0,'');return msg(st.error||L('srv.cut_failed'))}
+ show(100,L('dl.ready',{mb:Math.round(st.size/1048576)}));
+ if(mode=='1'){location.href=href+'&cut=1';setTimeout(()=>{if($('#dlprog'))$('#dlg').close()},1500);return}
+ try{const r=await api('/api/cut-apply',{uuid,keep:f.keep.checked});delete MARKS[uuid];$('#dlg').close();
+  msg(L('dl.replaced',{mb:Math.round((r.saved||0)/1048576)}),true);await loadMarks();if(cur=='rec')fillRecordings()}
+ catch(e){btn.disabled=false;msg(e.message)}}
 // ---------- Datei schneiden (im Hintergrund) ----------
 // Erst die Marken speichern, dann in die Warteschlange – geschnitten wird, wenn sonst nichts passiert
 async function cutRequest(){if(MK.open!=null)return msg(L('mk.open_q'));if(!MK.ads.length&&MK.start==null&&MK.end==null)return msg(L('cut.no_marks'));

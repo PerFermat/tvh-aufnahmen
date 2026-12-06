@@ -62,8 +62,11 @@ def suggest(path, st):
 
 
 def scan(recdir):
-    for root, _dirs, files in os.walk(recdir):
+    for root, dirs, files in os.walk(recdir):
+        dirs[:] = [d for d in dirs if not d.startswith('.')]  # z. B. .tvh-aufnahmen-schnitt (cutter.py)
         for f in files:
+            if f.startswith('.'):
+                continue
             if os.path.splitext(f)[1].lower() in VIDEO_EXT:
                 yield os.path.join(root, f)
 

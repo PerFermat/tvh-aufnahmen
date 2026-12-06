@@ -420,6 +420,7 @@ class Schnittmarken(unittest.TestCase):
             tvh, ads = FakeTvh(), None
         c = cutter.Cutter.__new__(cutter.Cutter)
         c.app = FakeApp()
+        c.prep = {}
         self.assertIsNone(c.idle_reason())
         c.app.tvh.subs = [{'title': 'epggrab'}, {'title': 'scan'}]  # zählt nicht
         self.assertIsNone(c.idle_reason())

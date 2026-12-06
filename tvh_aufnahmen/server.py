@@ -17,8 +17,7 @@ from .epg import check_uuid, epg_day, epg_search, event_detail, load_event, post
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import (cut_stream, download_names, frame, keep_parts, marks_info, rec_file, safe_name,
-                    step_keyframe)
+from .marks import download_names, frame, marks_info, rec_file, safe_name, step_keyframe
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -55,6 +54,7 @@ def make_handler(app):
         '/api/marks': lambda h, q: marks_info(app, q['uuid']),
         '/api/marks-all': lambda h, q: app.marks.all(),
         '/api/cut-status': lambda h, q: app.cutter.status(),
+        '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0)),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
@@ -149,6 +149,8 @@ def make_handler(app):
         '/api/marks-delete': lambda h, req: app.marks.delete(req.get('uuid')),
         '/api/cut-request': lambda h, req: app.cutter.request(req.get('uuid'), req.get('keep')),
         '/api/cut-cancel': lambda h, req: app.cutter.cancel(req.get('uuid')),
+        '/api/cut-prepare': lambda h, req: app.cutter.prepare(req.get('uuid')),
+        '/api/cut-apply': lambda h, req: app.cutter.apply(req.get('uuid'), req.get('keep')),
         '/api/fav-bulk': lambda h, req: app.favorites.bulk_update(req.get('ids'), req.get('fields')),
         '/api/fav-bulk-delete': lambda h, req: app.favorites.bulk_delete(req.get('ids')),
         '/api/ads-config': lambda h, req: app.ads.configure(req),
@@ -247,10 +249,11 @@ def make_handler(app):
             ext = os.path.splitext(fn)[1]
             name = safe_name(name or '')
             name = (name if name.lower().endswith(ext.lower()) else name + ext) if name else os.path.basename(fn)
-            m = app.marks.get(uuid) if cut else None
-            if m:  # geschnittene Fassung: wird beim Herunterladen erzeugt, immer als MPEG-TS
+            if cut:  # geschnittene Fassung: vorher vorbereitet (cutter.prepare), immer MPEG-TS
+                fn = app.cutter.prepared(uuid)
+                if not fn:
+                    raise ValueError(_('srv.cut_not_prepared'))
                 name = os.path.splitext(name)[0] + '.ts'
-                return cut_stream(self, fn, keep_parts(m, marks_info(app, uuid)['duration']), name)
             size = os.path.getsize(fn)
             start, end = 0, size - 1
             rng = re.match(r'bytes=(\d*)-(\d*)$', self.headers.get('Range') or '')

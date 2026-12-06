@@ -5,8 +5,8 @@ Hat eine Aufnahme Schnittmarken, gelten nur diese – die automatisch erkannte W
 nicht mehr berücksichtigt. Zeiten in Sekunden ab Dateianfang (wie bei comskip und beim Abspielen).
 Gespeichert in der Konfiguration („marks“, je Aufnahme-UUID) – damit sind sie in der Einstellungssicherung dabei.
 
-Geschnitten wird erst beim Herunterladen: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die
-Schnitte liegen damit auf dem Schlüsselbild davor) und reicht sie als ein MPEG-TS direkt an den Browser durch."""
+Geschnitten wird mit part_cmd: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die Schnitte liegen
+damit auf dem Schlüsselbild davor) und hängt sie als ein MPEG-TS aneinander – siehe cutter.py."""
 import os
 import re
 import subprocess
@@ -113,34 +113,6 @@ def part_cmd(fn, a, b, offset, nice=10):
     return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', '-ss', '%.3f' % a, '-i', fn, '-t', '%.3f' % (b - a),
             '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', '-output_ts_offset', '%.3f' % offset,
             '-f', 'mpegts', 'pipe:1']
-
-
-def cut_stream(handler, fn, parts, name):
-    """Geschnittene Fassung erzeugen und direkt an den Browser durchreichen (ohne Länge, ohne Fortsetzen):
-    die Teile nacheinander als MPEG-TS – das lässt sich einfach aneinanderhängen."""
-    if not parts:
-        raise ValueError(_('srv.cut_failed'))
-    sent, offset = False, 0.0
-    try:
-        for a, b in parts:
-            proc = subprocess.Popen(part_cmd(fn, a, b, offset), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            try:
-                while True:
-                    chunk = proc.stdout.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    if not sent:
-                        handler.send_file_headers(name, 'application/octet-stream')
-                        sent = True
-                    handler.wfile.write(chunk)
-            finally:
-                proc.kill()
-                proc.wait()
-            offset += b - a
-    except (BrokenPipeError, ConnectionResetError):
-        return  # Download im Browser abgebrochen
-    if not sent:
-        raise ValueError(_('srv.cut_failed'))
 
 
 def frame(fn, t, out):
