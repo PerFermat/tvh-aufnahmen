@@ -71,22 +71,32 @@ async function eventPoster(e,tries=0){if(EVENT!==e||!$('#dlg').open)return;
  const p=res[e.poster_key],box=$('#evposter');if(EVENT!==e||!box)return;
  if(p==='pending'){if(tries<30)setTimeout(()=>eventPoster(e,tries+1),2000);else box.innerHTML='';return}
  box.innerHTML=p?posterFig(p):''}
+// Nach einer Änderung im Detailfenster die offene Ansicht nachziehen: Programm neu, in Listen (Favoriten, Suche)
+// den Knopf „Aufnehmen“ bzw. die Marke „geplant“ der Sendung austauschen. planned=null (Serienaufnahme, kann
+// viele Sendungen betreffen): Favoritenliste neu laden
+function afterPlan(e,planned){if(cur=='epg')renderEpg();
+ if(planned===null){if(cur=='fav')favHits();return}
+ if(typeof EPGR=='object'&&EPGR)EPGR.events.filter(x=>x.eventId==e.eventId).forEach(x=>x.planned=planned);
+ document.querySelectorAll('tr.hit').forEach(tr=>{if(!(tr.getAttribute('onclick')||'').includes(`showEvent(${e.eventId},`))return;
+  const old=tr.querySelector('.acts [onclick^="quickRecord"],.acts .tag.ok');if(!old)return;
+  old.outerHTML=planned?`<span class="tag ok">● ${L('ar.preview_planned')}</span>`:
+   `<button class="b sm" onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`})}
 // Geplante Aufnahme aus dem Detailfenster löschen, überspringen (Serie) oder stoppen – wie im Reiter „Geplant“
 async function evCancel(){const e=EVENT,d=e.dvr;
  const q=d.sched_status=='recording'?L('up.confirm_stop',{t:e.title})
   :L(d.autorec?'up.confirm_skip':'up.confirm_delete',{t:e.title,day:wday(e.start),time:hm(e.start)});
  if(!confirm(q))return;try{await api('/api/upcoming-cancel',{uuid:d.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);
-  if(cur=='epg')renderEpg()}catch(err){msg(err.message)}}
+  afterPlan(e,false)}catch(err){msg(err.message)}}
 async function evEnable(){const e=EVENT;
  try{await api('/api/upcoming-enable',{uuid:e.dvr.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);
-  if(cur=='epg')renderEpg()}catch(err){msg(err.message)}}
+  afterPlan(e,true)}catch(err){msg(err.message)}}
 async function recordEvent(id){try{const r=await api('/api/record',{event:id,config:$('#evcfg').value});$('#dlg').close();
  if(r.conflict)msg(L('up.planned',{t:EVENT.title})+'\n\n⚠ '+L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:
   r.tuners})+'\n'+r.conflict.titles.join(', '));
- else msg(L('up.planned',{t:EVENT.title}),true);if(cur=='epg')renderEpg()}catch(e){msg(e.message)}}
+ else msg(L('up.planned',{t:EVENT.title}),true);afterPlan(EVENT,true)}catch(e){msg(e.message)}}
 async function saveSeries(form){const schema=await formSchema('dvrautorec'),conf=readIdnodeForm(form,schema);
  try{await api('/api/autorec-save',conf);$('#dlg').close();msg(L('ev.series_created',{t:conf.name||conf.title}),true);
-  if(cur=='epg')renderEpg()}catch(e){msg(e.message)}}
+  afterPlan(EVENT,null)}catch(e){msg(e.message)}}
 
 
 // Wiederholungen einer laufenden oder vergangenen Sendung in den kommenden Tagen
