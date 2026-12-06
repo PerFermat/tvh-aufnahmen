@@ -976,7 +976,6 @@
   "mk.unselect": "Clear selection",
   "mk.pick_hint": "Click an ad block's time to change it.",
   "mk.bad_ad": "The ad must end after it starts.",
-  "mk.overlap": "The block would overlap another ad block.",
   "mk.key_tip": "To the previous or next keyframe (I-frame) – the smallest step; the download cuts exactly there",
   "mk.key_none": "No further keyframe found nearby",
   "cut.btn": "Cut file",
@@ -1016,5 +1015,6 @@
   "dl.now": "Download now ({mb} MB)",
   "mk.key": "I-frame",
   "srv.cut_relink": "The Tvheadend entry could not be recreated with the new length – the recording is cut but still shows the old length",
-  "mk.play_click": "Click: play from here – click again: pause (that position then applies to the marks)"
+  "mk.play_click": "Click: play from here – click again: pause (that position then applies to the marks)",
+  "mk.merged": "{n} overlapping ad block(s) removed"
 }

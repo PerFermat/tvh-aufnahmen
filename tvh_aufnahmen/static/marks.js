@@ -87,8 +87,11 @@ function mkFrame(){const img=$('#mkimg');if(!img||!MK||MKIMG.busy||MKIMG.shown==
 function mkSet(what){const t=MK.t;
  if((what=='adA'||what=='adB')&&MK.sel!=null){const [a,b]=MK.ads[MK.sel],n=what=='adA'?[t,b]:[a,t];
   if(n[1]<=n[0])return msg(L('mk.bad_ad'));
-  if(MK.ads.some(([x,y],i)=>i!=MK.sel&&x<n[1]&&y>n[0]))return msg(L('mk.overlap'));
-  MK.ads[MK.sel]=n;MK.ads.sort((x,y)=>x[0]-y[0]);MK.sel=MK.ads.indexOf(n);return mkList()}
+  // reicht der Block in einen anderen hinein, fällt der andere weg
+  const cur=MK.ads[MK.sel],n0=MK.ads.length;
+  MK.ads=MK.ads.filter(x=>x===cur||!(x[0]<n[1]&&x[1]>n[0])).map(x=>x===cur?n:x);
+  MK.ads.sort((x,y)=>x[0]-y[0]);MK.sel=MK.ads.indexOf(n);if(MK.ads.length<n0)msg(L('mk.merged',{n:n0-MK.ads.length}),true);
+  return mkList()}
  // Beginn/Ende: Marken davor bzw. danach fallen weg, ein Werbeblock über die Stelle hinweg wird dort gekürzt
  if(what=='start'||what=='end'){const st=what=='start';
   if(st?MK.end!=null&&MK.end<=t:MK.start!=null&&t<=MK.start)return msg(L('mk.bad_order'));
