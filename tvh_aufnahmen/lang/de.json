@@ -924,5 +924,19 @@
   "srv.settings_bad": "Das ist keine Einstellungs-Sicherung von tvh-aufnahmen.",
   "srv.settings_read": "Sicherung nicht lesbar: {err}",
   "scan.stale_disable": "Ausgewählte deaktivieren",
-  "scan.stale_disabled": "{n} Transponder-Einträge deaktiviert"
+  "scan.stale_disabled": "{n} Transponder-Einträge deaktiviert",
+  "scan.rev_hint": "⚠ <b>{name}</b> ({par}, {n} Sender) hatte beim letzten Suchlauf keinen Empfang. Vielleicht hat der Sender die Empfangsdaten umgestellt – es gibt eine deaktivierte Kopie mit anderen Werten:",
+  "scan.rev_spare": "Kopie: {par}",
+  "scan.rev_try": "Kopie probieren",
+  "scan.rev_running": "Kopie eingeschaltet, Suchlauf läuft …",
+  "scan.rev_ok": "Die Kopie empfängt {n} Dienste.",
+  "scan.rev_move": "Sender umhängen",
+  "scan.rev_undo": "Doch nicht",
+  "scan.rev_failed": "Die Kopie hat auch keinen Empfang – sie ist wieder deaktiviert.",
+  "scan.rev_move_q": "Sender vom bisherigen Eintrag auf die gleichen Dienste der Kopie umhängen? Der bisherige Eintrag wird danach deaktiviert.",
+  "scan.rev_moved": "{n} Sender umgehängt.",
+  "scan.rev_missing": "Auf der Kopie fehlen die Dienste für: {list} – der bisherige Eintrag bleibt deshalb aktiv.",
+  "srv.mux_not_found": "Transponder nicht gefunden",
+  "srv.mux_not_spare": "Dieser Transponder ist nicht deaktiviert oder hat Sender",
+  "srv.mux_has_channels": "An diesem Transponder hängen Sender – er bleibt eingeschaltet"
 }

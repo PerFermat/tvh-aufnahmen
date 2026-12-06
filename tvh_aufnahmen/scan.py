@@ -287,23 +287,31 @@ def scan_duplicates(tvh):
     return {'groups': out}
 
 
+def mux_groups(tvh):
+    """Transponder-Einträge nach Signal (ONID/TSID) gruppiert."""
+    groups = {}
+    for m in grid(tvh, 'mpegts/mux/grid'):
+        if m.get('tsid') is not None:
+            groups.setdefault((m.get('onid'), m.get('tsid')), []).append(m)
+    return groups
+
+
+def mux_desc(m):
+    return {'uuid': m['uuid'], 'name': m.get('name') or '', 'symbolrate': m.get('symbolrate'),
+            'delsys': m.get('delsys') or '', 'modulation': m.get('modulation') or '',
+            'services': m.get('num_svc') or 0, 'channels': m.get('num_chn') or 0,
+            'created': m.get('created') or 0, 'ok': m.get('scan_result') == 1}
+
+
 def stale_muxes(tvh):
     """Veraltete Transponder-Einträge: Kopien desselben Signals (gleiche ONID/TSID), an denen kein Sender hängt
     und bei denen der Suchlauf fehlschlägt – meist alte Einträge mit überholter Frequenz, Symbolrate oder
     Modulation, während eine andere Kopie das Signal empfängt. Sie erzeugen nur „Ohne Empfang“-Meldungen.
     Haben alle Kopien eines Signals weder Empfang noch Dienste, gelten sie alle als veraltet.
     Schon deaktivierte Einträge zählen nicht mehr (siehe disable_muxes)."""
-    muxes = grid(tvh, 'mpegts/mux/grid')
-    groups = {}
-    for m in muxes:
-        if m.get('tsid') is not None:
-            groups.setdefault((m.get('onid'), m.get('tsid')), []).append(m)
-    desc = lambda m: {'uuid': m['uuid'], 'name': m.get('name') or '', 'symbolrate': m.get('symbolrate'),
-                      'delsys': m.get('delsys') or '', 'modulation': m.get('modulation') or '',
-                      'services': m.get('num_svc') or 0, 'channels': m.get('num_chn') or 0,
-                      'created': m.get('created') or 0, 'ok': m.get('scan_result') == 1}
+    desc = mux_desc
     out = []
-    for (onid, tsid), ms in groups.items():
+    for (onid, tsid), ms in mux_groups(tvh).items():
         if len(ms) < 2:
             continue
         good = [m for m in ms if m.get('scan_result') == 1]
@@ -328,3 +336,92 @@ def disable_muxes(tvh, uuids):
             tvh.call('idnode/save', node=json.dumps({'uuid': u, 'enabled': 0}))
             done.append(allowed[u])
     return {'disabled': done}
+
+
+# ---------- Deaktivierte Kopie wieder probieren ----------
+# Ein deaktivierter „veralteter“ Eintrag kann wieder der richtige werden, wenn der Sender seine Ausstrahlung auf
+# genau diese Werte umstellt (oft kündigt die NIT das schon vorher an). Dann hat der bisherige Eintrag keinen
+# Empfang mehr. Ablauf: Kopie einschalten und suchen lassen (revive_try, revive_status); findet sie Dienste, die
+# Sender von den Diensten des alten Eintrags auf die gleichen (gleiche SID) des neuen umhängen (revive_move),
+# sonst die Kopie wieder abschalten (revive_undo).
+def revivable_muxes(tvh):
+    """Signale, deren Eintrag mit Sendern beim letzten Suchlauf keinen Empfang hatte und die eine deaktivierte
+    Kopie mit anderen Empfangsdaten haben."""
+    out = []
+    for (onid, tsid), ms in mux_groups(tvh).items():
+        broken = [m for m in ms if m.get('enabled', 1) == 1 and m.get('num_chn') and m.get('scan_result') == 2]
+        spare = [m for m in ms if m.get('enabled', 1) == 0]
+        if broken and spare and not any(m.get('scan_result') == 1 and m.get('enabled', 1) == 1 for m in ms):
+            out.append({'onid': onid, 'tsid': tsid, 'broken': [mux_desc(m) for m in broken],
+                        'spare': [mux_desc(m) for m in spare]})
+    out.sort(key=lambda g: g['broken'][0]['name'])
+    return {'groups': out}
+
+
+def _same_signal(tvh, uuid):
+    """Die Gruppe (alle Einträge desselben Signals), zu der ein Eintrag gehört – oder Fehler."""
+    for ms in mux_groups(tvh).values():
+        if any(m['uuid'] == uuid for m in ms):
+            return ms
+    raise ValueError(_('srv.mux_not_found'))
+
+
+def revive_try(tvh, uuid):
+    ms = _same_signal(tvh, uuid)
+    m = next(m for m in ms if m['uuid'] == uuid)
+    if m.get('enabled', 1) == 1 or m.get('num_chn'):
+        raise ValueError(_('srv.mux_not_spare'))
+    tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': 1}))
+    tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'scan_state': 1}))
+    return revive_status(tvh, uuid)
+
+
+def revive_status(tvh, uuid):
+    m = next(m for m in _same_signal(tvh, uuid) if m['uuid'] == uuid)
+    busy = m.get('scan_state') in (1, 2, 3)
+    return {'busy': busy, 'ok': not busy and m.get('scan_result') == 1 and bool(m.get('num_svc')),
+            'failed': not busy and m.get('scan_result') == 2, 'services': m.get('num_svc') or 0,
+            'name': m.get('name') or ''}
+
+
+def revive_undo(tvh, uuid):
+    """Kopie wieder abschalten – nur, solange keine Sender an ihr hängen."""
+    m = next(m for m in _same_signal(tvh, uuid) if m['uuid'] == uuid)
+    if m.get('num_chn'):
+        raise ValueError(_('srv.mux_has_channels'))
+    if m.get('scan_state') in (1, 2, 3):
+        tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'scan_state': 0}))
+    tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': 0}))
+    return {'ok': True}
+
+
+def revive_move(tvh, uuid):
+    """Sender von den Diensten der übrigen Einträge desselben Signals auf die Dienste dieser Kopie umhängen
+    (zugeordnet über die SID), die neuen Dienste einschalten und die alten Einträge ohne Sender abschalten."""
+    ms = _same_signal(tvh, uuid)
+    old = {m['uuid'] for m in ms if m['uuid'] != uuid}
+    svcs = grid(tvh, 'mpegts/service/grid')
+    new_by_sid = {s.get('sid'): s for s in svcs if s.get('multiplex_uuid') == uuid}
+    old_to_new = {s['uuid']: new_by_sid[s.get('sid')] for s in svcs
+                  if s.get('multiplex_uuid') in old and s.get('sid') in new_by_sid}
+    old_svcs = {s['uuid'] for s in svcs if s.get('multiplex_uuid') in old}
+    moved, missing = [], []
+    for c in grid(tvh, 'channel/grid'):
+        cs = c.get('services') or []
+        if not any(u in old_svcs for u in cs):
+            continue
+        new = []
+        for u in cs:
+            n = old_to_new.get(u)
+            new.append(n['uuid'] if n else u)
+            if n and not n.get('enabled'):
+                tvh.call('idnode/save', node=json.dumps({'uuid': n['uuid'], 'enabled': 1}))
+        if new != cs:
+            tvh.call('idnode/save', node=json.dumps({'uuid': c['uuid'], 'services': list(dict.fromkeys(new))}))
+            moved.append(c.get('name') or '')
+        if any(u in old_svcs for u in new):  # Dienst gibt es auf der Kopie nicht
+            missing.append(c.get('name') or '')
+    if not missing:
+        for u in old:
+            tvh.call('idnode/save', node=json.dumps({'uuid': u, 'enabled': 0}))
+    return {'moved': moved, 'missing': missing}

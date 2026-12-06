@@ -22,8 +22,8 @@ async function renderScan(){let st;try{st=await api('/api/scan-status')}catch(e)
  ${st.waiting&&st.waiting.length?`<p class="alert">⏳ ${L('scan.waiting',{list:st.waiting.map(w=>esc(w.title)+' ('+esc(
   w.channel)+', '+L('scan.until',{t:hm(w.stop)})+')').join(', ')})}</p>`:''}
  <p class="muted">${L('scan.hint')}</p>
- <div id="cablebox"></div><div id="scandup"></div><div id="scanstale"></div><div id="scanres"></div>`;
- renderCable();scanDups();scanStale();
+ <div id="cablebox"></div><div id="scandup"></div><div id="scanrevive"></div><div id="scanstale"></div><div id="scanres"></div>`;
+ renderCable();scanDups();scanRevive();scanStale();
  if(SCANR)showScan();
  clearTimeout(scanTimer);if(st.running)scanTimer=setTimeout(()=>{if(cur=='scan')renderScan()},10000)}
 async function scanCancel(){if(!confirm(L('scan.cancel_confirm')))return;
@@ -130,6 +130,30 @@ async function scanStale(){let r;try{r=await api('/api/scan-stale')}catch(e){ret
 async function scanStaleOff(){const uuids=[...document.querySelectorAll('.sst:checked')].map(c=>c.value);if(!uuids.length)return msg(L('common.nothing_selected'));
  if(!confirm(L('scan.stale_confirm',{n:uuids.length})))return;
  try{const r=await api('/api/scan-mux-disable',{uuids});msg(L('scan.stale_disabled',{n:r.disabled.length}),true);scanStale()}catch(e){msg(e.message)}}
+// ---------- Deaktivierte Kopie wieder probieren ----------
+// Hat der Eintrag mit Sendern keinen Empfang mehr und gibt es eine deaktivierte Kopie mit anderen Empfangsdaten,
+// hat der Sender vielleicht umgestellt: Kopie einschalten und suchen lassen, dann Sender umhängen oder zurück
+const muxPar=m=>`${m.delsys} ${esc(m.modulation)} · ${m.symbolrate?m.symbolrate/1000:'?'} kS/s`;
+async function scanRevive(){let r;try{r=await api('/api/scan-revivable')}catch(e){return}const box=$('#scanrevive');
+ if(!box||cur!='scan')return;
+ box.innerHTML=r.groups.map(g=>`<div class="alert" style="margin:8px 0">${L('scan.rev_hint',{name:esc(g.broken[0].name),
+  par:muxPar(g.broken[0]),n:g.broken.reduce((k,m)=>k+m.channels,0)})}
+  ${g.spare.map(m=>`<div class="bar" style="margin:6px 0 0" data-rev="${m.uuid}"><span>${L('scan.rev_spare',{par:muxPar(m)})}</span>
+   <button class="b sm" onclick="scanReviveTry('${m.uuid}')">${L('scan.rev_try')}</button></div>`).join('')}</div>`).join('')}
+async function scanReviveTry(uuid){const row=document.querySelector(`[data-rev="${uuid}"]`);
+ const say=t=>{if(row)row.innerHTML=`<span>${t}</span>`};say(L('scan.rev_running'));
+ try{await api('/api/scan-revive-try',{uuid})}catch(e){say('');return msg(e.message)}
+ for(let i=0;i<60;i++){await new Promise(x=>setTimeout(x,3000));let s;try{s=await api('/api/scan-revive-status?uuid='+uuid)}catch(e){continue}
+  if(s.busy)continue;
+  if(s.ok){if(row)row.innerHTML=`<span>${L('scan.rev_ok',{n:s.services})}</span><button class="b sm" onclick="scanReviveMove('${uuid}')">${L(
+    'scan.rev_move')}</button><button class="b sec sm" onclick="scanReviveUndo('${uuid}')">${L('scan.rev_undo')}</button>`;return}
+  break}
+ try{await api('/api/scan-revive-undo',{uuid})}catch(e){}
+ msg(L('scan.rev_failed'));scanRevive()}
+async function scanReviveMove(uuid){if(!confirm(L('scan.rev_move_q')))return;
+ try{const r=await api('/api/scan-revive-move',{uuid});msg(L('scan.rev_moved',{n:r.moved.length})+(r.missing.length?'\n'+L(
+  'scan.rev_missing',{list:r.missing.join(', ')}):''),!r.missing.length);scanRevive();scanStale()}catch(e){msg(e.message)}}
+async function scanReviveUndo(uuid){try{await api('/api/scan-revive-undo',{uuid});scanRevive()}catch(e){msg(e.message)}}
 // ---------- Standbilder ----------
 // Nur im Hintergrund: Platzhalter sofort, Bilder einzeln nacheinander und nur für sichtbare Zeilen, jede Minute
 // erneuert, solange der Reiter offen ist. Die Seite bleibt ohne Bilder voll bedienbar.

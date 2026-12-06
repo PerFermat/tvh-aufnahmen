@@ -924,5 +924,19 @@
   "srv.settings_bad": "This is not a tvh-aufnahmen settings backup.",
   "srv.settings_read": "Backup not readable: {err}",
   "scan.stale_disable": "Disable selected",
-  "scan.stale_disabled": "{n} transponder entries disabled"
+  "scan.stale_disabled": "{n} transponder entries disabled",
+  "scan.rev_hint": "⚠ <b>{name}</b> ({par}, {n} channels) had no reception in the last scan. Perhaps the broadcaster changed the tuning data – there is a disabled copy with other values:",
+  "scan.rev_spare": "Copy: {par}",
+  "scan.rev_try": "Try the copy",
+  "scan.rev_running": "Copy enabled, scanning …",
+  "scan.rev_ok": "The copy receives {n} services.",
+  "scan.rev_move": "Move channels",
+  "scan.rev_undo": "Cancel",
+  "scan.rev_failed": "The copy has no reception either – it is disabled again.",
+  "scan.rev_move_q": "Move the channels from the current entry to the same services on the copy? The current entry is disabled afterwards.",
+  "scan.rev_moved": "{n} channels moved.",
+  "scan.rev_missing": "The copy lacks the services for: {list} – so the current entry stays enabled.",
+  "srv.mux_not_found": "Transponder not found",
+  "srv.mux_not_spare": "This transponder is not disabled or has channels",
+  "srv.mux_has_channels": "Channels belong to this transponder – it stays enabled"
 }

@@ -18,8 +18,8 @@ from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
-from .scan import (disable_muxes, scan_add, scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start,
-                   scan_status, stale_muxes)
+from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
+                   scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start, scan_status, stale_muxes)
 from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
                        upcoming_enable, upcoming_load, upcoming_save)
 from .state import build_state
@@ -89,6 +89,8 @@ def make_handler(app):
         '/api/scan-status': lambda h, q: scan_status(app.tvh),
         '/api/scan-dups': lambda h, q: scan_duplicates(app.tvh),
         '/api/scan-stale': lambda h, q: stale_muxes(app.tvh),
+        '/api/scan-revivable': lambda h, q: revivable_muxes(app.tvh),
+        '/api/scan-revive-status': lambda h, q: revive_status(app.tvh, q.get('uuid')),
         '/api/cable': lambda h, q: cable.status(app.tvh),
         '/api/scan-result': lambda h, q: scan_result(app.tvh),
         '/api/channels': lambda h, q: channel_list(app.tvh),
@@ -121,6 +123,9 @@ def make_handler(app):
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
         '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
         '/api/scan-mux-disable': lambda h, req: disable_muxes(app.tvh, req.get('uuids') or []),
+        '/api/scan-revive-try': lambda h, req: revive_try(app.tvh, req.get('uuid')),
+        '/api/scan-revive-move': lambda h, req: revive_move(app.tvh, req.get('uuid')),
+        '/api/scan-revive-undo': lambda h, req: revive_undo(app.tvh, req.get('uuid')),
         '/api/cable-start': lambda h, req: cable.start(app.tvh, req),
         '/api/cable-cancel': lambda h, req: cable.cancel(app.tvh),
         '/api/cable-clear': lambda h, req: cable.clear(),

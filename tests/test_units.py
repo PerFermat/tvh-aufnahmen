@@ -161,6 +161,37 @@ class VeralteteTransponder(unittest.TestCase):
         self.assertEqual(tvh.saved, [{'uuid': 'kopie', 'enabled': 0}])  # der gute bleibt unberührt
         self.assertEqual(scan.stale_muxes(tvh)['groups'], [])  # deaktiviert = nicht mehr veraltet
 
+    def test_kopie_wieder_aktuell(self):
+        """Sender stellt auf die Werte der deaktivierten Kopie um: erkennen, Sender umhängen, alten abschalten."""
+        class FakeTvh:
+            def __init__(self):
+                self.muxes = [
+                    {'uuid': 'alt', 'name': '12343.5H', 'onid': 1, 'tsid': 1097, 'scan_result': 2, 'num_svc': 2,
+                     'num_chn': 1, 'enabled': 1},
+                    {'uuid': 'neu', 'name': '12343.5H', 'onid': 1, 'tsid': 1097, 'scan_result': 1, 'num_svc': 2,
+                     'num_chn': 0, 'enabled': 0}]
+                self.svcs = [{'uuid': 's1', 'multiplex_uuid': 'alt', 'sid': 10, 'enabled': 1},
+                             {'uuid': 's2', 'multiplex_uuid': 'neu', 'sid': 10, 'enabled': 0}]
+                self.chans = [{'uuid': 'c1', 'name': 'HGTV HD', 'services': ['s1']},
+                              {'uuid': 'c2', 'name': 'Anderer', 'services': ['x']}]
+                self.saved = []
+
+            def call(self, path, **kw):
+                if path == 'idnode/save':
+                    self.saved.append(json.loads(kw['node']))
+                    return {}
+                return {'entries': {'mpegts/mux/grid': self.muxes, 'mpegts/service/grid': self.svcs,
+                                    'channel/grid': self.chans}[path]}
+        tvh = FakeTvh()
+        g = scan.revivable_muxes(tvh)['groups']
+        self.assertEqual(([m['uuid'] for m in g[0]['broken']], [m['uuid'] for m in g[0]['spare']]), (['alt'], ['neu']))
+        tvh.muxes[1]['enabled'] = 1  # nach revive_try
+        r = scan.revive_move(tvh, 'neu')
+        self.assertEqual((r['moved'], r['missing']), (['HGTV HD'], []))
+        self.assertIn({'uuid': 'c1', 'services': ['s2']}, tvh.saved)
+        self.assertIn({'uuid': 's2', 'enabled': 1}, tvh.saved)
+        self.assertIn({'uuid': 'alt', 'enabled': 0}, tvh.saved)
+
 
 class Favoriten(unittest.TestCase):
     """Abgleich der Stichwörter: ganzes Wort oder regulärer Ausdruck."""
