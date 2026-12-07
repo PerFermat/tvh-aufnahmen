@@ -17,7 +17,7 @@ from .i18n import _
 from .seasons import episode_name, series_title
 from .tvh import icon_url
 
-CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
+CACHE_SECONDS = 3600  # Programmdaten ändern sich langsam; Neuabruf + Abgleich kostet ~0,3 s je Favorit (Pi 5)
 WARM_WHILE_USED = 1800  # Sekunden nach der letzten Nutzung (Programm, Suche, Favoriten) noch vorwärmen
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
 FAV_KIND = 'tvh-aufnahmen-favorites'
