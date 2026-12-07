@@ -135,6 +135,14 @@ class Ads:
                         results={} if s['mode'] == 'off' else
                         {u: {'ads': self.blocks(r), 'error': r.get('error')} for u, r in self.results.items()})
 
+    def active(self):
+        """Für die Status-Seite: die gerade untersuchte Aufnahme ({uuid, since, wanted}) oder None."""
+        with self.lock:
+            if not self.proc or self.proc[1].poll() is not None:
+                return None
+            return {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
+                    'pending': self.pending}
+
     def configure(self, req):
         mode = req.get('mode')
         if mode not in MODES:
@@ -212,6 +220,7 @@ class Ads:
         with self.lock:
             self.proc = (uuid, subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), work, fn,
                          wanted)
+            self.started = time.time()
 
     def next(self):
         entries = self.app.tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', [])

@@ -1026,5 +1026,9 @@
   "st.events": "Meldungen von TVHeadend",
   "st.events_on": "aktiv",
   "st.events_off": "nicht verbunden – Abfragen im Minutentakt",
-  "st.events_tip": "TVHeadend meldet Änderungen an Aufnahmen selbst – die App muss dann nicht regelmäßig nachfragen"
+  "st.events_tip": "TVHeadend meldet Änderungen an Aufnahmen selbst – die App muss dann nicht regelmäßig nachfragen",
+  "st.job_ads": "Werbeerkennung",
+  "st.job_cut": "Schneiden",
+  "st.job_prep": "Schnitt vorbereiten",
+  "st.job_ads_more": "danach noch {n} Aufnahmen"
 }

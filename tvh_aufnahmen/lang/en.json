@@ -1026,5 +1026,9 @@
   "st.events": "Tvheadend notifications",
   "st.events_on": "active",
   "st.events_off": "not connected – polling every minute",
-  "st.events_tip": "Tvheadend reports changes to recordings itself – the app then doesn't need to poll regularly"
+  "st.events_tip": "Tvheadend reports changes to recordings itself – the app then doesn't need to poll regularly",
+  "st.job_ads": "Ad detection",
+  "st.job_cut": "Cutting",
+  "st.job_prep": "Preparing cut",
+  "st.job_ads_more": "{n} more recordings afterwards"
 }

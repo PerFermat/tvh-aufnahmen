@@ -41,6 +41,23 @@ STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
                 '.webmanifest': 'application/manifest+json'}
 
 
+def active_jobs(app):
+    """Was die App selbst gerade im Hintergrund tut (für „Läuft gerade“ im Status): Werbeerkennung, Schneiden."""
+    out = []
+    a = app.ads.active()
+    if a:
+        out.append(dict(a, kind='ads', title=entry_info(app.tvh, a['uuid']).get('disp_title') or ''))
+    c = app.cutter
+    if c.running:
+        out.append({'kind': 'cut', 'title': next((q.get('title') for q in c.state['queue']
+                                                  if q['uuid'] == c.running[0]), ''), 'since': 0})
+    for uuid, p in list(c.prep.items()):
+        if p['state'] == 'running':
+            out.append({'kind': 'prep', 'title': entry_info(app.tvh, uuid).get('disp_title') or '',
+                        'since': int(p['at']), 'pct': c.prep_status(uuid).get('pct')})
+    return out
+
+
 def make_handler(app):
     # Pfad → Funktion(handler, Anfrage-Parameter). Anmeldung, Sprache und Fehlerbehandlung erledigt der Handler
     # (gate, lang, run); besondere Pfade (Seite, Sprache, Uploads, Anmelden) stehen in do_GET/do_POST.
@@ -91,7 +108,7 @@ def make_handler(app):
         '/api/jobs': lambda h, q: app.jobs.settings(),
         '/api/reminders': lambda h, q: app.jobs.reminder_list(),
         '/api/status': lambda h, q: dict(status(app.tvh, app.recdir), archive=app.archive.stats(),
-                                         events=app.events.alive),
+                                         events=app.events.alive, jobs=active_jobs(app)),
         '/api/vt': lambda h, q: app.teletext.page(q.get('ch'), int(q.get('p') or 100),
             int(q['s']) if q.get('s') not in (None, '') else None),
         '/api/play-live': lambda h, q: player_stream(h, *live_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),

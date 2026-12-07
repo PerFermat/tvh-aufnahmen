@@ -40,13 +40,16 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
    ''} · ${(s.archive.bytes/1048576).toFixed(0)} MB</b></div>`:''}
   ${d.failed_full?`<p class="warn-t">⚠ ${L('st.failed_full',{n:d.failed_full})}</p>`:''}</div></div>
  <h3>${L('st.running')}</h3>
- ${s.recording.length||s.subscriptions.length?`<table>${s.recording.map(r=>
+ ${s.recording.length||s.subscriptions.length||(s.jobs||[]).length?`<table>${s.recording.map(r=>
   `<tr><td><span class="tag" style="color:var(--bad)">● ${L('st.recording')}</span></td><td><b>${esc(
   r.title)}</b><br><span class="muted">${esc(r.channel)} · ${hm(r.start)}–${hm(r.stop)} · ${gb(
   r.size)}</span></td></tr>`).join('')}
  ${s.subscriptions.map(x=>`<tr><td><span class="tag">${esc(x.title||'Stream')}</span></td><td><b>${esc(x.channel||
   x.service)}</b><br><span class="muted">${esc(x.state)}${x.client?' · '+esc(x.client):''} · ${L('st.since',{d:hm(
-  x.start)})}${x.errors?' · '+L('st.errors_n',{n:x.errors}):''}</span></td></tr>`).join('')}</table>`:
+  x.start)})}${x.errors?' · '+L('st.errors_n',{n:x.errors}):''}</span></td></tr>`).join('')}
+ ${(s.jobs||[]).map(j=>`<tr><td><span class="tag idle">${L('st.job_'+j.kind)}</span></td><td><b>${esc(j.title)}</b><br><span
+  class="muted">${j.since?L('st.since',{d:hm(j.since)}):''}${j.pct!=null?' · '+j.pct+' %':''}${j.kind=='ads'&&j.pending>1?' · '+L(
+  'st.job_ads_more',{n:j.pending-1}):''}</span></td></tr>`).join('')}</table>`:
   `<p class="muted">${L('st.nothing')}</p>`}`;
  $('#main').insertAdjacentHTML('beforeend','<div id="recep">'+recepHtml()+'</div>');
  if(!RECP||Date.now()-RECP.at>300000)loadRecep();
