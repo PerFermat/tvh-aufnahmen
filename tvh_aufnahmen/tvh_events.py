@@ -11,10 +11,11 @@ import threading
 import time
 import urllib.parse
 
-ALIVE = 60  # Sekunden: so lange nach der letzten erfolgreichen Abfrage gilt der Empfang als verfügbar
+ALIVE = 120  # Sekunden: so lange nach der letzten erfolgreichen Abfrage gilt der Empfang als verfügbar
 # Pause zwischen zwei Abfragen: Arbeiten Tuner, meldet TVHeadend etwa jede Sekunde ihren Status – ohne Pause käme
-# die Abfrage mehrmals pro Sekunde zurück. TVHeadend hebt Meldungen bis zu 60 s auf, es geht nichts verloren.
-PAUSE = 10
+# die Abfrage mehrmals pro Sekunde zurück. Länger als knapp eine Minute geht nicht: Ein Postfach, das 60 s nicht
+# abgeholt wurde, löscht TVHeadend samt Meldungen (comet.c, MAILBOX_STALE_TIMEOUT).
+PAUSE = 40  # mit den bis zu 10 s Wartezeit der Abfrage sicher unter 60 s
 
 
 class TvhEvents:
