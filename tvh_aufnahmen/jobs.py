@@ -21,6 +21,7 @@ BACKUP_NAME = re.compile(r'^tvheadend-sicherung-\d{4}-\d{2}-\d{2}\.tar\.gz$|^tvh
                          r'|^tvh-aufnahmen-einstellungen-\d{4}-\d{2}-\d{2}\.json$')
 LOW_DISK = 0.10  # Warnung unter 10 % frei
 REMIND_LEAD = 5  # Minuten vor Beginn einer vorgemerkten Sendung
+RECS_EVERY = 180  # Sekunden: so oft nach fertigen/fehlgeschlagenen Aufnahmen sehen (ntfy)
 
 
 def default_backup_dir(recdir):
@@ -174,6 +175,10 @@ class Jobs:
         n = self.settings()['notify']
         if not n['url'] or not (n['done'] or n['failed']):
             return
+        # alle paar Minuten genügt – jede Abfrage holt die ganze Aufnahmeliste (Last bei TVHeadend und hier)
+        if time.time() - getattr(self, 'recs_checked', 0) < RECS_EVERY:
+            return
+        self.recs_checked = time.time()
         tvh = self.app.tvh
         recent = time.time() - 2 * 86400
         with self.state_lock:

@@ -21,7 +21,8 @@ import time
 from .i18n import _
 
 DIR = os.path.expanduser('~/.cache/tvh-aufnahmen/werbung')
-AUTO_DAYS = 30
+AUTO_DAYS = 30  # Standard: so viele Tage zurück automatisch untersuchen (einstellbar, ads_days)
+IDLE_CHECK = 900  # nichts zu tun: erst nach so vielen Sekunden wieder nach neuen Aufnahmen sehen
 MODES = ('auto', 'manual', 'off')
 MAX_SHIFT = 120  # Sekunden Zeitversatz höchstens
 INI = """detect_method=111
@@ -92,6 +93,8 @@ class Ads:
                 self.wanted = json.load(f)
         except (OSError, ValueError):
             pass
+        self.idle_since = 0  # wann die automatische Suche zuletzt nichts mehr zu tun fand
+        self.pending = None  # so viele Aufnahmen warten noch auf die automatische Untersuchung (None = unbekannt)
         self.results = {}
         for name in os.listdir(DIR):
             if name.endswith('.json') and name != 'wanted.json':
@@ -112,7 +115,9 @@ class Ads:
     def settings(self):
         cfg = self.app.cfg
         mode = cfg.get('ads_mode') if cfg.get('ads_mode') in MODES else ('auto' if cfg.get('ads', True) else 'manual')
-        return {'mode': mode, 'start': float(cfg.get('ads_start') or 0), 'end': float(cfg.get('ads_end') or 0)}
+        days = cfg.get('ads_days')
+        return {'mode': mode, 'start': float(cfg.get('ads_start') or 0), 'end': float(cfg.get('ads_end') or 0),
+                'days': int(days) if days is not None else AUTO_DAYS}
 
     def blocks(self, r):
         s = self.settings()
@@ -125,7 +130,7 @@ class Ads:
         with self.lock:
             running = self.proc[0] if self.proc else None
             return dict(s, comskip=self.available(), available=self.available() and s['mode'] != 'off',
-                        running=running, wanted=list(self.wanted),
+                        running=running, wanted=list(self.wanted), pending=self.pending,
                         results={} if s['mode'] == 'off' else
                         {u: {'ads': self.blocks(r), 'error': r.get('error')} for u, r in self.results.items()})
 
@@ -139,7 +144,9 @@ class Ads:
             raise ValueError(_('srv.ads_shift', n=MAX_SHIFT))
         if abs(start) > MAX_SHIFT or abs(end) > MAX_SHIFT:
             raise ValueError(_('srv.ads_shift', n=MAX_SHIFT))
-        self.app.change(ads_mode=mode, ads_start=start, ads_end=end)
+        days = max(1, min(365, int(req.get('days') if req.get('days') is not None else self.settings()['days'])))
+        self.app.change(ads_mode=mode, ads_start=start, ads_end=end, ads_days=days)
+        self.idle_since = 0  # mit den neuen Einstellungen gleich wieder nachsehen
         if mode == 'off':
             self.stop()
         return self.summary()
@@ -162,6 +169,7 @@ class Ads:
             if uuid not in self.wanted and not (self.proc and self.proc[0] == uuid and self.proc[4]):
                 self.wanted.append(uuid)
                 self.save_wanted()
+            self.idle_since = 0
         return self.summary()
 
     def step(self):
@@ -185,9 +193,14 @@ class Ads:
         if uuid:
             self.finish(uuid, p.returncode, work, fn)
             return
+        # Nichts mehr zu tun gewesen und nichts gewünscht: nicht jede Minute die ganze Aufnahmeliste holen
+        if not self.wanted and self.idle_since and time.time() - self.idle_since < IDLE_CHECK:
+            return
         uuid, fn, wanted = self.next()
         if not uuid:
+            self.idle_since = time.time()
             return
+        self.idle_since = 0
         work = os.path.join(DIR, 'arbeit')
         shutil.rmtree(work, ignore_errors=True)
         os.makedirs(work)
@@ -209,13 +222,14 @@ class Ads:
                     return u, e['filename'], True
             done = set(self.results)
         if self.settings()['mode'] != 'auto':
+            self.pending = None
             return None, None, False
-        since = time.time() - AUTO_DAYS * 86400
-        for e in sorted(entries, key=lambda e: -(e.get('start') or 0)):
-            if e['uuid'] in done or (e.get('start') or 0) < since:
-                continue
-            if os.path.isfile(e.get('filename') or ''):
-                return e['uuid'], e['filename'], False
+        since = time.time() - self.settings()['days'] * 86400
+        todo = [e for e in sorted(entries, key=lambda e: -(e.get('start') or 0))
+                if e['uuid'] not in done and (e.get('start') or 0) >= since and os.path.isfile(e.get('filename') or '')]
+        self.pending = len(todo)
+        if todo:
+            return todo[0]['uuid'], todo[0]['filename'], False
         return None, None, False
 
     def finish(self, uuid, code, work, fn):

@@ -248,7 +248,7 @@
   "cfg.ads_missing": "comskip ist auf dem TVHeadend-Rechner nicht installiert (Paket „comskip“).",
   "cfg.ads_state": "{n} Aufnahmen untersucht",
   "cfg.ads_mode": "Erkennung",
-  "cfg.ads_auto": "Automatisch – neue Aufnahmen der letzten 30 Tage, ältere auf Wunsch",
+  "cfg.ads_auto": "Automatisch – neue Aufnahmen (Zeitraum siehe unten), ältere auf Wunsch",
   "cfg.ads_manual": "Nur auf Wunsch („Werbung suchen“ im Detailfenster)",
   "cfg.ads_off": "Aus – keine Erkennung, keine Anzeige",
   "cfg.ads_start": "Werbebeginn verschieben (Sekunden)",
@@ -1020,5 +1020,7 @@
   "mk.img_next": "I-Bild danach {t}",
   "mk.cut_here": "Hier wird geschnitten",
   "mk.suggest": "Vorschlag übernehmen",
-  "mk.suggest_ads": "{n} Werbeblöcke"
+  "mk.suggest_ads": "{n} Werbeblöcke",
+  "cfg.ads_days": "Automatisch untersuchen: Aufnahmen der letzten … Tage",
+  "cfg.ads_pending": "noch {n} Aufnahmen zu untersuchen (comskip lastet dabei einen Kern aus)"
 }

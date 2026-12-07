@@ -248,7 +248,7 @@
   "cfg.ads_missing": "comskip is not installed on the TVHeadend computer (package “comskip”).",
   "cfg.ads_state": "{n} recordings examined",
   "cfg.ads_mode": "Detection",
-  "cfg.ads_auto": "Automatic – new recordings of the last 30 days, older ones on request",
+  "cfg.ads_auto": "Automatic – new recordings (period below), older ones on request",
   "cfg.ads_manual": "Only on request (“Find ads” in the detail window)",
   "cfg.ads_off": "Off – no detection, nothing shown",
   "cfg.ads_start": "Shift ad start (seconds)",
@@ -1020,5 +1020,7 @@
   "mk.img_next": "I-frame after {t}",
   "mk.cut_here": "Cut here",
   "mk.suggest": "Use suggestion",
-  "mk.suggest_ads": "{n} ad blocks"
+  "mk.suggest_ads": "{n} ad blocks",
+  "cfg.ads_days": "Examine automatically: recordings of the last … days",
+  "cfg.ads_pending": "{n} recordings still to examine (comskip keeps one core busy meanwhile)"
 }

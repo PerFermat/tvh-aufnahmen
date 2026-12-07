@@ -18,6 +18,7 @@ from .seasons import episode_name, series_title
 from .tvh import icon_url
 
 CACHE_SECONDS = 300  # Programmdaten ändern sich langsam; jeder Neuabruf kostet ~0,5 s plus Abgleich
+WARM_WHILE_USED = 1800  # Sekunden nach der letzten Nutzung (Programm, Suche, Favoriten) noch vorwärmen
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
 FAV_KIND = 'tvh-aufnahmen-favorites'
 COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
@@ -51,6 +52,7 @@ class Favorites:
         self.events, self.chans, self.loaded = [], [], 0
         self.texts = {}  # eventId → (Titel, Volltext), kleingeschrieben – einmal je Abruf gebaut
         self.hit_cache = {}  # (Abrufzeit, Favorit) → Treffer
+        self.used = 0  # letzte Nutzung durch die Oberfläche (siehe warm)
 
     # ---------- Daten ----------
     @property
@@ -87,9 +89,10 @@ class Favorites:
 
     def warm(self):
         """Im Hintergrund (jede Minute aufgerufen): Programmdaten und Treffer neu aufbauen, kurz bevor sie
-        ablaufen – so wartet keine Seite auf den Neuabruf."""
+        ablaufen – so wartet keine Seite auf den Neuabruf. Nur solange jemand die Oberfläche nutzt (sonst lädt
+        das alle paar Minuten das ganze EPG – unnötige Last; die stündliche ntfy-Prüfung holt es sich selbst)."""
         items = self.data['items']
-        if not items or time.time() - self.loaded < CACHE_SECONDS - 90:
+        if not items or time.time() - self.loaded < CACHE_SECONDS - 90 or time.time() - self.used > WARM_WHILE_USED:
             return
         with self.lock:
             self.loaded = 0
@@ -173,6 +176,10 @@ class Favorites:
         return {'series': out, 'trakt': bool(seasons.client_id())}
 
     def overview(self):
+        self.used = time.time()
+        return self._overview()
+
+    def _overview(self):
         """Kategorien und Favoriten mit Trefferzahl; je Kategorie die Sendungen aller ihrer Stichwörter
         zusammen – eine Sendung, die mehrere trifft, zählt einmal (wie in der Liste „Alle“)."""
         d = self.data
@@ -188,6 +195,7 @@ class Favorites:
     def hits(self, item_id=None, cat_id=None):
         """Treffer eines Favoriten – oder mit cat_id aller Favoriten einer Kategorie zusammen; jede Sendung
         trägt dann in „fav“ die Stichwörter, die sie treffen."""
+        self.used = time.time()
         d = self.data
         if cat_id:
             cat = next((c for c in d['cats'] if c['id'] == cat_id), None)
@@ -225,6 +233,7 @@ class Favorites:
 
     def marked(self, res):
         """Antwort von epg_day/epg_search mit Markierung (und, soweit bekannt, Staffel/Folge) zurückgeben."""
+        self.used = time.time()
         self.marks(res['events'])
         if getattr(self.app, 'seasons', None):
             self.app.seasons.attach(res['events'])
