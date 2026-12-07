@@ -137,6 +137,28 @@ class Kennungen(unittest.TestCase):
         self.assertEqual(epg.load_event(FakeTvh(), FakeArchive(), 376403, 'crime', 2)['title'], 'Sea Patrol')
 
 
+class CpuJetzt(unittest.TestCase):
+    """Status: aktuelle CPU-Auslastung – gesamt, TVHeadend, diese App samt Kindprozessen."""
+    @unittest.skipUnless(os.path.exists('/proc/stat'), 'nur Linux')
+    def test_messung(self):
+        from tvh_aufnahmen import status
+        status.CPU_LAST.clear()
+        end = time.time() + 0.3
+        while time.time() < end:  # selbst etwas rechnen – das muss bei „app“ auftauchen
+            pass
+        c = status.cpu_now()
+        self.assertEqual(set(c), {'busy', 'tvh', 'app', 'names'})
+        self.assertTrue(0 <= c['app'] <= c['busy'] <= 100)
+        self.assertEqual(status.proc_ticks()[os.getpid()][1], os.getppid())
+
+    def test_last_je_arbeit(self):
+        from tvh_aufnahmen import server
+        st = {'system': {'cpu': {'names': {'comskip': 24.8, 'ffmpeg': 3.1}}},
+              'jobs': [{'kind': 'ads'}, {'kind': 'prep'}, {'kind': 'other'}]}
+        self.assertEqual([j.get('cpu') for j in server.with_job_cpu(st)['jobs']], [24.8, 3.1, None])
+        self.assertEqual(server.with_job_cpu({'system': {'cpu': None}, 'jobs': [{'kind': 'ads'}]})['jobs'], [{'kind': 'ads'}])
+
+
 class ProgrammKennzeichen(unittest.TestCase):
     """Das Programm kommt ohne Kennzeichen; geplant, Staffel/Folge und Favoriten liefert epg_marks einzeln nach."""
     def test_kennzeichen_ueber_sender_und_beginn(self):

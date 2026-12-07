@@ -2,6 +2,7 @@
 import os
 import re
 import socket
+import threading
 import time
 
 from . import __version__
@@ -51,13 +52,72 @@ def model():
     return ' '.join(parts)
 
 
+def proc_ticks():
+    """CPU-Zeit (Ticks) aller Prozesse: pid → (Name, Elternprozess, eigene Zeit + Zeit beendeter Kindprozesse)."""
+    out = {}
+    for pid in os.listdir('/proc'):
+        if not pid.isdigit():
+            continue
+        st = read('/proc/%s/stat' % pid)
+        name, _, rest = st.partition(' (')[2].rpartition(') ')
+        f = rest.split()
+        if len(f) > 14:
+            out[int(pid)] = (name, int(f[1]), sum(int(x) for x in f[11:15]))
+    return out
+
+
+def cpu_sample():
+    """Momentaufnahme: Ticks des ganzen Rechners (alle Kerne), von TVHeadend und von dieser App samt ihren
+    Kindprozessen (comskip, ffmpeg …)."""
+    f = [int(x) for x in (read('/proc/stat').splitlines() or ['cpu 0'])[0].split()[1:]]
+    idle = sum(f[3:5])  # idle + iowait
+    procs = proc_ticks()
+    kids, me = {}, os.getpid()
+    for pid, (_n, ppid, _t) in procs.items():
+        kids.setdefault(ppid, []).append(pid)
+    mine, todo, by_name = 0, [me], {}
+    while todo:
+        pid = todo.pop()
+        name, _p, t = procs.get(pid, ('', 0, 0))
+        mine += t
+        if pid != me:  # Kindprozesse nach Namen – für die einzelnen Arbeiten (comskip, ffmpeg)
+            by_name[name] = by_name.get(name, 0) + t
+        todo += kids.get(pid, [])
+    tvh = sum(t for n, _p, t in procs.values() if n == 'tvheadend')
+    return {'total': sum(f), 'busy': sum(f) - idle, 'tvh': tvh, 'app': mine, 'names': by_name}
+
+
+CPU_LAST = {}  # letzte Momentaufnahme – die Status-Seite fragt alle 5 s, gemessen wird der Abstand dazwischen
+CPU_LOCK = threading.Lock()
+
+
+def cpu_now():
+    """Aktuelle CPU-Auslastung in % des ganzen Rechners (alle Kerne = 100): gesamt, TVHeadend, diese App, und
+    names: deren Kindprozesse nach Namen (comskip, ffmpeg).
+    Seit dem letzten Aufruf gemessen; liegt der länger zurück (oder gab es keinen), eine halbe Sekunde lang."""
+    with CPU_LOCK:
+        a = CPU_LAST.get('sample')
+        if not a or time.time() - CPU_LAST['at'] > 30:
+            a = cpu_sample()
+            time.sleep(0.5)
+        b = cpu_sample()
+        CPU_LAST.update(sample=b, at=time.time())
+    d = b['total'] - a['total']
+    if d <= 0:
+        return None
+    pct = lambda x, y: round(max(0, x - y) / d * 100, 1)  # noqa: E731
+    out = {k: pct(b[k], a[k]) for k in ('busy', 'tvh', 'app')}
+    out['names'] = {n: pct(t, a['names'].get(n, 0)) for n, t in b['names'].items()}
+    return out
+
+
 def system():
     mem = {}
     for line in read('/proc/meminfo').splitlines():
         k, _, v = line.partition(':')
         mem[k] = int(v.split()[0]) * 1024 if v.split() else 0
     temp = read('/sys/class/thermal/thermal_zone0/temp').strip()
-    return {'temp': int(temp) / 1000 if temp.isdigit() else None, 'load': os.getloadavg(), 'cpus': os.cpu_count(),
+    return {'temp': int(temp) / 1000 if temp.isdigit() else None, 'load': os.getloadavg(), 'cpu': cpu_now(), 'cpus': os.cpu_count(),
             'mem_total': mem.get('MemTotal', 0), 'mem_avail': mem.get('MemAvailable', 0),
             'uptime': float((read('/proc/uptime') or '0').split()[0]), 'tool_uptime': time.time() - STARTED,
             'model': model(), 'host': socket.gethostname()}

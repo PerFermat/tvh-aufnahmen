@@ -129,6 +129,8 @@
   "st.idle": "Not in use right now.",
   "st.computer": "Computer",
   "st.temp": "Temperature",
+  "st.cpu": "CPU now",
+  "st.cpu_tip": "Usage of all cores together (100 % = all cores busy), measured since the last refresh; below, the shares of Tvheadend and tvh-aufnahmen (including ad detection and cutting).",
   "st.load": "Load (1/5/15 min)",
   "st.memory": "Memory",
   "st.of": "{a} of {b}",
@@ -1030,5 +1032,6 @@
   "st.job_ads": "Ad detection",
   "st.job_cut": "Cutting",
   "st.job_prep": "Preparing cut",
-  "st.job_ads_more": "{n} more recordings afterwards"
+  "st.job_ads_more": "{n} more recordings afterwards",
+  "st.job_cpu": "CPU {p}"
 }

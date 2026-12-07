@@ -129,6 +129,8 @@
   "st.idle": "Gerade nicht in Benutzung.",
   "st.computer": "Rechner",
   "st.temp": "Temperatur",
+  "st.cpu": "CPU jetzt",
+  "st.cpu_tip": "Auslastung aller Kerne zusammen (100 % = alle Kerne voll), gemessen seit der letzten Aktualisierung; darunter die Anteile von TVHeadend und tvh-aufnahmen (mit Werbeerkennung und Schneiden).",
   "st.load": "Last (1/5/15 min)",
   "st.memory": "Arbeitsspeicher",
   "st.of": "{a} von {b}",
@@ -1030,5 +1032,6 @@
   "st.job_ads": "Werbeerkennung",
   "st.job_cut": "Schneiden",
   "st.job_prep": "Schnitt vorbereiten",
-  "st.job_ads_more": "danach noch {n} Aufnahmen"
+  "st.job_ads_more": "danach noch {n} Aufnahmen",
+  "st.job_cpu": "CPU {p}"
 }

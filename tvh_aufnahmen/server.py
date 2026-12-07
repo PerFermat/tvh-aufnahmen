@@ -58,6 +58,18 @@ def active_jobs(app):
     return out
 
 
+JOB_PROC = {'ads': 'comskip', 'cut': 'ffmpeg', 'prep': 'ffmpeg'}  # welcher Kindprozess die Arbeit erledigt
+
+
+def with_job_cpu(st):
+    """Status: an jede laufende Arbeit ihre CPU-Last hängen (% des ganzen Rechners, wie „CPU jetzt“)."""
+    names = ((st.get('system') or {}).get('cpu') or {}).get('names') or {}
+    for j in st.get('jobs') or []:
+        if JOB_PROC.get(j['kind']) in names:
+            j['cpu'] = names[JOB_PROC[j['kind']]]
+    return st
+
+
 def make_handler(app):
     # Pfad → Funktion(handler, Anfrage-Parameter). Anmeldung, Sprache und Fehlerbehandlung erledigt der Handler
     # (gate, lang, run); besondere Pfade (Seite, Sprache, Uploads, Anmelden) stehen in do_GET/do_POST.
@@ -108,8 +120,8 @@ def make_handler(app):
         '/api/alternatives': lambda h, q: alternatives(app.tvh, app.archive, q['uuid']),
         '/api/jobs': lambda h, q: app.jobs.settings(),
         '/api/reminders': lambda h, q: app.jobs.reminder_list(),
-        '/api/status': lambda h, q: dict(status(app.tvh, app.recdir), archive=app.archive.stats(),
-                                         events=app.events.alive, jobs=active_jobs(app)),
+        '/api/status': lambda h, q: with_job_cpu(dict(status(app.tvh, app.recdir), archive=app.archive.stats(),
+                                                      events=app.events.alive, jobs=active_jobs(app))),
         '/api/vt': lambda h, q: app.teletext.page(q.get('ch'), int(q.get('p') or 100),
             int(q['s']) if q.get('s') not in (None, '') else None),
         '/api/play-live': lambda h, q: player_stream(h, *live_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),

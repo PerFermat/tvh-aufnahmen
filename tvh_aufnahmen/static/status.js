@@ -2,6 +2,7 @@
 let statusTimer=null;
 const dur=s=>{s=Math.floor(s);const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
  return (d?d+' '+L('st.days')+' ':'')+(d||h?h+' h ':'')+m+' min'};
+const pct1=x=>x.toLocaleString(LOCALE,{maximumFractionDigits:1})+' %';
 const meter=(pct,lvl)=>`<div class="meter ${lvl||''}"><div style="width:${Math.max(0,Math.min(100,pct)).toFixed(0)}%"></div></div>`;
 // Signal: relative Angaben direkt in %, SNR in dB auf eine grobe Skala (DVB-S2 gut ab ~10 dB)
 const sigPct=x=>!x?0:x.pct!=null?x.pct:Math.max(0,Math.min(100,(x.db+75)/50*100));
@@ -22,6 +23,9 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
   `<span class="muted small">${esc(sy.host)}</span>`:''}</div>
   ${temp!=null?`<div class="kv"><span>${L('st.temp')}</span><b class="${tl?tl+'-t':''}">${temp.toFixed(
    1)} °C</b></div>${meter((temp-30)/55*100,tl)}`:''}
+  ${sy.cpu?`<div class="kv" title="${L('st.cpu_tip')}"><span>${L('st.cpu')}</span><b>${pct1(sy.cpu.busy)}</b></div>${meter(sy.cpu.busy,
+   sy.cpu.busy>=90?'bad':sy.cpu.busy>=70?'warn':'')}<div class="muted small">TVHeadend ${pct1(sy.cpu.tvh)} · tvh-aufnahmen ${pct1(
+   sy.cpu.app)}</div>`:''}
   <div class="kv"><span>${L('st.load')}</span><b>${sy.load.map(x=>x.toFixed(2)).join(' / ')}</b></div>${meter(sy.load[
    0]/sy.cpus*100,sy.load[0]>sy.cpus?'bad':'')}
   <div class="kv"><span>${L('st.memory')}</span><b>${L('st.of',{a:gb(sy.mem_total-sy.mem_avail),b:gb(
@@ -48,8 +52,8 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
   x.service)}</b><br><span class="muted">${esc(x.state)}${x.client?' · '+esc(x.client):''} · ${L('st.since',{d:hm(
   x.start)})}${x.errors?' · '+L('st.errors_n',{n:x.errors}):''}</span></td></tr>`).join('')}
  ${(s.jobs||[]).map(j=>`<tr><td><span class="tag idle">${L('st.job_'+j.kind)}</span></td><td><b>${esc(j.title)}</b><br><span
-  class="muted">${j.since?L('st.since',{d:hm(j.since)}):''}${j.pct!=null?' · '+j.pct+' %':''}${j.kind=='ads'&&j.pending>1?' · '+L(
-  'st.job_ads_more',{n:j.pending-1}):''}</span></td></tr>`).join('')}</table>`:
+  class="muted">${[j.since?L('st.since',{d:hm(j.since)}):'',j.pct!=null?j.pct+' %':'',j.cpu!=null?L('st.job_cpu',{p:pct1(j.cpu)}):'',
+  j.kind=='ads'&&j.pending>1?L('st.job_ads_more',{n:j.pending-1}):''].filter(Boolean).join(' · ')}</span></td></tr>`).join('')}</table>`:
   `<p class="muted">${L('st.nothing')}</p>`}`;
  $('#main').insertAdjacentHTML('beforeend','<div id="recep">'+recepHtml()+'</div>');
  if(!RECP||Date.now()-RECP.at>300000)loadRecep();
