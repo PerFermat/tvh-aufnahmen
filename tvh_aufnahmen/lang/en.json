@@ -1022,5 +1022,9 @@
   "mk.suggest": "Use suggestion",
   "mk.suggest_ads": "{n} ad blocks",
   "cfg.ads_days": "Examine automatically: recordings of the last … days",
-  "cfg.ads_pending": "{n} recordings still to examine (comskip keeps one core busy meanwhile)"
+  "cfg.ads_pending": "{n} recordings still to examine (comskip keeps one core busy meanwhile)",
+  "st.events": "Tvheadend notifications",
+  "st.events_on": "active",
+  "st.events_off": "not connected – polling every minute",
+  "st.events_tip": "Tvheadend reports changes to recordings itself – the app then doesn't need to poll regularly"
 }

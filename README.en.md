@@ -205,6 +205,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/channels.py` | Arrange channels: channel list, check and save new numbers, channel lists (tags) |
 | `tvh_aufnahmen/favorites.py` | Favourites: keywords in categories, matches, marking in the TV guide, ntfy for new matches |
 | `tvh_aufnahmen/seasons.py` | Season and episode of a series episode: from the EPG or via the episode title on Trakt, cached in `~/.cache/tvh-aufnahmen/seasons.json` |
+| `tvh_aufnahmen/tvh_events.py` | Receive Tvheadend notifications (comet) – changes to recordings without regular polling |
 | `tvh_aufnahmen/updater.py` | Updating from the interface: look for a new version on GitHub, check, install, restart |
 | `tvh_aufnahmen/reception.py` | Reception history: per-minute measurement of the working tuners (SQLite) and recording errors per transponder |
 | `tvh_aufnahmen/marks.py` | Cut marks per recording, cut download, file name suggestions |

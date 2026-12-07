@@ -19,6 +19,7 @@ from .seasons import Seasons
 from .reception import Reception
 from .server import make_handler
 from .teletext import TeletextService
+from .tvh_events import TvhEvents
 from .updater import Updater
 
 
@@ -83,6 +84,8 @@ def main():
     app.reception = Reception()
     app.ads = Ads(app)
     app.marks = Marks(app)
+    app.events = TvhEvents(app)
+    app.events.on_dvr_change(lambda: setattr(app.ads, 'idle_since', 0))  # Werbeerkennung: neue Arbeit?
     app.cutter = Cutter(app)
     app.favorites = Favorites(app)
     app.teletext = TeletextService(lambda: app.tvh)

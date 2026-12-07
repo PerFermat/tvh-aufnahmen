@@ -203,6 +203,7 @@ Empfohlener Ablauf nach einer Neuinstallation:
 | `tvh_aufnahmen/channels.py` | Sender ordnen: Senderliste, neue Nummern prüfen und speichern, Senderlisten (Tags) |
 | `tvh_aufnahmen/favorites.py` | Favoriten: Stichwörter in Kategorien, Treffer, Markierung im Programm, ntfy bei neuen Treffern |
 | `tvh_aufnahmen/seasons.py` | Staffel und Folge einer Serienfolge: aus dem EPG oder über den Episodentitel bei Trakt, zwischengespeichert in `~/.cache/tvh-aufnahmen/seasons.json` |
+| `tvh_aufnahmen/tvh_events.py` | Meldungen von TVHeadend (comet) empfangen – Änderungen an Aufnahmen ohne regelmäßiges Nachfragen |
 | `tvh_aufnahmen/updater.py` | Aktualisieren aus der Oberfläche: neue Version auf GitHub suchen, prüfen, einspielen, neu starten |
 | `tvh_aufnahmen/reception.py` | Empfangsverlauf: minütliche Messung der arbeitenden Tuner (SQLite) und Fehler der Aufnahmen je Transponder |
 | `tvh_aufnahmen/marks.py` | Schnittmarken je Aufnahme, geschnittener Download, Dateinamen-Vorschläge |

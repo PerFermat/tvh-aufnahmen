@@ -1022,5 +1022,9 @@
   "mk.suggest": "Vorschlag übernehmen",
   "mk.suggest_ads": "{n} Werbeblöcke",
   "cfg.ads_days": "Automatisch untersuchen: Aufnahmen der letzten … Tage",
-  "cfg.ads_pending": "noch {n} Aufnahmen zu untersuchen (comskip lastet dabei einen Kern aus)"
+  "cfg.ads_pending": "noch {n} Aufnahmen zu untersuchen (comskip lastet dabei einen Kern aus)",
+  "st.events": "Meldungen von TVHeadend",
+  "st.events_on": "aktiv",
+  "st.events_off": "nicht verbunden – Abfragen im Minutentakt",
+  "st.events_tip": "TVHeadend meldet Änderungen an Aufnahmen selbst – die App muss dann nicht regelmäßig nachfragen"
 }

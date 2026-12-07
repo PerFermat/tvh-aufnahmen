@@ -22,7 +22,8 @@ from .i18n import _
 
 DIR = os.path.expanduser('~/.cache/tvh-aufnahmen/werbung')
 AUTO_DAYS = 30  # Standard: so viele Tage zurück automatisch untersuchen (einstellbar, ads_days)
-IDLE_CHECK = 900  # nichts zu tun: erst nach so vielen Sekunden wieder nach neuen Aufnahmen sehen
+IDLE_CHECK = 900  # nichts zu tun: erst nach so vielen Sekunden wieder nach neuen Aufnahmen sehen …
+IDLE_CHECK_EVENTS = 3600  # … bzw. so selten, wenn TVHeadend Änderungen an Aufnahmen selbst meldet (tvh_events)
 MODES = ('auto', 'manual', 'off')
 MAX_SHIFT = 120  # Sekunden Zeitversatz höchstens
 INI = """detect_method=111
@@ -194,7 +195,9 @@ class Ads:
             self.finish(uuid, p.returncode, work, fn)
             return
         # Nichts mehr zu tun gewesen und nichts gewünscht: nicht jede Minute die ganze Aufnahmeliste holen
-        if not self.wanted and self.idle_since and time.time() - self.idle_since < IDLE_CHECK:
+        events = getattr(self.app, 'events', None)
+        pause = IDLE_CHECK_EVENTS if events and events.alive else IDLE_CHECK
+        if not self.wanted and self.idle_since and time.time() - self.idle_since < pause:
             return
         uuid, fn, wanted = self.next()
         if not uuid:

@@ -11,7 +11,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from tvh_aufnahmen import (ads, auth, cutter, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
-                          settings_backup)
+                          settings_backup, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
 
 
@@ -436,6 +436,19 @@ class Schnittmarken(unittest.TestCase):
         self.assertEqual(c.idle_reason(), 'stream')
         c.app.tvh.subs, c.app.tvh.recs = [], [{'sched_status': 'recording'}]
         self.assertEqual(c.idle_reason(), 'rec')
+
+
+class Benachrichtigungen(unittest.TestCase):
+    """TVHeadend meldet Änderungen an Aufnahmen (comet) – dann nachsehen statt jede Minute."""
+    def test_dvrentry(self):
+        ev = tvh_events.TvhEvents(None, start=False)
+        calls = []
+        ev.on_dvr_change(lambda: calls.append(1))
+        self.assertFalse(ev.alive)
+        ev.handle({'boxid': 'abc', 'messages': [{'notificationClass': 'input_status'}]})
+        self.assertEqual((ev.boxid, ev.alive, ev.dvr_changed.is_set(), calls), ('abc', True, False, []))
+        ev.handle({'messages': [{'notificationClass': 'dvrentry', 'change': ['u1']}]})
+        self.assertEqual((ev.boxid, ev.dvr_changed.is_set(), calls), ('abc', True, [1]))
 
 if __name__ == '__main__':
     unittest.main()
