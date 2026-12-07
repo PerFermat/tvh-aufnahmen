@@ -140,6 +140,7 @@ def keyframes(fn, t, base, window=8):
     return sorted(set(keys))
 
 
+SNAP_AFTER = 0.02  # s hinter dem Schlüsselbild ansetzen (weniger als ein Bild) – sonst nähme ffmpeg das davor
 BASES = {}  # (Datei, Änderungszeit) → Zeitstempel des Dateianfangs – ffprobe nicht bei jedem Schritt
 
 
@@ -158,6 +159,22 @@ def keyframes_around(fn, t):
     prev = [k for k in keys if k <= t + 0.02]
     nxt = [k for k in keys if k > t + 0.02]
     return {'prev': prev[-1] if prev else max(0.0, t), 'next': nxt[0] if nxt else t}
+
+
+def snap_parts(fn, parts, duration):
+    """Schnittstellen auf das Schlüsselbild nach der Marke legen – so wie der Dialog es zeigt: geschnitten wird
+    zwischen dem I-Bild an/vor der Marke (links) und dem nächsten (rechts). Ein Teil beginnt also mit dem rechten
+    Bild (ffmpeg setzt beim Kopieren an dem Schlüsselbild an/vor -ss an – deshalb knapp dahinter) und endet vor
+    dem rechten Bild der Ende-Marke. Dateianfang und -ende bleiben, wie sie sind."""
+    out = []
+    for a, b in parts:
+        if a > 0.5:
+            a = keyframes_around(fn, a)['next'] + SNAP_AFTER
+        if b < duration - 0.5:
+            b = keyframes_around(fn, b)['next'] + SNAP_AFTER
+        if b - a > 0.5:
+            out.append([round(a, 3), round(min(b, duration), 3)])
+    return out
 
 
 def step_keyframe(fn, t, direction):

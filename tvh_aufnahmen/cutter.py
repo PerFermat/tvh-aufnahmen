@@ -19,7 +19,7 @@ import time
 from .ads import DIR as ADS_DIR, probe
 from .files import file_exists
 from .i18n import _
-from .marks import keep_parts, part_cmd
+from .marks import keep_parts, part_cmd, snap_parts
 from .player import STREAMS
 from .recordings import create_entry
 from .tvh import entry_info, file_moved, running_recordings
@@ -150,7 +150,7 @@ class Cutter:
         if not file_exists(fn):
             raise ValueError(_('srv.file_not_found'))
         duration = probe(fn)[0]
-        parts = keep_parts(m, duration)
+        parts = snap_parts(fn, keep_parts(m, duration), duration)
         want = sum(b - a for a, b in parts)
         if not parts or want < 10:
             raise ValueError(_('srv.cut_failed'))

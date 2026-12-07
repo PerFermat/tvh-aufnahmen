@@ -400,6 +400,15 @@ class Schnittmarken(unittest.TestCase):
             with self.assertRaises(ValueError):
                 marks.clean(bad, 3600)
 
+    def test_schnitt_auf_rechtes_ibild(self):
+        """Geschnitten wird zwischen linkem und rechtem I-Bild: Teile beginnen/enden am rechten I-Bild."""
+        orig = marks.keyframes_around
+        marks.keyframes_around = lambda fn, t: {'prev': t - 0.3, 'next': t + 0.2}
+        try:
+            self.assertEqual(marks.snap_parts('x', [[0, 50], [80, 120]], 120), [[0, 50.22], [80.22, 120]])
+        finally:
+            marks.keyframes_around = orig
+
     def test_ffmpeg_teil(self):
         cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
         self.assertEqual(cmd[cmd.index('-ss') + 1:cmd.index('-ss') + 2], ['780.000'])
