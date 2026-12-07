@@ -20,7 +20,7 @@ from .live import channel_icon, channel_playlist, live_channels, qualities
 from .marks import (download_names, frame, keyframes_around, marks_info, rec_file, safe_name,
                     step_keyframe)
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
-from .recordings import do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
+from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
                    scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start, scan_status, stale_muxes)
 from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
@@ -156,6 +156,7 @@ def make_handler(app):
             bool(req.get('done'))),
         '/api/import': lambda h, req: do_import(app.tvh, app.recdir, app.cfg.get('lang') or 'ger', req),
         '/api/delete': lambda h, req: do_delete(app.tvh, req['uuids']),
+        '/api/delete-unknown': lambda h, req: delete_unknown(app.tvh, app.recdir, req.get('paths') or []),
         '/api/move': lambda h, req: do_move(app.tvh, req['moves']),
         '/api/config': lambda h, req: app.update(req),
         '/api/ui-lang': lambda h, req: app.set_ui_lang(req.get('lang')),

@@ -12,7 +12,8 @@ function renderMissing(){
  <td>${esc(m.channel)}<br><span class="muted">${fmt(m.start)}</span></td>
  <td class="f">${m.filename?esc(m.filename):`<span class="muted">${L('miss.no_file')}</span>`}${m.candidate?'<br>→ '+L(
   'miss.found',{f:esc(m.candidate)}):''}</td>
- <td>${m.candidate?`<button class="b" onclick="repair([${i}])">${L('miss.repair')}</button>`:''}</td></tr>`});
+ <td class="acts">${m.candidate?`<button class="b" onclick="repair([${i}])">${L('miss.repair')}</button> `:''}<button class="b sec" onclick="missRepeats(${
+  i},this)">${L('miss.repeats')}</button></td></tr><tr id="mr${i}" hidden><td colspan="5"></td></tr>`});
  $('#main').innerHTML=h+'</table>'}
 async function repair(idx){const moves=idx.map(i=>({src:S.missing[i].filename,dst:S.missing[i].candidate}));
  try{const r=await api('/api/move',{moves});
@@ -23,3 +24,16 @@ async function del(){const uuids=[...document.querySelectorAll('.cm:checked')].m
  if(!confirm(L('miss.confirm_delete',{n:uuids.length})))return;
  try{const r=await api('/api/delete',{uuids});
   msg(L('common.deleted_n',{n:r.deleted})+(r.skipped?', '+L('miss.skipped_exists',{n:r.skipped}):''),true);await load()}catch(e){msg(e.message)}}
+// Wiederholungen der verpassten Sendung im Programm suchen (gleicher Titel) – darunter mit „Aufnehmen“;
+// dieselbe Folge (gleicher Untertitel) steht vorn
+async function missRepeats(i,btn){const row=$('#mr'+i),m=S.missing[i];if(!row.hidden){row.hidden=true;return}
+ row.hidden=false;const td=row.firstElementChild;td.innerHTML=`<p class="muted">${L('epg.searching')}</p>`;btn.disabled=true;
+ const n=t=>(t||'').toLowerCase().replace(/\s+/g,' ').trim(),sub=n(m.subtitle);
+ try{const r=await api('/api/epg-search?q='+encodeURIComponent(m.title));
+  const hits=r.events.filter(e=>n(e.title)==n(m.title)||n(e.title).startsWith(n(m.title)+' '));
+  const same=sub?hits.filter(e=>n((e.subtitle||'').split('\n')[0])==sub):[];
+  const list=same.length?same:hits;
+  td.innerHTML=list.length?`${sub&&same.length?`<p class="muted">${L('miss.same_episode',{n:same.length})}</p>`:sub&&hits.length?
+   `<p class="muted">${L('miss.other_episodes')}</p>`:''}${evTable(list)}`:`<p class="muted">${L('miss.no_repeats')}</p>`}
+ catch(e){td.innerHTML='';row.hidden=true;msg(e.message)}
+ btn.disabled=false}

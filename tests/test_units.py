@@ -137,6 +137,35 @@ class Kennungen(unittest.TestCase):
         self.assertEqual(epg.load_event(FakeTvh(), FakeArchive(), 376403, 'crime', 2)['title'], 'Sea Patrol')
 
 
+class DateienOhneEintrag(unittest.TestCase):
+    """Nicht eingetragene Dateien löschen – nur sichere."""
+    def test_nur_sichere_dateien(self):
+        from tvh_aufnahmen import recordings
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as outside:
+            rec = os.path.join(d, 'rec')
+            os.makedirs(os.path.join(rec, '.tvh-aufnahmen-schnitt'))
+            old = time.time() - 3600
+            files = {}
+            for name in ('rest.ts', 'eingetragen.ts', 'neu.ts', '.tvh-aufnahmen-schnitt/prep.ts'):
+                files[name] = os.path.join(rec, name)
+                open(files[name], 'w').close()
+                if name != 'neu.ts':
+                    os.utime(files[name], (old, old))
+            files['aussen'] = os.path.join(outside, 'x.ts')
+            open(files['aussen'], 'w').close()
+            os.utime(files['aussen'], (old, old))
+
+            class FakeTvh:
+                @staticmethod
+                def entries():
+                    return [{'filename': files['eingetragen.ts']}, {'uuid': 'ohne'}]
+            r = recordings.delete_unknown(FakeTvh(), rec, list(files.values()) + [os.path.join(rec, 'fehlt.ts')])
+            self.assertEqual(r['deleted'], 1)
+            self.assertFalse(os.path.exists(files['rest.ts']))
+            self.assertEqual(sorted(r['skipped']), ['eingetragen.ts', 'fehlt.ts', 'neu.ts', 'prep.ts', 'x.ts'])
+            self.assertTrue(all(os.path.exists(f) for k, f in files.items() if k != 'rest.ts'))
+
+
 class CpuJetzt(unittest.TestCase):
     """Status: aktuelle CPU-Auslastung – gesamt, TVHeadend, diese App samt Kindprozessen."""
     @unittest.skipUnless(os.path.exists('/proc/stat'), 'nur Linux')

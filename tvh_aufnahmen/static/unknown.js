@@ -2,13 +2,14 @@
 function renderUnknown(){
  if(!S.unknown.length){$('#main').innerHTML=`<p class="muted">${L('unk.none')}</p>`;return}
  let h=`<div class="bar"><button class="b sec" onclick="bulk()">${L('unk.bulk')}</button>
+ <button class="b bad" onclick="unkDelete()">${L('unk.delete_sel')}</button>
  <label><input type="checkbox" onchange="document.querySelectorAll('.cu').forEach(c=>c.checked=this.checked)"> ${L('common.select_all')}</label></div>
  <table><tr><th></th><th>${L('common.file')}</th><th>${L('unk.suggestion')}</th><th>${L('common.size')}</th><th></th></tr>`;
  S.unknown.forEach((u,i)=>{h+=`<tr><td><input type="checkbox" class="cu" data-i="${i}"></td><td class="f">${esc(u.rel)}</td>
  <td>${esc(u.suggest.title)}<br><span class="muted">${esc(u.suggest.channelname||L('unk.channel_unknown'))} · ${fmt(
   u.suggest.start)}${u.suggest.duration_known?'':' · '+L('unk.duration_guessed')}</span></td>
- <td>${gb(u.size)}</td><td><button class="b" onclick="edit(${i})">${L(
-  'common.edit')}</button></td></tr><tr id="ed${i}" hidden><td colspan="5"></td></tr>`});
+ <td>${gb(u.size)}</td><td class="acts"><button class="b" onclick="edit(${i})">${L(
+  'common.edit')}</button> <button class="b bad" onclick="unkDelete([${i}])">${L('common.delete')}</button></td></tr><tr id="ed${i}" hidden><td colspan="5"></td></tr>`});
  $('#main').innerHTML=h+'</table>'}
 function edit(i){const row=$('#ed'+i);if(!row.hidden){row.hidden=true;return}
  const u=S.unknown[i],s=u.suggest;row.hidden=false;
@@ -35,3 +36,11 @@ async function bulk(){const sel=[...document.querySelectorAll('.cu:checked')].ma
   try{await api('/api/import',{path:u.path,title:s.title,channelname:s.channelname,start:s.start,stop:s.stop,comment:L('unk.imported')});
    ok++}catch(e){err.push(u.rel+': '+e.message)}}
  msg(L('unk.added_n',{n:ok})+(err.length?'. '+L('common.error',{err:err.join('; ')}):''),!err.length);await load()}
+// Dateien endgültig löschen (z. B. Rest eines abgebrochenen Schnitts) – der Server löscht nur, was zu keinem Eintrag
+// gehört und seit ein paar Minuten nicht mehr geschrieben wird
+async function unkDelete(idx){const sel=(idx||[...document.querySelectorAll('.cu:checked')].map(c=>+c.dataset.i)).map(i=>S.unknown[i]);
+ if(!sel.length)return msg(L('common.nothing_selected'));
+ if(!confirm(L('unk.confirm_delete',{n:sel.length,size:gb(sel.reduce((a,u)=>a+u.size,0))})+'\n\n'+sel.map(u=>u.rel).join('\n')))return;
+ try{const r=await api('/api/delete-unknown',{paths:sel.map(u=>u.path)});
+  msg(L('unk.deleted_n',{n:r.deleted})+(r.skipped.length?'\n'+L('unk.delete_skipped',{list:r.skipped.join(', ')}):''),!r.skipped.length);
+  await load()}catch(e){msg(e.message)}}

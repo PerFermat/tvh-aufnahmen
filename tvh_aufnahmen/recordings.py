@@ -62,6 +62,29 @@ def do_delete(tvh, uuids):
     return {'deleted': len(safe), 'skipped': len(uuids) - len(safe)}
 
 
+UNKNOWN_QUIET = 600  # Sekunden: so lange unverändert muss eine Datei sein, bevor sie gelöscht werden darf
+
+
+def delete_unknown(tvh, recdir, paths):
+    """Nicht eingetragene Dateien endgültig löschen (z. B. Reste eines abgebrochenen Schnitts). Nur Dateien im
+    Aufnahmeordner, die zu keinem Eintrag gehören, keine versteckten (Schnitt-Vorbereitung) und keine, die gerade
+    noch geschrieben werden (in den letzten UNKNOWN_QUIET Sekunden geändert)."""
+    known = {os.path.realpath(e['filename']) for e in tvh.entries() if e.get('filename')}
+    root = os.path.realpath(recdir) + os.sep if recdir else None
+    deleted, skipped = 0, []
+    for p in paths:
+        rp = os.path.realpath(p or '')
+        ok = (root and rp.startswith(root) and os.path.isfile(rp) and rp not in known
+              and not any(part.startswith('.') for part in rp[len(root):].split(os.sep))
+              and time.time() - os.path.getmtime(rp) > UNKNOWN_QUIET)
+        if not ok:
+            skipped.append(os.path.basename(p or ''))
+            continue
+        os.remove(rp)
+        deleted += 1
+    return {'deleted': deleted, 'skipped': skipped}
+
+
 def do_move(tvh, moves):
     done = 0
     for m in moves:
