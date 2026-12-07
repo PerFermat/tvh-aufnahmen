@@ -137,6 +137,48 @@ class Kennungen(unittest.TestCase):
         self.assertEqual(epg.load_event(FakeTvh(), FakeArchive(), 376403, 'crime', 2)['title'], 'Sea Patrol')
 
 
+class ProgrammKennzeichen(unittest.TestCase):
+    """Das Programm kommt ohne Kennzeichen; geplant, Staffel/Folge und Favoriten liefert epg_marks einzeln nach."""
+    def test_kennzeichen_ueber_sender_und_beginn(self):
+        start = epg.day_start(time.time())
+        evs = [{'eventId': 1, 'channelUuid': 'ard', 'start': start + 3600, 'title': 'Tatort'},
+               {'eventId': 1, 'channelUuid': 'zdf', 'start': start + 7200, 'title': 'Simpsons', 'archived': True}]
+        carry = [{'eventId': 9, 'channelUuid': 'ard', 'start': start - 600, 'title': 'Nacht'}]
+        epg.remember_day(start, evs, carry)
+
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                return {'entries': [{'channel': 'ard', 'start': start - 600},
+                                    {'channel': 'zdf', 'start': start + 7200, 'broadcast': 5}]}
+
+        class FakeSeasons:
+            @staticmethod
+            def attach(events):
+                for e in events:
+                    if e['title'] == 'Simpsons':
+                        e['se'] = [3, 7]
+
+        class FakeFavorites:
+            used = 0
+
+            @staticmethod
+            def marks(events):
+                events[0].update(fav=['Tatort'], favc='#f00')
+
+        class FakeApp:
+            tvh, seasons, favorites = FakeTvh(), FakeSeasons(), FakeFavorites()
+        app = FakeApp()
+        self.assertEqual(epg.epg_marks(app, start, 'planned')['marks'],
+                         [['zdf', start + 7200, True], ['ard', start - 600, True]])
+        self.assertEqual(epg.epg_marks(app, start, 'season')['marks'], [['zdf', start + 7200, [3, 7]]])
+        self.assertEqual(epg.epg_marks(app, start, 'fav')['marks'], [['ard', start + 3600, [['Tatort'], '#f00']]])
+        self.assertGreater(app.favorites.used, 0)
+        self.assertNotIn('fav', evs[0])  # die gemerkten Sendungen bleiben ohne Kennzeichen
+        with self.assertRaises(ValueError):
+            epg.epg_marks(app, start, 'x')
+
+
 class VeralteteTransponder(unittest.TestCase):
     """Kopien ohne Empfang: deaktivieren statt löschen (die Netzwerkerkennung legt sie sonst neu an)."""
     def test_deaktivieren(self):

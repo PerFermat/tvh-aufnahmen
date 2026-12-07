@@ -16,6 +16,7 @@ async function renderEpg(start,jump){
  try{day=await api('/api/epg'+(EPGS?'?start='+EPGS:''))}catch(e){if(seq===EPGSEQ)$(
   '#epgwrap').innerHTML='<p class="muted">'+esc(e.message)+'</p>';return}
  if(seq!==EPGSEQ||cur!='epg')return;  // inzwischen neuer angefordert oder Reiter gewechselt – verwerfen
+ if(EPG&&EPG.start==day.start)keepMarks(EPG,day);  // gleicher Tag: bisherige Kennzeichen bis zur Antwort behalten
  EPG=day;EPGS=EPG.start;const target=EPGPT;EPGPT=null;
  // Zeile 1 immer sichtbar und kompakt (bei genug Breite oben im Kopf); Zeile 2 (Filter, Suche) über 🔍 aufklappbar
  $('#hdrslot').innerHTML='';
@@ -33,8 +34,28 @@ async function renderEpg(start,jump){
  const keep=$('#epgwrap').scrollTop,keepX=$('#epgwrap').scrollLeft;fillEpg();
  placeEpgNav();toolsState();
  if(target!==null)epgJump(target);else{$('#epgwrap').scrollTop=keep;epgMark()}
- $('#epgwrap').scrollLeft=keepX;
+ $('#epgwrap').scrollLeft=keepX;epgMarks(EPG);
  if(EPG.posters_pending)setTimeout(()=>epgPosters(EPG),4000)}
+// Kennzeichen kommen nach der Zeitschrift, jedes für sich, sobald der Server es hat (der Favoriten-Abgleich kann
+// kalt einige Sekunden dauern): geplant, Staffel/Folge, Favoriten. Eingetragen ohne Neuzeichnen.
+const EPGMK=['planned','se','fav'],mkey=e=>e.channelUuid+'|'+e.start;
+function keepMarks(old,day){const m=new Map([...old.events,...(old.carry||[])].map(e=>[mkey(e),e]));
+ for(const e of [...day.events,...(day.carry||[])]){const o=m.get(mkey(e));if(o)for(const k of [...EPGMK,'favc'])if(o[k]!==undefined)e[k]=o[k]}}
+function epgMarks(day){for(const what of ['planned','season','fav'])
+ api('/api/epg-marks?start='+day.start+'&what='+what).then(r=>{if(day===EPG&&cur=='epg')applyMarks(day,what,r.marks)}).catch(()=>{})}
+function applyMarks(day,what,list){const m=new Map(list.map(([c,s,v])=>[c+'|'+s,v])),all=[...day.events,...(day.carry||[])];
+ for(const e of all){const v=m.get(mkey(e));
+  if(what=='planned')e.planned=!!v;
+  else if(what=='season'){if(v)e.se=v;else delete e.se}
+  else if(v){e.fav=v[0];e.favc=v[1]}else{delete e.fav;delete e.favc}}
+ const by=new Map(all.map(e=>[mkey(e),e]));
+ document.querySelectorAll('table.epg .ev[data-c]').forEach(el=>{const e=by.get(el.dataset.c+'|'+el.dataset.s);if(!e)return;
+  if(what=='season'){el.querySelectorAll('.tt').forEach(tt=>{tt.querySelector('.se')?.remove();
+   if(e.se&&!tt.closest('.cont:not(.blank)'))tt.insertAdjacentHTML('beforeend',seTag(e))});return}
+  if(el.classList.contains('blank'))return;
+  if(what=='planned')el.classList.toggle('pl',!!e.planned);
+  else{el.classList.toggle('fav',!!e.fav);if(e.fav){el.title='★ '+e.fav.join(', ');if(e.favc)el.style.setProperty('--fc',e.favc)}
+   else{el.removeAttribute('title');el.style.removeProperty('--fc')}}})}
 // Bilder werden auf dem Server im Hintergrund gesucht – hier nachfragen und eintragen, sobald sie da sind
 async function epgPosters(day,tries=0){if(day!==EPG||cur!='epg'||tries>60)return;
  const open=EPG.events.filter(e=>e.poster_pending),keys=[...new Set(open.map(e=>e.poster_key))];if(!keys.length)return;
@@ -78,7 +99,7 @@ const blockAt=h=>{const d=new Date(EPGS*1000);d.setHours(h,0,0,0);return d.getTi
 // Über eine Blockgrenze: Der Kasten der Sendung reicht bis zur Unterkante ihrer Zeile (spill) und geht in der
 // nächsten Zeile ohne Text weiter (cont='blank') – beide Teile wirken wie ein Kasten. Nur am Tagesanfang, wo
 // der erste Teil auf einer anderen Seite steht, kommt der Titel als Fortsetzung (cont='title').
-function evHtml(e,cont,spill){const a=`data-s="${e.start}" data-e="${e.stop}" data-id="${e.eventId}" onclick="showEvent(${evArgs(e)})"`;
+function evHtml(e,cont,spill){const a=`data-s="${e.start}" data-e="${e.stop}" data-id="${e.eventId}" data-c="${e.channelUuid}" onclick="showEvent(${evArgs(e)})"`;
  if(cont=='blank')return `<div class="ev cont blank${spill?' spill':''}" ${a} title="${esc(e.title)} · ${hm(e.start)}–${hm(e.stop)}"></div>`;
  if(cont)return `<div class="ev cont${e.planned?' pl':''}${e.fav?' fav':''}${spill?' spill':''}" ${a}${favTip(e)}>
   <b>${esc(e.title)}</b><div class="muted tt">${hm(e.start)}–${hm(e.stop)} · ${L('epg.cont')}</div>

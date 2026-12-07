@@ -13,7 +13,7 @@ from . import cable, i18n, settings_backup
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
-from .epg import check_uuid, epg_day, epg_search, event_detail, load_event, poster_status, repeats
+from .epg import check_uuid, epg_day, epg_marks, epg_search, event_detail, load_event, poster_status, repeats
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
@@ -90,7 +90,8 @@ def make_handler(app):
                                                               settings_backup.export_settings(app.cfg)),
         '/api/fav-export': lambda h, q: h.send_json_file('favoriten-%s.json' % time.strftime('%Y-%m-%d'),
                                                          app.favorites.export()),
-        '/api/epg': lambda h, q: app.favorites.marked(epg_day(app.tvh, app.posters, app.archive, q.get('start'))),
+        '/api/epg': lambda h, q: epg_day(app.tvh, app.posters, app.archive, q.get('start')),
+        '/api/epg-marks': lambda h, q: epg_marks(app, q.get('start'), q.get('what')),
         '/api/epg-search': lambda h, q: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')),
         '/api/favorites': lambda h, q: app.favorites.overview(),
         '/api/fav-hits': lambda h, q: app.favorites.hits(q.get('id'), q.get('cat')),

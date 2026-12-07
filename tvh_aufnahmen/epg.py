@@ -82,9 +82,6 @@ def epg_day(tvh, posters, archive, start=None):
                  if e.get('stop', 0) > start]
     for e in events:
         e['description'] = shorten(e.get('description'), GRID_TEXT)
-    is_planned = planned_check(tvh)
-    for e in events + carry:
-        e['planned'] = is_planned(e)
     with_epg = {e['channelUuid'] for e in events}
     tags = {t['uuid']: t['name'] for t in tvh.call('channeltag/grid', limit=1000).get('entries', [])}
     channels = []
@@ -95,8 +92,48 @@ def epg_day(tvh, posters, archive, start=None):
                          'epg': c['uuid'] in with_epg})
     channels.sort(key=lambda c: (c['number'] or 1 << 30, c['name'].lower()))
     events.sort(key=lambda e: e['start'])
+    remember_day(start, events, carry)
     return {'start': start, 'end': end, 'prev': day_start(start - 1), 'next': end,
             'channels': channels, 'events': events, 'carry': carry, 'posters_pending': attach(posters, events)}
+
+
+# Die Kennzeichen (geplant, Staffel/Folge, Favoriten) kommen getrennt nach der Zeitschrift (epg_marks) – der
+# Favoriten-Abgleich kann kalt einige Sekunden dauern, und so lange soll niemand auf das Programm warten.
+DAYS = {}  # Tagesbeginn → (Abrufzeit, Sendungen, Fortsetzungen vom Vortag)
+DAYS_KEEP, DAYS_MAX = 600, 3
+
+
+def remember_day(start, events, carry):
+    DAYS[start] = (time.time(), events, carry)
+    for k in sorted(DAYS, key=lambda k: DAYS[k][0])[:-DAYS_MAX]:
+        DAYS.pop(k, None)
+
+
+def epg_marks(app, start, what):
+    """Kennzeichen der Sendungen eines Tages: [[Sender, Beginn, Wert], …] – nur Sendungen, die eines haben.
+    Über Sender und Beginn, nicht die Kennung: archivierte Sendungen können die Kennung einer anderen tragen.
+    what: planned (zur Aufnahme geplant), season ([Staffel, Folge]), fav ([Stichwörter, Farbe])."""
+    start = day_start(int(start) if start else time.time())
+    got = DAYS.get(start)
+    if not got or time.time() - got[0] > DAYS_KEEP:
+        epg_day(app.tvh, app.posters, app.archive, start)
+        got = DAYS[start]
+    _t, events, carry = got
+    if what == 'planned':
+        is_planned = planned_check(app.tvh)
+        out = [[e['channelUuid'], e['start'], True] for e in events + carry if is_planned(e)]
+    elif what == 'season':
+        evs = [dict(e) for e in events]
+        app.seasons.attach(evs)
+        out = [[e['channelUuid'], e['start'], e['se']] for e in evs if e.get('se')]
+    elif what == 'fav':
+        evs = [dict(e) for e in events]
+        app.favorites.used = time.time()
+        app.favorites.marks(evs)
+        out = [[e['channelUuid'], e['start'], [e['fav'], e.get('favc')]] for e in evs if e.get('fav')]
+    else:
+        raise ValueError('what')
+    return {'start': start, 'what': what, 'marks': out}
 
 
 def epg_search(tvh, query, fulltext=False):
