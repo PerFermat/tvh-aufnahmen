@@ -71,7 +71,7 @@ def with_job_cpu(st):
     """Status: an jede laufende Arbeit ihre CPU-Last hängen (% des ganzen Rechners, wie „CPU jetzt“)."""
     names = ((st.get('system') or {}).get('cpu') or {}).get('names') or {}
     for j in st.get('jobs') or []:
-        if JOB_PROC.get(j['kind']) in names:
+        if not j.get('wait') and JOB_PROC.get(j['kind']) in names:
             j['cpu'] = names[JOB_PROC[j['kind']]]
     return st
 

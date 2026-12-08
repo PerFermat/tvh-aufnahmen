@@ -7,9 +7,11 @@ let ADS=null;
 async function loadAds(){try{ADS=await api('/api/ads')}catch(e){ADS=null}}
 const adOf=u=>ADS&&ADS.results[u];
 const adSecs=a=>a.ads.reduce((n,[x,y])=>n+y-x,0);
-const adTag=r=>{const a=adOf(r.uuid);if(ADS&&ADS.running==r.uuid)return `<br><span class="tag idle">⏳ ${L('ads.running')}</span>`;
- const w=ADS&&ADS.wanted?ADS.wanted.indexOf(r.uuid):-1;  // auf Wunsch eingereiht – comskip nimmt sich eine nach der anderen vor
- if(w>=0)return `<br><span class="tag idle" title="${L('ads.waiting_tip')}">⏳ ${L('ads.waiting',{n:w+1})}</span>`;
+// Werbesuche läuft oder wartet (auf Wunsch eingereiht – comskip nimmt sich eine nach der anderen vor)
+const adBusyTag=u=>{if(ADS&&ADS.running==u)return `<br><span class="tag idle">⏳ ${L('ads.running')}</span>`;
+ const w=ADS&&ADS.wanted?ADS.wanted.filter(x=>x!=ADS.running).indexOf(u):-1;
+ return w>=0?`<br><span class="tag idle" title="${L('ads.waiting_tip')}">⏳ ${L('ads.waiting',{n:w+1})}</span>`:''};
+const adTag=r=>{const a=adOf(r.uuid),busy=adBusyTag(r.uuid);if(busy)return busy;
  if(!a||a.error)return '';
   return a.ads.length?`<br><span class="tag" title="${L('ads.tip')}">📺 ${L('ads.found',{n:a.ads.length,m:Math.round(
    adSecs(a)/60)})}</span>`:`<br><span class="tag idle">${L('ads.none')}</span>`};
@@ -185,7 +187,7 @@ function recInfo(u){const r=R(u),g=VIEW=='dup'?DUPS.get(u):null;
   'rec.different')}</b>`}${g.length>2?' · '+L('rec.more_versions'):''}</p>
  <div class="cmp">${recCard(keep,L('rec.keep_suggested'),true)}${recCard(other,u==keep.uuid?L('rec.copy'):L('rec.clicked'),false)}</div>`)}
 // Hinweis unter dem Titel: Schnittmarken/Schneiden, sonst Werbeerkennung
-const jobTag=r=>MARKS[r.uuid]||cutState(r.uuid)?markTag(r):adTag(r);
+const jobTag=r=>MARKS[r.uuid]||cutState(r.uuid)?markTag(r)+adBusyTag(r.uuid):adTag(r);
 // Live: Solange eine Werbesuche oder ein Schnitt läuft oder wartet, alle 10 s nachsehen und nur die Hinweise
 // austauschen (die Liste bleibt, wie sie ist – Auswahl und Scrollstand bleiben). Ist ein Schnitt fertig, hat
 // der Eintrag eine neue uuid – dann alles neu laden.
