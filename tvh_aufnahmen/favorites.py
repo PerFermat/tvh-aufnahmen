@@ -112,6 +112,8 @@ class Favorites:
                 self.events = list(self.ev.values())
                 self.hit_sets, self.hit_items = {}, {}
                 self.loaded = time.time()
+                print('Favoriten: Programm komplett geladen (%d Sendungen, %.1f s)' % (len(raw), self.loaded - now),
+                      flush=True)
             return self.events, self.chans
 
     # ---------- Meldungen von TVHeadend (tvh_events) ----------
@@ -135,7 +137,7 @@ class Favorites:
         if not (changed or deleted) or not self.loaded:
             return False  # nichts zu tun – oder ein kompletter Abruf steht ohnehin an
         if len(changed) > max(FULL_RELOAD_MIN, FULL_RELOAD_SHARE * len(self.ev)):
-            print('Favoriten: %d Sendungen geändert – kompletter Abgleich' % len(changed))
+            print('Favoriten: %d Sendungen geändert – kompletter Abgleich' % len(changed), flush=True)
             self.loaded = 0
             self.warm(force=True)
             return False  # der neue Abruf (loaded) löst die ntfy-Prüfung aus
@@ -171,7 +173,8 @@ class Favorites:
                         hits.discard(i)
             self.events = list(self.ev.values())
             self.last_change, self.changed_n = time.time(), self.changed_n + len(changed) + len(deleted)
-        print('Favoriten: %d geändert, %d gelöscht abgeglichen (%.2f s)' % (len(fresh), len(gone), time.time() - t0))
+        print('Favoriten: %d geändert, %d gelöscht abgeglichen (%.2f s)' % (len(fresh), len(gone), time.time() - t0),
+              flush=True)
         return notify
 
     # ---------- Takt ----------

@@ -410,7 +410,7 @@ class Cutter:
             for f in leftovers(self.app.recdir):
                 try:
                     os.remove(f)
-                    print('Rest eines abgebrochenen Schnitts gelöscht: %s' % f)
+                    print('Rest eines abgebrochenen Schnitts gelöscht: %s' % f, flush=True)
                 except OSError:
                     pass
         for uuid, p in list(self.prep.items()):
