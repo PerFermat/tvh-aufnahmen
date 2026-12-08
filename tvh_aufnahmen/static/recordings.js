@@ -73,31 +73,12 @@ const recRow=r=>`<tr><td><input type="checkbox" class="cr" value="${r.uuid}"></t
   onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
  <a class="b sec" style="text-decoration:none;display:inline-block" href="/api/playlist?uuid=${r.uuid}" data-playrec="${r.uuid}" title="${L(
   'rec.play_tip')}">${L('common.play')}</a>
- <button class="b sec" id="eb-${r.uuid}" onclick="editRec('${r.uuid}')">${L('common.edit')}</button>
- <button class="b bad" onclick="removeRec(['${r.uuid}'])" title="${L('rec.delete_tip')}">${L('common.delete')}</button></td></tr>
- <tr id="er-${r.uuid}" hidden><td colspan="5"></td></tr>`;
-function closeRec(u){$('#er-'+u).hidden=true;$('#eb-'+u).textContent=L('common.edit');$('#eb-'+u).scrollIntoView({block:'nearest'})}
-function editRec(u){const row=$('#er-'+u);if(!row.hidden)return closeRec(u);
- const r=R(u);row.hidden=false;$('#eb-'+u).textContent=L('common.close');
- row.firstElementChild.innerHTML=`<form class="ed" onsubmit="event.preventDefault();saveRec('${u}',this)">
- <label class="wide">${L('common.title')}<input name="title" required value="${esc(r.title)}"></label>
- <label class="wide">${L('unk.subtitle')}<textarea name="subtitle" rows="2" style="min-height:0">${esc(r.subtitle)}</textarea></label>
- <label class="wide">${L('common.description')}<textarea name="description" rows="6">${esc(r.description)}</textarea></label>
- <div class="wide muted">${L('common.file')}: ${esc(r.rel)}</div>
- <div class="wide" style="display:flex;gap:10px"><button class="b">${L('common.save')}</button>
-  <button type="button" class="b sec" onclick="closeRec('${u}')">${L('common.close')}</button></div>
- <div class="wide" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted">${L('rec.cut_section')}</span>
-  <button type="button" class="b sec" onclick="marksEdit('${u}')" title="${L('mk.btn_tip')}">✂ ${L('mk.btn')} …</button>
-  ${ADS&&ADS.available?(ADS.running==u||ADS.wanted.includes(u)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
-   `<button type="button" class="b sec" onclick="adScan('${u}')">${adOf(u)?L('ads.rescan'):L('ads.scan')}</button>`):''}</div>
- <label class="wide">${L('rec.replace')}<input type="file" accept="video/*,.ts,.mkv,.mp4,.m2ts,.mpg,.mpeg,.avi,.mov" id="up-${u}"></label>
- <div class="wide" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-  <button type="button" class="b sec" onclick="upload('${u}')">${L('rec.upload')}</button><span id="pr-${u}" class="muted"></span>
-  <button type="button" class="b bad" style="margin-left:auto" onclick="removeRec(['${u}'])">${L('rec.delete')}</button></div></form>`}
+ <button class="b sec" onclick="recEdit('${r.uuid}')">${L('common.edit')}</button>
+ <button class="b bad" onclick="removeRec(['${r.uuid}'])" title="${L('rec.delete_tip')}">${L('common.delete')}</button></td></tr>`;
 async function saveRec(u,form){const f=Object.fromEntries(new FormData(form));
  const btn=form.querySelector('button');btn.disabled=true;
  try{await api('/api/edit',{uuid:u,title:f.title,subtitle:f.subtitle,description:f.description});
-  msg(L('rec.saved',{t:f.title}),true);await load()}catch(e){msg(e.message);btn.disabled=false}}
+  msg(L('rec.saved',{t:f.title}),true);if($('#dlg').open)$('#dlg').close();await load()}catch(e){msg(e.message);btn.disabled=false}}
 async function removeRec(uuids){if(!uuids.length)return msg(L('common.nothing_selected'));
  const names=uuids.map(u=>R(u).title).slice(0,5).join(', ')+(uuids.length>5?' …':'');
  if(!confirm(L('rec.confirm_delete',{n:uuids.length})+`\n\n${names}`))return;
@@ -110,7 +91,7 @@ function upload(u){const f=$('#up-'+u).files[0];if(!f)return msg(L('rec.choose_f
  x.open('POST','/api/upload?uuid='+u+'&name='+encodeURIComponent(f.name));
  x.upload.onprogress=e=>{if(e.lengthComputable)pr.textContent=L('bk.uploading',{p:Math.round(e.loaded/e.total*100)})};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
-  if(x.status==200){pr.textContent='';msg(L('rec.replaced',{f:f.name}),true);load()}else{pr.textContent='';msg(j.error||
+  if(x.status==200){pr.textContent='';msg(L('rec.replaced',{f:f.name}),true);if($('#dlg').open)$('#dlg').close();load()}else{pr.textContent='';msg(j.error||
    L('common.error',{err:x.status}))}};
  x.onerror=()=>{pr.textContent='';msg(L('bk.upload_aborted'))};
  x.send(f)}
@@ -187,7 +168,7 @@ function recCard(r,label,keep){return `<div class="rcard${keep?' keep':
   'common.play')}</a>
   <a class="b sec" style="text-decoration:none" href="/api/download?uuid=${r.uuid}"
    onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
-  <button class="b sec" onclick="marksEdit('${r.uuid}')" title="${L('mk.btn_tip')}">✂ ${L('mk.btn')}</button>
+  <button class="b sec" onclick="recEdit('${r.uuid}')" title="${L('ed.tip')}">✂ ${L('common.edit')}</button>
   ${ADS&&ADS.available?(ADS.running==r.uuid||ADS.wanted.includes(r.uuid)?'':`<button class="b sec" onclick="adScan('${r.uuid}')">${adOf(
     r.uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}
   <button class="b sec" onclick="toggleWatched('${r.uuid}')">${watched(r)?L('rec.mark_unwatched'):L('rec.mark_watched')}</button>

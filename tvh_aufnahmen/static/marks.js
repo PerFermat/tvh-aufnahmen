@@ -23,13 +23,19 @@ function markTag(r){const st=cutState(r.uuid),d=CUT.done[r.uuid];
 let MK=null;
 // Sprünge von links nach rechts immer feiner (4 min … 1 s, dann Schlüsselbild): je Spalte vor (+) und zurück (−)
 const mkStep=s=>s>=60?s/60+' min':s+' s';
-async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
+// Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
+// Marken schneiden oder eine andere Datei hochladen). Alles auf einmal gezeichnet und nur umgeblendet – ungespeicherte
+// Marken bleiben beim Reiterwechsel erhalten.
+async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
   open:null,sel:null,detected:d.detected||[],pad:d.padding||{},saved:JSON.stringify(m)};
  MKIMG={busy:false,shown:null};
- dialog(`<h2 style="margin:0 90px 4px 0">✂ ${L('mk.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
-  r.subtitle.split('\n')[0]):''}</div><p class="muted small">${L('mk.hint')}</p>
+ dialog(`<h2 style="margin:0 90px 4px 0">${L('ed.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
+  r.subtitle.split('\n')[0]):''}</div>
+ <div class="seg edtabs">${['marks','meta','file'].map(t=>`<button id="et-${t}" onclick="recTab('${t}')">${L('ed.t_'+t)}</button>`).join('')}</div>
+ <div id="rt-meta" hidden>${recMetaHtml(uuid)}</div><div id="rt-file" hidden></div>
+ <div id="rt-marks"><p class="muted small">${L('mk.hint')}</p>
  <div class="mkimgw" onclick="mkPlay()" title="${L('mk.play_click')}"><div class="mkpair">
   <figure><img id="mkimgA" alt=""><b class="mkx">✕</b><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
   <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><figcaption id="mkcapB"></figcaption></figure></div>
@@ -47,14 +53,44 @@ async function marksEdit(uuid){const r=R(uuid);let d;try{d=await api('/api/marks
  ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
  <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>
-  <button class="b sec" onclick="$('#mkcut').hidden=!$('#mkcut').hidden" title="${L('cut.btn_tip')}">✂ ${L('cut.btn')} …</button>${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
+${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.suggest')}${MK.detected.length?' ('+L(
    'mk.suggest_ads',{n:MK.detected.length})+')':''}</button>`:''}
-  <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div>
- <div id="mkcut" class="alert" hidden style="margin-top:10px"><p style="margin:0 0 6px">${L('cut.hint')}</p>
-  <label class="chk"><input type="checkbox" id="mkkeep"> ${L('cut.keep')}</label>
-  <div class="bar" style="margin:8px 0 0"><button class="b bad" onclick="cutRequest()">✂ ${L('cut.go')}</button></div></div>`);
- mkGo(MK.t);mkList()}
+  ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
+   `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}
+  <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
+ mkGo(MK.t);mkList();recTab(tab||'marks')}
+function recTab(t){if(!$('#rt-'+t))return;if(t!='marks')mkStop(true);if(t=='file')$('#rt-file').innerHTML=recFileHtml(MK.uuid);
+ ['marks','meta','file'].forEach(x=>{$('#rt-'+x).hidden=x!=t;$('#et-'+x).classList.toggle('on',x==t)})}
+// Reiter „Metadaten“: Titel, Untertitel, Beschreibung ändern (legt den Eintrag in TVHeadend neu an, siehe do_edit)
+function recMetaHtml(u){const r=R(u);return `<form class="ed" onsubmit="event.preventDefault();saveRec('${u}',this)">
+ <label class="wide">${L('common.title')}<input name="title" required value="${esc(r.title)}"></label>
+ <label class="wide">${L('unk.subtitle')}<textarea name="subtitle" rows="2" style="min-height:0">${esc(r.subtitle)}</textarea></label>
+ <label class="wide">${L('common.description')}<textarea name="description" rows="8">${esc(r.description)}</textarea></label>
+ <div class="wide muted">${L('common.file')}: ${esc(r.rel)}</div>
+ <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button>
+  <button type="button" class="b bad" style="margin-left:auto" onclick="removeRec(['${u}'])">${L('rec.delete')}</button></div></form>`}
+// Reiter „Datei ersetzen“: nach den (auch noch ungespeicherten) Marken schneiden – im Hintergrund oder sofort –
+// oder eine andere Videodatei hochladen
+function recFileHtml(u){const e=mkEff(),has=e.ads.length||e.start!=null||e.end!=null,st=cutState(u);
+ return `<h3>✂ ${L('ed.cut_section')}</h3>${st=='queued'||st=='running'?`<p class="alert">${L(st=='running'?'cut.running':
+  'cut.queued')} <button class="b sec sm" onclick="cutCancel('${u}')">${L('cut.cancel')}</button></p>`:has?
+  `<p class="muted">${L('cut.hint')}</p><label class="chk"><input type="checkbox" id="mkkeep"> ${L('cut.keep')}</label>
+  <div class="bar" style="margin:8px 0 0"><button class="b" onclick="cutRequest()">${L('ed.cut_bg')}</button>
+   <button class="b bad" id="cutnow" onclick="recCutNow()">${L('ed.cut_now')}</button></div>
+  <div id="cutprog" hidden style="margin-top:8px"><div class="meter"><div style="width:0%"></div></div><span class="muted small"></span></div>`:
+  `<p class="muted">${L('ed.no_marks')}</p>`}
+ <h3>⤒ ${L('ed.upload_section')}</h3><div class="ed"><label class="wide">${L('rec.replace')}<input type="file"
+  accept="video/*,.ts,.mkv,.mp4,.m2ts,.mpg,.mpeg,.avi,.mov" id="up-${u}"></label>
+ <div class="wide bar" style="margin:0"><button type="button" class="b sec" onclick="upload('${u}')">${L('rec.upload')}</button><span
+  id="pr-${u}" class="muted"></span></div></div>`}
+// Sofort schneiden und ersetzen: Marken speichern, geschnittene Fassung auf dem Server erzeugen (Fortschritt), einsetzen
+async function recCutNow(){const u=MK.uuid,keep=$('#mkkeep').checked,e=mkEff();
+ if(!confirm(L('dl.replace_q',{keep:keep?L('dl.replace_kept'):L('dl.replace_gone')})))return;
+ const btn=$('#cutnow'),bar=$('#cutprog');btn.disabled=true;bar.hidden=false;
+ try{const r=await api('/api/marks-save',{uuid:u,start:e.start,end:e.end,ads:e.ads});MARKS[u]=r.marks}catch(err){btn.disabled=false;return msg(err.message)}
+ await cutNow(u,keep,(p,t)=>{bar.querySelector('.meter div').style.width=p+'%';bar.querySelector('span').textContent=t},()=>!!$('#cutprog'),
+  ()=>{btn.disabled=false;bar.hidden=true})}
 // Bild folgt der Position laufend, auch beim Ziehen des Schiebers: immer nur ein Bild zugleich laden, danach gleich
 // das zur inzwischen erreichten Stelle (ein Standbild dauert gut 0,2 s)
 let MKIMG={busy:false,shown:null};
@@ -177,19 +213,26 @@ async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
  if(mode=='2'&&!confirm(L('dl.replace_q',{keep:f.keep.checked?L('dl.replace_kept'):L('dl.replace_gone')})))return;
  const btn=$('#dlgo'),bar=$('#dlprog');btn.disabled=true;bar.hidden=false;
  const show=(p,t)=>{bar.querySelector('.meter div').style.width=p+'%';bar.querySelector('span').textContent=t};
- let st;try{st=await api('/api/cut-prepare',{uuid})}catch(e){btn.disabled=false;bar.hidden=true;return msg(e.message)}
- while(st.state=='running'){show(st.pct,L('dl.preparing',{p:st.pct}));await new Promise(x=>setTimeout(x,1500));
-  if(!$('#dlprog'))return;  // Dialog geschlossen – der Server macht trotzdem weiter
-  try{st=await api('/api/cut-prepare-status?uuid='+uuid)}catch(e){}}
- if(st.state!='ready'){btn.disabled=false;show(0,'');return msg(st.error||L('srv.cut_failed'))}
- show(100,L('dl.ready',{mb:Math.round(st.size/1048576)}));
+ const fail=()=>{btn.disabled=false;bar.hidden=true};
+ if(mode=='2')return cutNow(uuid,f.keep.checked,show,()=>!!$('#dlprog'),fail);
+ const st=await cutPrepare(uuid,show,()=>!!$('#dlprog'),fail);if(!st)return;
  // Nach der Wartezeit lassen Browser einen Download ohne Klick oft nicht mehr zu – deshalb ein eigener Knopf
  if(mode=='1'){btn.outerHTML=`<a class="b" id="dlgo" style="text-decoration:none" href="${href}&cut=1" download
   onclick="setTimeout(()=>$('#dlg').close(),800)">⤓ ${L('dl.now',{mb:Math.round(st.size/1048576)})}</a>`;return}
- try{const r=await api('/api/cut-apply',{uuid,keep:f.keep.checked});delete MARKS[uuid];$('#dlg').close();
+}
+// Geschnittene Fassung auf dem Server erzeugen und abwarten (Fortschritt über show); alive(): Fenster noch offen?
+async function cutPrepare(uuid,show,alive,fail){let st;try{st=await api('/api/cut-prepare',{uuid})}catch(e){fail();return msg(e.message)}
+ while(st.state=='running'){show(st.pct,L('dl.preparing',{p:st.pct}));await new Promise(x=>setTimeout(x,1500));
+  if(!alive())return;  // Fenster geschlossen – der Server macht trotzdem weiter
+  try{st=await api('/api/cut-prepare-status?uuid='+uuid)}catch(e){}}
+ if(st.state!='ready'){fail();show(0,'');return msg(st.error||L('srv.cut_failed'))}
+ show(100,L('dl.ready',{mb:Math.round(st.size/1048576)}));return st}
+// … und die Originaldatei durch sie ersetzen (Download-Dialog „ersetzen“ und Bearbeiten → Datei ersetzen)
+async function cutNow(uuid,keep,show,alive,fail){if(!await cutPrepare(uuid,show,alive,fail))return;
+ try{const r=await api('/api/cut-apply',{uuid,keep});delete MARKS[uuid];$('#dlg').close();
   msg(L('dl.replaced',{mb:Math.round((r.saved||0)/1048576)})+(r.length_error?'\n'+r.length_error:''),!r.length_error);
   await loadMarks();if(cur=='rec')await load()}  // neu geladen: der Eintrag hat jetzt eine andere uuid
- catch(e){btn.disabled=false;msg(e.message)}}
+ catch(e){fail();msg(e.message)}}
 // ---------- Datei schneiden (im Hintergrund) ----------
 // Erst die Marken speichern, dann in die Warteschlange – geschnitten wird, wenn sonst nichts passiert
 async function cutRequest(){const e=mkEff();if(!e.ads.length&&e.start==null&&e.end==null)return msg(L('cut.no_marks'));
