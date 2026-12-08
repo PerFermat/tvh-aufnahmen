@@ -186,6 +186,59 @@ class SchnittArbeitsdateien(unittest.TestCase):
             self.assertEqual(sorted(cutter.leftovers(d)), sorted([tmp, old_visible, prep]))
 
 
+class FavoritenTakt(unittest.TestCase):
+    """Favoriten-Abgleich stündlich oder alle 6/12/24 h ab einer Uhrzeit."""
+    def make(self, refresh=None):
+        class FakeTvh:
+            calls = 0
+
+            def call(self, path, **kw):
+                if path == 'epg/events/grid':
+                    self.calls += 1
+                return {'entries': []}
+
+        class FakeApp:
+            cfg = {'fav_refresh': refresh} if refresh else {}
+            tvh = FakeTvh()
+
+            def change(self, **kw):
+                self.cfg = dict(self.cfg, **kw)
+        return favorites.Favorites(FakeApp())
+
+    def test_naechster_abgleich(self):
+        at = lambda d, h, m: datetime(2026, 12, d, h, m).timestamp()  # noqa: E731
+        self.assertEqual(self.make().next_refresh(at(8, 10, 0)), at(8, 11, 0))
+        daily = self.make({'hours': 24, 'at': 4 * 60 + 30})
+        self.assertEqual(daily.next_refresh(at(8, 3, 0)), at(8, 4, 30))
+        self.assertEqual(daily.next_refresh(at(8, 4, 30)), at(9, 4, 30))
+        six = self.make({'hours': 6, 'at': 5 * 60})
+        self.assertEqual([datetime.fromtimestamp(six.next_refresh(at(8, h, 1))).hour for h in (4, 5, 11, 17, 23)],
+                         [5, 11, 17, 23, 5])
+        self.assertEqual(self.make({'hours': 7}).refresh_cfg(), (1, 0))  # ungültig: stündlich
+
+    def test_laden_nur_zur_uhrzeit(self):
+        fav = self.make({'hours': 24, 'at': 0})
+        fav.epg()
+        self.assertEqual(fav.app.tvh.calls, 1)
+        fav.epg()
+        self.assertEqual(fav.app.tvh.calls, 1)  # noch vor Mitternacht: kein Neuabruf
+        fav.loaded = fav.next_refresh(time.time()) - 86400 - 1  # zuletzt vor der letzten Mitternacht
+        fav.epg()
+        self.assertEqual(fav.app.tvh.calls, 2)
+        info = fav.configure({'hours': 12, 'at': 90})
+        self.assertEqual((info['hours'], info['at'], fav.loaded), (12, 90, 0))
+        with self.assertRaises(ValueError):
+            fav.configure({'hours': 5})
+
+    def test_vergangenes_weglassen(self):
+        fav = self.make()
+        now = time.time()
+        fav.epg = lambda: ([{'eventId': 1, 'title': 'Tatort', 'start': now - 7200, 'stop': now - 3600},
+                            {'eventId': 2, 'title': 'Tatort', 'start': now + 60, 'stop': now + 3600}], [])
+        fav.loaded = 1
+        self.assertEqual([e['eventId'] for e in fav.matches({'term': 'Tatort', 'fulltext': False})], [2])
+
+
 class CpuJetzt(unittest.TestCase):
     """Status: aktuelle CPU-Auslastung – gesamt, TVHeadend, diese App samt Kindprozessen."""
     @unittest.skipUnless(os.path.exists('/proc/stat'), 'nur Linux')
@@ -428,7 +481,7 @@ class Staffeln(unittest.TestCase):
         app = FakeApp()
         app.seasons = self.make()
         fav = favorites.Favorites(app)
-        evs = [dict(Favoriten.ev('Family Guy'), eventId=i, subtitle=s)
+        evs = [dict(Favoriten.ev('Family Guy'), eventId=i, subtitle=s, stop=time.time() + 3600)
                for i, s in enumerate(['Schwein und Huhn', 'Alt', 'Unbekannt'])]
         fav.epg = lambda: (evs, [])
         fav.loaded = 1

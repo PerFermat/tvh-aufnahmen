@@ -252,13 +252,19 @@ class Jobs:
             cable.status(self.app.tvh)
 
     def check_favorites(self):
-        """Treffer der Favoriten vorhalten (warm) und stündlich neue mit ntfy melden (siehe favorites.check_new)."""
+        """Treffer der Favoriten vorhalten (warm) und neue mit ntfy melden (siehe favorites.check_new): sobald neue
+        Programmdaten geladen sind – im Takt „stündlich“ außerdem jede Stunde (dort lädt warm nur bei Nutzung)."""
         fav = getattr(self.app, 'favorites', None)
-        if fav:
-            fav.warm()
-        if fav and self.settings()['notify']['url'] and time.time() - getattr(self, 'fav_at', 0) >= 3600:
+        if not fav:
+            return
+        fav.warm()
+        if not self.settings()['notify']['url']:
+            return
+        hourly = fav.refresh_cfg()[0] == 1 and time.time() - getattr(self, 'fav_at', 0) >= 3600
+        if hourly or (fav.loaded and fav.loaded != getattr(self, 'fav_loaded', None)):
             self.fav_at = time.time()
             fav.check_new(self)
+            self.fav_loaded = fav.loaded
 
     def check_reminders(self):
         with self.state_lock:

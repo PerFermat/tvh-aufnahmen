@@ -20,10 +20,11 @@ async function renderConfig(){let c;try{c=await api('/api/config')}catch(e){$('#
  <div class="wide"><button class="b">${L('cfg.save')}</button></div></form>
  <div id="qualitycfg"></div>
  <div id="notifycfg"></div>
+ <div id="favcfg"></div>
  <div id="traktcfg"></div>
  <div id="adscfg"></div>
  <div id="authcfg"></div>
- <div id="updcfg"></div>`;renderQuality();renderNotify();renderTrakt(c);renderAuth();renderAdsCfg();renderUpdCfg()}
+ <div id="updcfg"></div>`;renderQuality();renderNotify();renderFavCfg();renderTrakt(c);renderAuth();renderAdsCfg();renderUpdCfg()}
 async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}if(!$('#adscfg'))return;const n=Object.keys(a.results).length;
  $('#adscfg').innerHTML=`<h3>${L('cfg.ads')}</h3><p class="muted">${L('cfg.ads_hint')}</p>${a.comskip?
   `<form class="ed" onsubmit="event.preventDefault();saveAdsCfg(this)">
@@ -115,3 +116,19 @@ async function saveTrakt(f){if(f&&!f.id.value.trim())return msg(L('cfg.trakt_nee
   msg(f?L('cfg.trakt_saved'):L('cfg.trakt_removed'),true)}catch(e){msg(e.message)}}
 async function saveConfig(form){const f=Object.fromEntries(new FormData(form));f.clear_password=!!f.clear_password;
  try{await api('/api/config',f);msg(L('cfg.saved'),true);await load();if(S)tab('live')}catch(e){msg(e.message)}}
+// Favoriten-Abgleich: stündlich oder alle 6/12/24 h ab einer Uhrzeit (z. B. kurz nach dem EPG-Abruf)
+// Uhrzeit in der Schreibweise der Oberflächensprache – Englisch mit am/pm (das Zeitfeld des Browsers folgt dessen Sprache)
+const tfmt=m=>new Date(2000,0,1,Math.floor(m/60),m%60).toLocaleTimeString(LOCALE,{hour:'numeric',minute:'2-digit',hour12:LOCALE.startsWith('en')});
+const tsfmt=t=>{const d=new Date(t*1000);return d.toLocaleDateString(LOCALE,{weekday:'short',day:'numeric',month:'short'})+' '+tfmt(d.getHours()*60+d.getMinutes())};
+async function renderFavCfg(){let f;try{f=await api('/api/fav-config')}catch(e){return}if(!$('#favcfg'))return;
+ const at=Math.round(f.at/30)*30%1440;
+ $('#favcfg').innerHTML=`<h3>${L('cfg.fav')}</h3><p class="muted">${L('cfg.fav_hint')}</p>
+ <form class="ed" onsubmit="event.preventDefault();saveFavCfg(this)">
+  <label>${L('cfg.fav_every')}<select name="hours" onchange="this.form.querySelector('.favat').hidden=this.value=='1'">${f.choices.map(h=>
+   `<option value="${h}" ${f.hours==h?'selected':''}>${L('cfg.fav_'+h)}</option>`).join('')}</select></label>
+  <label class="favat" ${f.hours>1?'':'hidden'}>${L('cfg.fav_at')}<select name="at">${Array.from({length:48},(_,i)=>i*30).map(m=>
+   `<option value="${m}" ${m==at?'selected':''}>${tfmt(m)}</option>`).join('')}</select></label>
+  <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${[f.last?L(
+   'cfg.fav_last',{t:tsfmt(f.last)}):'',f.next?L('cfg.fav_next',{t:tsfmt(f.next)}):''].filter(Boolean).join(' · ')}</span></div></form>`}
+async function saveFavCfg(f){try{await api('/api/fav-config',{hours:+f.hours.value,at:+f.at.value});msg(L('cfg.saved'),true);renderFavCfg()}
+ catch(e){msg(e.message)}}

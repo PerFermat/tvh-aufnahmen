@@ -10,6 +10,7 @@ import re
 import secrets
 import threading
 import time
+from datetime import datetime, timedelta
 
 from .epg import EVENT_FIELDS, event_filter, planned_check, shorten
 from . import __version__
@@ -18,6 +19,9 @@ from .seasons import episode_name, series_title
 from .tvh import icon_url
 
 CACHE_SECONDS = 3600  # Programmdaten ändern sich langsam; Neuabruf + Abgleich kostet ~0,3 s je Favorit (Pi 5)
+# Abgleich-Takt (Einstellung fav_refresh): stündlich (CACHE_SECONDS) oder alle 6/12/24 h ab einer Uhrzeit – für
+# EPG-Quellen, die nur einmal am Tag zu fester Zeit geladen werden (XMLTV): dann kurz danach abgleichen
+REFRESH_HOURS = (1, 6, 12, 24)
 WARM_WHILE_USED = 1800  # Sekunden nach der letzten Nutzung (Programm, Suche, Favoriten) noch vorwärmen
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
 FAV_KIND = 'tvh-aufnahmen-favorites'
@@ -73,7 +77,7 @@ class Favorites:
         """Alle künftigen Sendungen und die Sender, kurz zwischengespeichert (Seite, Zähler und Markierung
         fragen oft kurz hintereinander)."""
         with self.lock:
-            if time.time() - self.loaded > CACHE_SECONDS:
+            if not self.loaded or time.time() >= self.next_refresh(self.loaded):
                 tvh = self.app.tvh
                 now = time.time()
                 self.events = [e for e in tvh.call('epg/events/grid', limit=100000).get('entries', [])
@@ -87,12 +91,57 @@ class Favorites:
                 self.loaded = time.time()
             return self.events, self.chans
 
+    # ---------- Takt ----------
+    def refresh_cfg(self):
+        """(Stunden, Uhrzeit in Minuten nach Mitternacht) – Uhrzeit nur bei mehr als einer Stunde."""
+        r = self.app.cfg.get('fav_refresh') or {}
+        hours = r.get('hours') if r.get('hours') in REFRESH_HOURS else 1
+        return hours, int(r.get('at') or 0) % 1440
+
+    def next_refresh(self, after):
+        """Nächster Neuabruf nach dem Zeitpunkt after: stündlich bzw. zur nächsten Uhrzeit at, at+h, … (Ortszeit –
+        über datetime gerechnet, damit Sommer-/Winterzeit stimmen)."""
+        hours, at = self.refresh_cfg()
+        if hours == 1:
+            return after + CACHE_SECONDS
+        times = sorted({(at + k * hours * 60) % 1440 for k in range(24 // hours)})
+        day = datetime.fromtimestamp(after).replace(hour=0, minute=0, second=0, microsecond=0)
+        for d in range(3):
+            base = day + timedelta(days=d)
+            for m in times:
+                t = base.replace(hour=m // 60, minute=m % 60).timestamp()
+                if t > after:
+                    return t
+        return after + hours * 3600  # nicht erreichbar
+
+    def refresh_info(self):
+        hours, at = self.refresh_cfg()
+        return {'hours': hours, 'at': at, 'choices': REFRESH_HOURS, 'last': int(self.loaded) or None,
+                'next': int(self.next_refresh(self.loaded or time.time())) if hours > 1 else None}
+
+    def configure(self, req):
+        hours = int(req.get('hours') or 1)
+        if hours not in REFRESH_HOURS:
+            raise ValueError('hours')
+        self.app.change(fav_refresh={'hours': hours, 'at': int(req.get('at') or 0) % 1440})
+        with self.lock:
+            self.loaded = 0  # neuer Takt gilt ab sofort (bei 6–24 h lädt warm gleich neu)
+        return self.refresh_info()
+
     def warm(self):
-        """Im Hintergrund (jede Minute aufgerufen): Programmdaten und Treffer neu aufbauen, kurz bevor sie
-        ablaufen – so wartet keine Seite auf den Neuabruf. Nur solange jemand die Oberfläche nutzt (sonst lädt
-        das alle paar Minuten das ganze EPG – unnötige Last; die stündliche ntfy-Prüfung holt es sich selbst)."""
+        """Im Hintergrund (jede Minute aufgerufen): Programmdaten und Treffer neu aufbauen, bevor eine Seite
+        darauf warten müsste. Stündlich: kurz vor Ablauf, aber nur solange jemand die Oberfläche nutzt (sonst lädt
+        das stündlich das ganze EPG – unnötige Last; die ntfy-Prüfung holt es sich selbst). Alle 6–24 h: immer zur
+        eingestellten Uhrzeit (und nach einem Neustart) – selten genug, und danach wartet niemand."""
         items = self.data['items']
-        if not items or time.time() - self.loaded < CACHE_SECONDS - 90 or time.time() - self.used > WARM_WHILE_USED:
+        if not items:
+            return
+        hours, _at = self.refresh_cfg()
+        now = time.time()
+        if hours == 1:
+            if now < self.next_refresh(self.loaded) - 90 or now - self.used > WARM_WHILE_USED:
+                return
+        elif self.loaded and now < self.next_refresh(self.loaded):
             return
         with self.lock:
             self.loaded = 0
@@ -131,6 +180,8 @@ class Favorites:
         if hit is None:
             m = self.matcher(item, chans, self.texts)
             hit = self.hit_cache[key] = [e for e in events if m(e)]
+        now = time.time()  # bei langem Takt sind die Daten bis zu einem Tag alt – Vergangenes weglassen
+        hit = [e for e in hit if e.get('stop', 0) > now]
         first = int(item.get('season_from') or 0)
         seasons = getattr(self.app, 'seasons', None)
         if not first or not seasons:
