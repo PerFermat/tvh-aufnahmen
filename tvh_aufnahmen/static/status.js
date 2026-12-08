@@ -51,8 +51,8 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
  ${s.subscriptions.map(x=>`<tr><td><span class="tag">${esc(x.title||'Stream')}</span></td><td><b>${esc(x.channel||
   x.service)}</b><br><span class="muted">${esc(x.state)}${x.client?' · '+esc(x.client):''} · ${L('st.since',{d:hm(
   x.start)})}${x.errors?' · '+L('st.errors_n',{n:x.errors}):''}</span></td></tr>`).join('')}
- ${(s.jobs||[]).map(j=>`<tr><td><span class="tag idle">${L('st.job_'+j.kind)}</span></td><td><b>${esc(j.title)}</b><br><span
-  class="muted">${[j.since?L('st.since',{d:hm(j.since)}):'',j.pct!=null?j.pct+' %':'',j.cpu!=null?L('st.job_cpu',{p:pct1(j.cpu)}):'',
+ ${(s.jobs||[]).map(j=>`<tr><td><span class="tag idle">${j.wait?'⏳ ':''}${L('st.job_'+j.kind)}</span></td><td><b>${esc(j.title)}</b><br><span
+  class="muted">${[j.wait?L('st.job_waiting'):'',j.since?L('st.since',{d:hm(j.since)}):'',j.pct!=null?j.pct+' %':'',j.cpu!=null?L('st.job_cpu',{p:pct1(j.cpu)}):'',
   j.kind=='ads'&&(j.more??j.pending-1)>0?L('st.job_ads_more',{n:j.more??j.pending-1}):''].filter(Boolean).join(' · ')}</span></td></tr>`).join('')}</table>`:
   `<p class="muted">${L('st.nothing')}</p>`}`;
  $('#main').insertAdjacentHTML('beforeend','<div id="recep">'+recepHtml()+'</div>');

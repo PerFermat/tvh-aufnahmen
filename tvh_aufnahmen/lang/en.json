@@ -1061,6 +1061,7 @@
   "st.job_ads": "Ad detection",
   "st.job_cut": "Cutting",
   "st.job_prep": "Preparing cut",
+  "st.job_waiting": "waiting – comes next",
   "st.job_ads_more": "{n} more recordings afterwards",
   "st.job_cpu": "CPU {p}"
 }

@@ -1061,6 +1061,7 @@
   "st.job_ads": "Werbeerkennung",
   "st.job_cut": "Schneiden",
   "st.job_prep": "Schnitt vorbereiten",
+  "st.job_waiting": "wartet – kommt danach dran",
   "st.job_ads_more": "danach noch {n} Aufnahmen",
   "st.job_cpu": "CPU {p}"
 }

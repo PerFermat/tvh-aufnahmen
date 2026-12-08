@@ -68,7 +68,7 @@ const recRow=r=>`<tr><td><input type="checkbox" class="cr" value="${r.uuid}"></t
  <td><img class="thumb" src="/api/thumb?uuid=${r.uuid}&v=p20" alt="" loading="lazy" onerror="this.remove()" onclick="showThumb('${r.uuid}')" title="${L(
   'rec.enlarge')}"><a class="rtitle" onclick="recInfo('${r.uuid}')" title="${L('rec.show_details')}">${esc(
   r.title)}</a>${r.subtitle?'<br><span class="muted">'+esc(r.subtitle.split('\n')[0])+'</span>':''}${r.status&&
-  r.status!='Completed OK'?'<br><span class="tag">'+esc(r.status)+'</span>':''}${watchTag(r)}${MARKS[r.uuid]||cutState(r.uuid)?markTag(r):adTag(r)}</td>
+  r.status!='Completed OK'?'<br><span class="tag">'+esc(r.status)+'</span>':''}${watchTag(r)}<span class="rjob" data-u="${r.uuid}">${jobTag(r)}</span></td>
  <td>${esc(r.channel)}<br><span class="muted">${fmt(r.start)}</span></td>
  <td>${mins(r)}<br><span class="muted">${gb(r.size)}</span></td>
  <td style="white-space:nowrap"><a class="b" style="text-decoration:none;display:inline-block" href="/api/download?uuid=${r.uuid}"
@@ -184,3 +184,16 @@ function recInfo(u){const r=R(u),g=VIEW=='dup'?DUPS.get(u):null;
   'rec.versions',{n:g.length})} · ${L('rec.descs')} ${same?`<b>${L('rec.identical')}</b>`:`<b class="bad-t">${L(
   'rec.different')}</b>`}${g.length>2?' · '+L('rec.more_versions'):''}</p>
  <div class="cmp">${recCard(keep,L('rec.keep_suggested'),true)}${recCard(other,u==keep.uuid?L('rec.copy'):L('rec.clicked'),false)}</div>`)}
+// Hinweis unter dem Titel: Schnittmarken/Schneiden, sonst Werbeerkennung
+const jobTag=r=>MARKS[r.uuid]||cutState(r.uuid)?markTag(r):adTag(r);
+// Live: Solange eine Werbesuche oder ein Schnitt läuft oder wartet, alle 10 s nachsehen und nur die Hinweise
+// austauschen (die Liste bleibt, wie sie ist – Auswahl und Scrollstand bleiben). Ist ein Schnitt fertig, hat
+// der Eintrag eine neue uuid – dann alles neu laden.
+const jobsBusy=()=>!!(ADS&&(ADS.running||(ADS.wanted||[]).length))||!!(CUT&&(CUT.running||(CUT.queue||[]).length));
+let JOBSWAS=false;
+setInterval(async()=>{if(cur!='rec'||document.hidden||!(jobsBusy()||JOBSWAS))return;
+ const cutBefore=CUT&&CUT.running;
+ await Promise.all([loadAds(),loadMarks()]);if(cur!='rec')return;
+ if(cutBefore&&cutBefore!==CUT.running&&CUT.done[cutBefore])return load();
+ document.querySelectorAll('.rjob').forEach(el=>{const r=R(el.dataset.u);if(r){const h=jobTag(r);if(el.innerHTML!==h)el.innerHTML=h}});
+ JOBSWAS=jobsBusy()},10000);  // nach dem Ende noch einmal: Ergebnis zeigen

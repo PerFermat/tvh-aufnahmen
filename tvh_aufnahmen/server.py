@@ -51,6 +51,12 @@ def active_jobs(app):
     if c.running:
         out.append({'kind': 'cut', 'title': next((q.get('title') for q in c.state['queue']
                                                   if q['uuid'] == c.running[0]), ''), 'since': 0})
+    # was danach drankommt: auf Wunsch eingereihte Werbesuchen und vorgemerkte Schnitte
+    running_ad = a['uuid'] if a else None
+    out += [{'kind': 'ads', 'wait': True, 'title': entry_info(app.tvh, u).get('disp_title') or ''}
+            for u in list(app.ads.wanted) if u != running_ad]
+    out += [{'kind': 'cut', 'wait': True, 'title': q.get('title') or ''}
+            for q in c.state['queue'] if not (c.running and q['uuid'] == c.running[0])]
     for uuid, p in list(c.prep.items()):
         if p['state'] == 'running':
             out.append({'kind': 'prep', 'title': entry_info(app.tvh, uuid).get('disp_title') or '',
