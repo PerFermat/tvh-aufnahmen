@@ -81,7 +81,19 @@ class Marks:
         self.app = app
 
     def all(self):
-        return dict(self.app.cfg.get('marks') or {})
+        """Alle Marken; fehlt bei älteren die Lage auf den I-Bildern (snap, für den Player), wird sie einmal
+        nachgetragen."""
+        allm = dict(self.app.cfg.get('marks') or {})
+        missing = [u for u, m in allm.items() if 'snap' not in m]
+        if missing:
+            for u in missing:
+                try:
+                    fn = rec_file(self.app, u)['filename']
+                    allm[u] = dict(allm[u], snap=snap_marks(fn, allm[u], probe(fn)[0]))
+                except (ValueError, OSError):
+                    pass  # Aufnahme weg oder TVHeadend nicht erreichbar – beim nächsten Mal
+            self.app.change(marks=allm)
+        return allm
 
     def get(self, uuid):
         return self.all().get(uuid)
@@ -94,6 +106,11 @@ class Marks:
         if m['start'] is None and m['end'] is None and not m['ads']:
             allm.pop(uuid, None)  # nichts mehr markiert = wie ohne Bearbeitung
         else:
+            try:
+                fn = rec_file(self.app, uuid)['filename']
+                m['snap'] = snap_marks(fn, m, duration or probe(fn)[0])
+            except (ValueError, OSError):
+                pass
             allm[uuid] = m
         self.app.change(marks=allm)
         return {'marks': allm.get(uuid)}
@@ -159,6 +176,20 @@ def keyframes_around(fn, t):
     prev = [k for k in keys if k <= t + 0.02]
     nxt = [k for k in keys if k > t + 0.02]
     return {'prev': prev[-1] if prev else max(0.0, t), 'next': nxt[0] if nxt else t}
+
+
+def snap_marks(fn, m, duration):
+    """Die Marken so, wie geschnitten wird (siehe snap_parts) – für den Player: Beginn und Werbung-Ende auf das
+    rechte I-Bild (knapp dahinter, ffmpeg setzt am Schlüsselbild an/vor der Zeit an), Ende und Werbung-Beginn
+    vor das rechte I-Bild. So zeigt die Wiedergabe mit „Bearbeitung berücksichtigen“ dasselbe wie der Schnitt."""
+    def nxt(t, after):
+        if t is None:
+            return None
+        if t <= 0.5 or t >= duration - 0.5:
+            return t
+        return round(min(keyframes_around(fn, t)['next'] + (SNAP_AFTER if after else 0), duration), 2)
+    return {'start': nxt(m.get('start'), True), 'end': nxt(m.get('end'), False),
+            'ads': [[nxt(a, False), nxt(b, True)] for a, b in m.get('ads') or []]}
 
 
 def snap_parts(fn, parts, duration):

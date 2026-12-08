@@ -135,7 +135,7 @@ def make_handler(app):
             0, q.get('sid'), busy=lambda: tuners_busy(app.tvh, q.get('uuid'))),
         '/api/live-check': lambda h, q: live_check(app.tvh, q.get('uuid')),
         '/api/play-rec': lambda h, q: player_stream(h, *recording_source(app.tvh, q.get('uuid')), q.get('q', 'pass'),
-            int(float(q.get('t') or 0)), q.get('sid')),
+            round(float(q.get('t') or 0), 2), q.get('sid')),
         '/api/subs': lambda h, q: subtitles(q.get('sid')),
         '/api/scan-status': lambda h, q: scan_status(app.tvh),
         '/api/scan-dups': lambda h, q: scan_duplicates(app.tvh),

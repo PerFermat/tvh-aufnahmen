@@ -607,6 +607,19 @@ class Schnittmarken(unittest.TestCase):
         finally:
             marks.keyframes_around = orig
 
+    def test_wiedergabe_wie_schnitt(self):
+        """Der Player springt dorthin, wo geschnitten wird: Beginn/Werbung-Ende aufs rechte I-Bild (knapp dahinter),
+        Ende/Werbung-Beginn vor das rechte I-Bild; Dateianfang und -ende bleiben."""
+        orig = marks.keyframes_around
+        marks.keyframes_around = lambda fn, t: {'prev': t - 0.3, 'next': round(t + 0.64, 2)}
+        try:
+            got = marks.snap_marks('x', {'start': 363.96, 'end': 1242.28, 'ads': [[600, 900], [1000, 3599.8]]}, 3600)
+            self.assertEqual(got, {'start': 364.62, 'end': 1242.92, 'ads': [[600.64, 900.66], [1000.64, 3599.8]]})
+            self.assertEqual(marks.snap_marks('x', {'start': 0.2, 'end': None, 'ads': []}, 3600),
+                             {'start': 0.2, 'end': None, 'ads': []})
+        finally:
+            marks.keyframes_around = orig
+
     def test_ffmpeg_teil(self):
         cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
         self.assertEqual(cmd[cmd.index('-ss') + 1:cmd.index('-ss') + 2], ['780.000'])

@@ -37,7 +37,7 @@ def ffmpeg_args(src, video, quality, start=0, subs=None):
     if subs:
         args += ['-txt_format', 'text', '-txt_page', 'subtitle']  # Videotext-Untertitelseite als Text
     if start:
-        args += ['-ss', str(int(start))]
+        args += ['-ss', '%.2f' % start]  # auf Hundertstel: Schnittmarken liegen knapp hinter einem I-Bild (marks.snap_marks)
     if not src.startswith('http'):
         args += ['-readrate', '1.5']  # Datei nicht schneller als nötig lesen, sonst puffert der Browser alles
     args += ['-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn']

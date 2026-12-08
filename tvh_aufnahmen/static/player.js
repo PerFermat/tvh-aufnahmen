@@ -117,7 +117,8 @@ async function playLive(uuid){await qualities();
 let PLAST={uuid:null,t:0,saved:0};
 // Werbeblöcke (comskip, siehe recordings.js) als rote Abschnitte über der Zeitleiste. Hat die Aufnahme
 // Schnittmarken (marks.js), gelten nur diese: übersprungen wird dann auch alles vor dem Beginn und nach dem Ende.
-const recMarks=u=>typeof MARKS=='object'&&MARKS[u];
+// Marken für die Wiedergabe: so, wie geschnitten wird (auf den I-Bildern, vom Server als snap berechnet)
+const recMarks=u=>typeof MARKS=='object'&&MARKS[u]&&(MARKS[u].snap||MARKS[u]);
 const adBlocks=u=>{const m=recMarks(u),r=R(u);if(m&&r)return markSkips(m,Math.max(60,r.stop-r.start));
  return (typeof adOf=='function'&&adOf(u)&&adOf(u).ads)||[]};
 const adMarks=(u,dur)=>adBlocks(u).map(([x,y])=>`<i class="admark" style="left:${(x/dur*100).toFixed(
@@ -147,7 +148,7 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
  $('#pmsg').textContent=L('pl.loading_from',{t:hms(POFF)});
  if(resume)$('#pmsg').innerHTML=`${L('pl.resume',{t:hms(
   resume)})} <button class="b sec sm" onclick="playRec('${uuid}',0)">${L('pl.from_start')}</button>`;
- startPlayer(`/api/play-rec?uuid=${uuid}&q=${encodeURIComponent(pq())}&t=${Math.floor(POFF)}`,()=>{const v=$(
+ startPlayer(`/api/play-rec?uuid=${uuid}&q=${encodeURIComponent(pq())}&t=${(+POFF).toFixed(2)}`,()=>{const v=$(
   '#pv');playRec(uuid,POFF+(v?v.currentTime:0))});
  $('#pv').addEventListener('playing',()=>{if(!resume)$('#pmsg').textContent='';else setTimeout(()=>{if($('#pmsg'))$(
   '#pmsg').textContent=''},8000)},{once:true});
