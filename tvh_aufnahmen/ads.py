@@ -173,6 +173,26 @@ class Ads:
                 self.proc = None
             self.current = None
 
+    def forget(self, uuid):
+        """Ergebnis und ausstehende Suche einer Aufnahme verwerfen (die Datei wurde geschnitten)."""
+        with self.lock:
+            self.results.pop(uuid, None)
+            if uuid in self.wanted:
+                self.wanted.remove(uuid)
+                self.save_wanted()
+        try:
+            os.remove(os.path.join(DIR, uuid + '.json'))
+        except OSError:
+            pass
+
+    def cut_done(self, uuid, duration):
+        """Geschnittene Aufnahme: gilt als untersucht, ohne Werbung – die automatische Suche lässt sie aus."""
+        res = {'at': int(time.time()), 'duration': duration, 'offset': 0, 'ads': [], 'cut': True}
+        with open(os.path.join(DIR, uuid + '.json'), 'w') as f:
+            json.dump(res, f)
+        with self.lock:
+            self.results[uuid] = res
+
     def request(self, uuid):
         if self.settings()['mode'] == 'off':
             raise ValueError(_('srv.ads_off'))

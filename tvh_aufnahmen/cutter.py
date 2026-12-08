@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 
-from .ads import DIR as ADS_DIR, probe
+from .ads import probe
 from .files import file_exists
 from .i18n import _
 from .marks import keep_parts, part_cmd, snap_parts
@@ -251,11 +251,14 @@ class Cutter:
         self.after(uuid)
         res = {'ok': True, 'saved': pl['size'] - os.path.getsize(dst), 'kept': pl['want']}
         try:
-            new = self.set_length(uuid, pl['want'])
+            new = self.set_length(uuid, pl['want'], playcount=0)
             if new:
                 res['uuid'] = new
         except (OSError, ValueError) as e:
             res['length_error'] = str(e)
+        ads = getattr(self.app, 'ads', None)
+        if ads:  # die Werbung ist herausgeschnitten – nicht automatisch neu untersuchen (auf Wunsch geht es)
+            ads.cut_done(res.get('uuid') or uuid, pl['want'])
         return res
 
     def fix_lengths(self):
@@ -278,11 +281,12 @@ class Cutter:
                 fixed.append(d.get('title'))
         return {'fixed': fixed, 'failed': failed}
 
-    def set_length(self, uuid, seconds):
+    def set_length(self, uuid, seconds, playcount=None):
         """Die neue Länge in TVHeadend eintragen, damit Kodi & Co. sie anzeigen. Bei einer fertigen Aufnahme lässt
         TVHeadend Beginn und Ende nicht mehr ändern – der Eintrag wird deshalb mit denselben Angaben und der neuen
         Länge neu angelegt. Damit TVHeadend beim Löschen des alten Eintrags die Datei nicht mitlöscht, zeigt dieser
         vorher auf einen zweiten Namen (harter Link) derselben Datei; gelöscht wird nur dieser Name.
+        playcount: „angesehen“ für den neuen Eintrag (None = vom alten übernehmen).
         Gibt die neue uuid zurück (oder None, wenn die Länge schon passt)."""
         e = entry_info(self.app.tvh, uuid)
         fn, start = e.get('filename'), int(e.get('start') or 0)
@@ -312,8 +316,8 @@ class Cutter:
             finally:
                 os.remove(alias)
             raise
-        self.app.tvh.call('idnode/save', node=json.dumps({'uuid': new, 'playcount': e.get('playcount') or 0,
-                                                         'playposition': 0}))
+        pc = (e.get('playcount') or 0) if playcount is None else playcount
+        self.app.tvh.call('idnode/save', node=json.dumps({'uuid': new, 'playcount': pc, 'playposition': 0}))
         self.app.tvh.call('idnode/delete', uuid=uuid)  # löscht nur den zweiten Namen
         for _i in range(10):
             if not os.path.exists(alias):
@@ -420,16 +424,13 @@ class Cutter:
                     os.remove(p['path'])
 
     def after(self, uuid):
-        """Marken, erkannte Werbung und Wiedergabestand gehören zur alten Datei – weg damit."""
+        """Marken, erkannte Werbung und Gesehen-Status (angesehen, Wiedergabeposition) gehören zur alten Datei –
+        weg damit."""
         self.app.marks.delete(uuid)
         ads = getattr(self.app, 'ads', None)
         if ads:
-            ads.results.pop(uuid, None)
-            try:
-                os.remove(os.path.join(ADS_DIR, uuid + '.json'))
-            except OSError:
-                pass
-        try:  # nur die Position – „angesehen“ bleibt
-            self.app.tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'playposition': 0}))
+            ads.forget(uuid)
+        try:
+            self.app.tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'playcount': 0, 'playposition': 0}))
         except OSError:
             pass

@@ -732,6 +732,50 @@ class Schnittmarken(unittest.TestCase):
         self.assertEqual(c.idle_reason(), 'rec')
 
 
+class NachDemSchneiden(unittest.TestCase):
+    """Nach dem Schneiden gehören Marken, erkannte Werbung und Gesehen-Status zur alten Datei – zurückgesetzt."""
+    def test_alles_zurueck(self):
+        with tempfile.TemporaryDirectory() as d:
+            old_dir = ads.DIR
+            ads.DIR = d
+            try:
+                saved, deleted_marks = [], []
+
+                class FakeTvh:
+                    @staticmethod
+                    def call(path, **kw):
+                        if path == 'idnode/save':
+                            saved.append(json.loads(kw['node']))
+                        return {'entries': []}
+
+                class FakeMarks:
+                    @staticmethod
+                    def delete(u):
+                        deleted_marks.append(u)
+
+                class FakeApp:
+                    cfg = {'ads_mode': 'manual'}
+                    tvh, marks = FakeTvh(), FakeMarks()
+                app = FakeApp()
+                app.ads = ads.Ads(app)
+                with open(os.path.join(d, 'alt.json'), 'w') as f:
+                    json.dump({'ads': [[60, 300]], 'duration': 3600}, f)
+                app.ads.results['alt'] = {'ads': [[60, 300]], 'duration': 3600}
+                app.ads.wanted = ['alt']
+                c = cutter.Cutter.__new__(cutter.Cutter)
+                c.app = app
+                c.after('alt')
+                self.assertEqual(deleted_marks, ['alt'])
+                self.assertEqual(saved, [{'uuid': 'alt', 'playcount': 0, 'playposition': 0}])
+                self.assertNotIn('alt', app.ads.results)
+                self.assertEqual(app.ads.wanted, [])
+                self.assertFalse(os.path.exists(os.path.join(d, 'alt.json')))
+                app.ads.cut_done('neu', 3000)  # geschnitten: gilt als ohne Werbung, keine automatische Suche
+                self.assertEqual(ads.Ads(app).results['neu']['ads'], [])
+            finally:
+                ads.DIR = old_dir
+
+
 class Benachrichtigungen(unittest.TestCase):
     """TVHeadend meldet Änderungen an Aufnahmen (comet) – dann nachsehen statt jede Minute."""
     def test_dvrentry(self):
