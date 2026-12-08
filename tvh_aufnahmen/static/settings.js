@@ -1,6 +1,21 @@
 // Reiter „Einstellungen“
+// Gruppen als Reiter oben, darunter nur die gewählte – das Gerät merkt sich die zuletzt gewählte
+let CFGG=store('cfggroup')||'general',CFGC=null;
+const CFG_GROUPS=[
+ ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div>',()=>renderUpdCfg()],
+ ['play','cfg.g_play',()=>'<div id="qualitycfg"></div>',()=>renderQuality()],
+ ['guide','cfg.g_guide',()=>'<div id="favcfg"></div><div id="traktcfg"></div>',c=>{renderFavCfg();renderTrakt(c)}],
+ ['rec','cfg.g_rec',()=>'<div id="adscfg"></div>',()=>renderAdsCfg()],
+ ['notify','cfg.g_notify',()=>'<div id="notifycfg"></div>',()=>renderNotify()],
+ ['access','cfg.g_access',()=>'<div id="authcfg"></div>',()=>renderAuth()]];
 async function renderConfig(){let c;try{c=await api('/api/config')}catch(e){$('#main').textContent=e.message;return}
- $('#main').innerHTML=`<h3 style="margin-top:0">${L('cfg.ui_lang')}</h3>
+ if(cur!='config')return;CFGC=c;if(!CFG_GROUPS.some(g=>g[0]==CFGG))CFGG='general';
+ $('#main').innerHTML=`<div class="seg cfgtabs">${CFG_GROUPS.map(([id,k])=>`<button id="cg-${id}" onclick="cfgTab('${id}')">${L(
+  k)}</button>`).join('')}</div><div id="cfgbody"></div>`;cfgTab(CFGG)}
+function cfgTab(id){const g=CFG_GROUPS.find(x=>x[0]==id);if(!g||!CFGC)return;CFGG=id;store('cfggroup',id);
+ document.querySelectorAll('.cfgtabs button').forEach(b=>b.classList.toggle('on',b.id=='cg-'+id));
+ $('#cfgbody').innerHTML=g[2](CFGC);g[3](CFGC)}
+function cfgGeneral(c){return `<h3>${L('cfg.ui_lang')}</h3>
  <div class="ed" style="margin-bottom:12px"><label>${L('cfg.ui_lang_label')}<select onchange="setUiLang(this.value)">
   <option value="" ${UILANG?'':'selected'}>${L('cfg.ui_lang_browser')}</option>
   ${(window.LANGS||[]).map(l=>`<option value="${esc(l.code)}" ${UILANG==l.code?'selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
@@ -17,14 +32,7 @@ async function renderConfig(){let c;try{c=await api('/api/config')}catch(e){$('#
  ${c.has_password?`<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="clear_password"> ${L(
   'cfg.clear_password')}</label>`:''}
  <div class="wide muted">${L('cfg.stored_in',{f:esc(c.config_file)})}</div>
- <div class="wide"><button class="b">${L('cfg.save')}</button></div></form>
- <div id="qualitycfg"></div>
- <div id="notifycfg"></div>
- <div id="favcfg"></div>
- <div id="traktcfg"></div>
- <div id="adscfg"></div>
- <div id="authcfg"></div>
- <div id="updcfg"></div>`;renderQuality();renderNotify();renderFavCfg();renderTrakt(c);renderAuth();renderAdsCfg();renderUpdCfg()}
+ <div class="wide"><button class="b">${L('cfg.save')}</button></div></form>`}
 async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}if(!$('#adscfg'))return;const n=Object.keys(a.results).length;
  $('#adscfg').innerHTML=`<h3>${L('cfg.ads')}</h3><p class="muted">${L('cfg.ads_hint')}</p>${a.comskip?
   `<form class="ed" onsubmit="event.preventDefault();saveAdsCfg(this)">
@@ -103,7 +111,7 @@ async function saveNotify(f){const j=await api('/api/jobs').catch(()=>null);
 async function testNotify(f){if(!f.url.value.trim())return msg(L('cfg.n_need_url'));
  try{const r=await api('/api/notify-test',{url:f.url.value});msg(r.sent?L('cfg.n_sent'):L('cfg.n_not_sent'),r.sent)}catch(e){msg(e.message)}}
 // Bilder von Trakt: Filme und Serien, die Wikipedia und TVmaze nicht kennen
-function renderTrakt(c){$('#traktcfg').innerHTML=`<h3>${L('cfg.trakt')}</h3>
+function renderTrakt(c){if(!$('#traktcfg'))return;$('#traktcfg').innerHTML=`<h3>${L('cfg.trakt')}</h3>
  <p class="muted">${L('cfg.trakt_hint',{site:'<a href="https://trakt.tv" target="_blank" rel="noopener">trakt.tv</a>',
   apps:'<a href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noopener">Applications → New Application</a>',
    name:'<code>tvh-aufnahmen</code>',uri:'<code>urn:ietf:wg:oauth:2.0:oob</code>'})}</p>
@@ -112,7 +120,7 @@ function renderTrakt(c){$('#traktcfg').innerHTML=`<h3>${L('cfg.trakt')}</h3>
   <div class="wide bar" style="margin:0"><button class="b">${L('cfg.check_save')}</button>${c.has_trakt?
    `<button type="button" class="b sec" onclick="saveTrakt(null)">${L('cfg.remove')}</button>`:''}</div></form>`}
 async function saveTrakt(f){if(f&&!f.id.value.trim())return msg(L('cfg.trakt_need'));
- try{const c=await api('/api/trakt',f?{id:f.id.value}:{clear:true});renderTrakt(c);
+ try{const c=await api('/api/trakt',f?{id:f.id.value}:{clear:true});CFGC=Object.assign(CFGC||{},c);renderTrakt(c);
   msg(f?L('cfg.trakt_saved'):L('cfg.trakt_removed'),true)}catch(e){msg(e.message)}}
 async function saveConfig(form){const f=Object.fromEntries(new FormData(form));f.clear_password=!!f.clear_password;
  try{await api('/api/config',f);msg(L('cfg.saved'),true);await load();if(S)tab('live')}catch(e){msg(e.message)}}

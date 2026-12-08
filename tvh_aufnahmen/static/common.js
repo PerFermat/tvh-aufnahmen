@@ -61,7 +61,7 @@ async function api(p,body){const r=await fetch(p,body?{method:'POST',body:JSON.s
  if(!r.ok)throw new Error(j.error||r.status);return j}
 async function logout(){await api('/api/logout',{}).catch(()=>{});location.href='/static/login.html'}
 async function load(){try{S=await api('/api/state');READY_OK()}catch(e){S=null;
- $('#info').textContent=L('common.error',{err:e.message});tab('config');msg(e.message);return}
+ $('#info').textContent=L('common.error',{err:e.message});CFGG='general';tab('config');msg(e.message);return}
  $('#info').textContent=L('nav.info',{dir:S.recdir,n:S.known_count});
  api('/api/me').then(m=>{if(m.me)$('#info').insertAdjacentHTML('beforeend',` · ${esc(
   m.me)} · <a href="#" onclick="logout();return false">${L('auth.logout')}</a>`)}).catch(()=>{});

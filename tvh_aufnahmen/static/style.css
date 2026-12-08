@@ -181,6 +181,8 @@ main.tight{padding:10px;margin-bottom:8px}
 .epgnav input[type=date]{padding:6px 8px;min-width:0}
 .b.sq{padding:6px 11px}
 .seg.blocks button{padding:6px 10px}
+.cfgtabs{display:flex;flex-wrap:wrap;margin-bottom:14px}
+#cfgbody>h3:first-child,#cfgbody>div:first-child>h3:first-child{margin-top:0}
 .epgwrap{overflow:auto;max-height:max(420px,calc(100vh - 260px));border:1px solid var(--line);border-radius:var(--r);background:color-mix(in srgb,var(--solid) 40%,transparent)}
 table.epg{border-collapse:separate;border-spacing:0;width:max-content}
 table.epg tbody tr:hover{background:none}
