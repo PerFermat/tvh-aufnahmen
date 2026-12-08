@@ -6,6 +6,7 @@ Senderliste, Wochentage, Startzeit, Dauer; siehe epg.event_filter). Gespeichert 
 („favorites“), also auf dem Server für alle Geräte und mit in der Sicherung. Auf Wunsch meldet ntfy neue
 Treffer eines Favoriten (check_new, stündlich). Mit „season_from“ zählen nur Folgen ab dieser Staffel (Staffel
 und Folge aus seasons.py) – so meldet ein Favorit den Start einer neuen Staffel."""
+import json
 import re
 import secrets
 import threading
@@ -22,6 +23,10 @@ CACHE_SECONDS = 3600  # Programmdaten ändern sich langsam; Neuabruf + Abgleich 
 # Abgleich-Takt (Einstellung fav_refresh): stündlich (CACHE_SECONDS) oder alle 6/12/24 h ab einer Uhrzeit – für
 # EPG-Quellen, die nur einmal am Tag zu fester Zeit geladen werden (XMLTV): dann kurz danach abgleichen
 REFRESH_HOURS = (1, 6, 12, 24)
+# Meldet TVHeadend Programmänderungen (tvh_events, Klasse „epg“), werden nur die geänderten Sendungen nachgeladen
+# und geprüft. Ändert sich ein großer Teil (z. B. XMLTV-Import), ist ein kompletter Neuabruf billiger.
+FULL_RELOAD_SHARE, FULL_RELOAD_MIN = 0.2, 2000
+LOAD_BATCH = 500  # so viele Sendungen je Abruf von epg/events/load
 WARM_WHILE_USED = 1800  # Sekunden nach der letzten Nutzung (Programm, Suche, Favoriten) noch vorwärmen
 TEXT_FIELDS = ('subtitle', 'summary', 'description')
 FAV_KIND = 'tvh-aufnahmen-favorites'
@@ -53,10 +58,16 @@ class Favorites:
     def __init__(self, app):
         self.app = app
         self.lock = threading.Lock()
-        self.events, self.chans, self.loaded = [], [], 0
-        self.texts = {}  # eventId → (Titel, Volltext), kleingeschrieben – einmal je Abruf gebaut
-        self.hit_cache = {}  # (Abrufzeit, Favorit) → Treffer
+        self.events, self.chans, self.loaded = [], [], 0  # loaded: letzter kompletter Abruf (0 = steht an)
+        self.ev = {}  # eventId → Sendung (dieselben Objekte wie in events)
+        self.texts = {}  # eventId → (Titel, Volltext) – einmal je Sendung gebaut
+        self.hit_sets = {}  # Favorit (Schlüssel) → eventIds der Treffer; schrittweise nachgeführt
+        self.hit_items = {}  # Favorit (Schlüssel) → Favorit, für die Prüffunktion beim Nachführen
+        self.by_id, self.by_id_src = {}, None  # eventId → Sendung zur Liste aus epg()
         self.used = 0  # letzte Nutzung durch die Oberfläche (siehe warm)
+        self.plock = threading.Lock()  # für die gesammelten Meldungen (der Meldungs-Thread darf nicht warten)
+        self.pending_changed, self.pending_deleted = set(), set()
+        self.last_change, self.changed_n, self.pruned = 0, 0, time.time()
 
     # ---------- Daten ----------
     @property
@@ -73,23 +84,95 @@ class Favorites:
     def store(self, data):
         self.app.change(favorites=data)
 
+    @property
+    def live(self):
+        """Kommen Meldungen von TVHeadend an? Dann wird nur nach Änderungen abgeglichen, sonst im Takt."""
+        events = getattr(self.app, 'events', None)
+        return bool(events and events.alive)
+
+    @staticmethod
+    def slim(e):
+        """Für Anzeige und Filter genügen wenige Felder; der Volltext steckt in texts (spart ~100 MB)."""
+        return dict({k: e.get(k) for k in KEEP_FIELDS}, description=shorten(e.get('description'), 300))
+
     def epg(self):
-        """Alle künftigen Sendungen und die Sender, kurz zwischengespeichert (Seite, Zähler und Markierung
-        fragen oft kurz hintereinander)."""
+        """Alle künftigen Sendungen und die Sender. Komplett neu geholt nur beim ersten Mal und im Rückfall
+        (Neustart von TVHeadend, Meldungen verloren) – oder, solange keine Meldungen kommen, im eingestellten Takt."""
         with self.lock:
-            if not self.loaded or time.time() >= self.next_refresh(self.loaded):
+            if not self.loaded or (not self.live and time.time() >= self.next_refresh(self.loaded)):
                 tvh = self.app.tvh
                 now = time.time()
-                self.events = [e for e in tvh.call('epg/events/grid', limit=100000).get('entries', [])
-                               if e.get('stop', 0) > now]
+                with self.plock:  # was bis hierher gemeldet wurde, steckt gleich im Abruf; Späteres bleibt gemerkt
+                    self.pending_changed, self.pending_deleted = set(), set()
+                raw = [e for e in tvh.call('epg/events/grid', limit=100000).get('entries', [])
+                       if e.get('stop', 0) > now]
                 self.chans = tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
-                self.texts = {e['eventId']: self.text_of(e) for e in self.events}
-                # Für Anzeige und Filter genügen wenige Felder; der Volltext steckt schon in texts (spart ~100 MB)
-                self.events = [dict({k: e.get(k) for k in KEEP_FIELDS},
-                                    description=shorten(e.get('description'), 300)) for e in self.events]
-                self.hit_cache = {}
+                self.texts = {e['eventId']: self.text_of(e) for e in raw}
+                self.ev = {e['eventId']: self.slim(e) for e in raw}
+                self.events = list(self.ev.values())
+                self.hit_sets, self.hit_items = {}, {}
                 self.loaded = time.time()
             return self.events, self.chans
+
+    # ---------- Meldungen von TVHeadend (tvh_events) ----------
+    def note_changes(self, changed, deleted):
+        """Vom Meldungs-Thread: nur merken – abgeglichen wird im Minutentakt (apply_pending)."""
+        with self.plock:
+            self.pending_changed |= set(changed)
+            self.pending_changed -= set(deleted)
+            self.pending_deleted |= set(deleted)
+
+    def note_reset(self):
+        """Neues Postfach bei TVHeadend: Meldungen können gefehlt haben – beim nächsten Mal komplett neu."""
+        self.loaded = 0
+
+    def apply_pending(self):
+        """Gemeldete Änderungen einarbeiten: geänderte Sendungen nachladen und nur diese gegen die Favoriten prüfen.
+        True, wenn ein Favorit mit Benachrichtigung dabei neue Treffer bekommen hat (→ ntfy-Prüfung)."""
+        with self.plock:
+            changed, deleted = self.pending_changed, self.pending_deleted
+            self.pending_changed, self.pending_deleted = set(), set()
+        if not (changed or deleted) or not self.loaded:
+            return False  # nichts zu tun – oder ein kompletter Abruf steht ohnehin an
+        if len(changed) > max(FULL_RELOAD_MIN, FULL_RELOAD_SHARE * len(self.ev)):
+            print('Favoriten: %d Sendungen geändert – kompletter Abgleich' % len(changed))
+            self.loaded = 0
+            self.warm(force=True)
+            return False  # der neue Abruf (loaded) löst die ntfy-Prüfung aus
+        t0 = time.time()
+        got = {}
+        ids = sorted(changed)
+        for i in range(0, len(ids), LOAD_BATCH):
+            for e in self.app.tvh.call('epg/events/load', eventId=json.dumps(ids[i:i + LOAD_BATCH])).get('entries', []):
+                got[e.get('eventId')] = e
+        now, notify = time.time(), False
+        current = {self.item_key(it) for it in self.data['items']}
+        with self.lock:
+            for key in [k for k in self.hit_sets if k not in current]:  # geänderte/gelöschte Favoriten
+                self.hit_sets.pop(key, None)
+                self.hit_items.pop(key, None)
+            fresh = {i: e for i, e in got.items() if i in changed and e.get('stop', 0) > now}
+            gone = deleted | (changed - set(fresh))
+            for i in gone:
+                self.ev.pop(i, None)
+                self.texts.pop(i, None)
+            for i, e in fresh.items():
+                self.texts[i] = self.text_of(e)
+                self.ev[i] = self.slim(e)
+            for key, hits in self.hit_sets.items():
+                it = self.hit_items[key]
+                m = self.matcher(it, self.chans, self.texts)
+                hits -= gone
+                for i, e in fresh.items():
+                    if m(self.ev[i]):
+                        notify = notify or (i not in hits and bool(it.get('notify')))
+                        hits.add(i)
+                    else:
+                        hits.discard(i)
+            self.events = list(self.ev.values())
+            self.last_change, self.changed_n = time.time(), self.changed_n + len(changed) + len(deleted)
+        print('Favoriten: %d geändert, %d gelöscht abgeglichen (%.2f s)' % (len(fresh), len(gone), time.time() - t0))
+        return notify
 
     # ---------- Takt ----------
     def refresh_cfg(self):
@@ -116,8 +199,10 @@ class Favorites:
 
     def refresh_info(self):
         hours, at = self.refresh_cfg()
+        live = self.live
         return {'hours': hours, 'at': at, 'choices': REFRESH_HOURS, 'last': int(self.loaded) or None,
-                'next': int(self.next_refresh(self.loaded or time.time())) if hours > 1 else None}
+                'next': int(self.next_refresh(self.loaded or time.time())) if hours > 1 and not live else None,
+                'live': live, 'last_change': int(self.last_change) or None, 'changed_n': self.changed_n}
 
     def configure(self, req):
         hours = int(req.get('hours') or 1)
@@ -128,17 +213,34 @@ class Favorites:
             self.loaded = 0  # neuer Takt gilt ab sofort (bei 6–24 h lädt warm gleich neu)
         return self.refresh_info()
 
-    def warm(self):
+    def warm(self, force=False):
         """Im Hintergrund (jede Minute aufgerufen): Programmdaten und Treffer neu aufbauen, bevor eine Seite
-        darauf warten müsste. Stündlich: kurz vor Ablauf, aber nur solange jemand die Oberfläche nutzt (sonst lädt
-        das stündlich das ganze EPG – unnötige Last; die ntfy-Prüfung holt es sich selbst). Alle 6–24 h: immer zur
-        eingestellten Uhrzeit (und nach einem Neustart) – selten genug, und danach wartet niemand."""
+        darauf warten müsste. Mit Meldungen von TVHeadend: nur wenn ein kompletter Abruf ansteht (Start, Rückfall).
+        Sonst stündlich: kurz vor Ablauf, aber nur solange jemand die Oberfläche nutzt (sonst lädt das stündlich das
+        ganze EPG – unnötige Last; die ntfy-Prüfung holt es sich selbst). Alle 6–24 h: immer zur eingestellten
+        Uhrzeit (und nach einem Neustart) – selten genug, und danach wartet niemand."""
         items = self.data['items']
         if not items:
             return
         hours, _at = self.refresh_cfg()
         now = time.time()
-        if hours == 1:
+        if now - self.pruned > 3600:  # Vergangenes aus dem Bestand (bei Meldungen wird ja nicht mehr neu geladen)
+            self.pruned = now
+            with self.lock:
+                old = [i for i, e in self.ev.items() if (e.get('stop') or 0) <= now]
+                for i in old:
+                    self.ev.pop(i, None)
+                    self.texts.pop(i, None)
+                if old:
+                    self.events = list(self.ev.values())
+                    for hits in self.hit_sets.values():
+                        hits.difference_update(old)
+        if force:
+            pass
+        elif self.live:
+            if self.loaded:
+                return
+        elif hours == 1:
             if now < self.next_refresh(self.loaded) - 90 or now - self.used > WARM_WHILE_USED:
                 return
         elif self.loaded and now < self.next_refresh(self.loaded):
@@ -171,17 +273,27 @@ class Favorites:
             return bool(rx.search(t[1] if full else t[0])) and ok(e)
         return match
 
+    @staticmethod
+    def item_key(item):
+        return tuple((k, str(item.get(k))) for k in ITEM_KEYS if k != 'season_from')
+
     def matches(self, item):
-        """Künftige Sendungen, die ein Favorit trifft – gemerkt, bis die Programmdaten neu geladen werden oder
-        sich der Favorit ändert (der Abgleich über ~40 000 Sendungen kostet sonst bei jeder Seite gut eine Sekunde)."""
+        """Künftige Sendungen, die ein Favorit trifft – einmal über alle Sendungen ermittelt (kostet gut 0,3 s je
+        Favorit), danach mit den Meldungen von TVHeadend nachgeführt (apply_pending), bis komplett neu geladen wird
+        oder sich der Favorit ändert."""
         events, chans = self.epg()
-        key = (self.loaded, tuple((k, str(item.get(k))) for k in ITEM_KEYS if k != 'season_from'))
-        hit = self.hit_cache.get(key)
-        if hit is None:
-            m = self.matcher(item, chans, self.texts)
-            hit = self.hit_cache[key] = [e for e in events if m(e)]
-        now = time.time()  # bei langem Takt sind die Daten bis zu einem Tag alt – Vergangenes weglassen
-        hit = [e for e in hit if e.get('stop', 0) > now]
+        key = self.item_key(item)
+        with self.lock:
+            if self.by_id_src is not events:
+                self.by_id, self.by_id_src = {e['eventId']: e for e in events}, events
+            ids = self.hit_sets.get(key)
+            if ids is None:
+                m = self.matcher(item, chans, self.texts)
+                ids = self.hit_sets[key] = {e['eventId'] for e in events if m(e)}
+                self.hit_items[key] = dict(item)
+            now = time.time()  # die Daten können bis zu einem Tag alt sein – Vergangenes weglassen
+            hit = sorted((self.by_id[i] for i in ids if i in self.by_id and self.by_id[i].get('stop', 0) > now),
+                         key=lambda e: (e.get('start') or 0, e['eventId']))
         first = int(item.get('season_from') or 0)
         seasons = getattr(self.app, 'seasons', None)
         if not first or not seasons:

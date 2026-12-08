@@ -252,16 +252,18 @@ class Jobs:
             cable.status(self.app.tvh)
 
     def check_favorites(self):
-        """Treffer der Favoriten vorhalten (warm) und neue mit ntfy melden (siehe favorites.check_new): sobald neue
-        Programmdaten geladen sind – im Takt „stündlich“ außerdem jede Stunde (dort lädt warm nur bei Nutzung)."""
+        """Treffer der Favoriten aktuell halten und neue mit ntfy melden (siehe favorites.check_new): nach gemeldeten
+        Programmänderungen mit neuen Treffern und nach jedem kompletten Abruf – ohne Meldungen von TVHeadend im Takt
+        „stündlich“ außerdem jede Stunde (dort lädt warm nur bei Nutzung)."""
         fav = getattr(self.app, 'favorites', None)
         if not fav:
             return
+        fresh = fav.apply_pending()  # gemeldete Programmänderungen einarbeiten (nur die geänderten Sendungen)
         fav.warm()
         if not self.settings()['notify']['url']:
             return
-        hourly = fav.refresh_cfg()[0] == 1 and time.time() - getattr(self, 'fav_at', 0) >= 3600
-        if hourly or (fav.loaded and fav.loaded != getattr(self, 'fav_loaded', None)):
+        hourly = not fav.live and fav.refresh_cfg()[0] == 1 and time.time() - getattr(self, 'fav_at', 0) >= 3600
+        if fresh or hourly or (fav.loaded and fav.loaded != getattr(self, 'fav_loaded', None)):
             self.fav_at = time.time()
             fav.check_new(self)
             self.fav_loaded = fav.loaded

@@ -25,6 +25,8 @@ class TvhEvents:
         self.last_ok = 0
         self.dvr_changed = threading.Event()  # seit der letzten Auswertung hat sich an Aufnahmen etwas geändert
         self.listeners = []  # Funktionen, die bei Änderungen an Aufnahmen aufgerufen werden
+        self.epg_listeners = []  # fn(geänderte, gelöschte eventIds) – bei Änderungen im Programm
+        self.reset_listeners = []  # fn() – neues Postfach: Meldungen können gefehlt haben
         if start:
             threading.Thread(target=self.loop, daemon=True).start()
 
@@ -34,6 +36,21 @@ class TvhEvents:
 
     def on_dvr_change(self, fn):
         self.listeners.append(fn)
+
+    def on_epg_change(self, fn):
+        """fn(changed, deleted) – eventIds; muss sofort zurückkehren (nur merken), sonst verzögert sie die
+        nächste Abfrage, und TVHeadend löscht das Postfach."""
+        self.epg_listeners.append(fn)
+
+    def on_epg_reset(self, fn):
+        self.reset_listeners.append(fn)
+
+    def _call(self, fns, *args):
+        for fn in fns:
+            try:
+                fn(*args)
+            except Exception as e:  # ein Fehler darf den Empfang nicht beenden
+                print('Benachrichtigung: %s' % e)
 
     def poll(self):
         q = '?' + urllib.parse.urlencode({'boxid': self.boxid}) if self.boxid else ''
@@ -53,12 +70,21 @@ class TvhEvents:
 
     def handle(self, r):
         """Eine Antwort von /comet/poll auswerten."""
-        self.boxid = r.get('boxid') or self.boxid
+        box = r.get('boxid') or self.boxid
+        if box != self.boxid:  # erster Abruf, nach einem Fehler oder TVHeadend neu gestartet: evtl. Lücke
+            self.boxid = box
+            self._call(self.reset_listeners)
         self.last_ok = time.time()
-        if any(m.get('notificationClass') == 'dvrentry' for m in r.get('messages') or []):
+        msgs = r.get('messages') or []
+        if any(m.get('notificationClass') == 'dvrentry' for m in msgs):
             self.dvr_changed.set()
-            for fn in self.listeners:
-                try:
-                    fn()
-                except Exception as e:  # ein Fehler darf den Empfang nicht beenden
-                    print('Benachrichtigung dvrentry: %s' % e)
+            self._call(self.listeners)
+        # Programm: TVHeadend meldet eventIds neuer/geänderter (create, update) und gelöschter Sendungen
+        changed, deleted = set(), set()
+        for m in msgs:
+            if m.get('notificationClass') == 'epg':
+                for k in ('create', 'update'):
+                    changed.update(int(i) for i in m.get(k) or [] if str(i).isdigit())
+                deleted.update(int(i) for i in m.get('delete') or [] if str(i).isdigit())
+        if changed or deleted:
+            self._call(self.epg_listeners, changed - deleted, deleted)

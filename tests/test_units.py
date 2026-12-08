@@ -271,6 +271,80 @@ class WerbungWarteschlange(unittest.TestCase):
                 ads.DIR = old_dir
 
 
+class FavoritenMeldungen(unittest.TestCase):
+    """Programmänderungen von TVHeadend: nur Geändertes abgleichen, komplett nur im Rückfall."""
+    def test_meldungen_auswerten(self):
+        got, resets = [], []
+        ev = tvh_events.TvhEvents(None, start=False)
+        ev.on_epg_change(lambda c, d: got.append((sorted(c), sorted(d))))
+        ev.on_epg_reset(lambda: resets.append(1))
+        ev.handle({'boxid': 'a', 'messages': []})
+        ev.handle({'boxid': 'a', 'messages': [{'notificationClass': 'epg', 'create': [5], 'update': ['7', 9],
+                                               'delete': [9, 11]}, {'notificationClass': 'diskspaceUpdate'}]})
+        self.assertEqual(got, [([5, 7], [9, 11])])
+        self.assertEqual(len(resets), 1)  # erstes Postfach
+        ev.handle({'boxid': 'b', 'messages': []})  # TVHeadend neu gestartet
+        self.assertEqual(len(resets), 2)
+
+    def make(self, events):
+        now = time.time()
+        store = {e['eventId']: dict(e, channelUuid='c', start=now + 600, stop=now + 3600) for e in events}
+
+        class FakeTvh:
+            grid = 0
+
+            def call(self, path, **kw):
+                if path == 'epg/events/grid':
+                    self.grid += 1
+                    return {'entries': list(store.values())}
+                if path == 'epg/events/load':
+                    return {'entries': [store[i] for i in json.loads(kw['eventId']) if i in store]}
+                return {'entries': []}
+
+        class FakeEvents:
+            alive = True
+
+        class FakeApp:
+            cfg = {'favorites': {'cats': [], 'items': [{'id': 'f1', 'term': 'Tatort', 'fulltext': False, 'notify': True},
+                                                       {'id': 'f2', 'term': 'Simpsons', 'fulltext': False}]}}
+            tvh, events = FakeTvh(), FakeEvents()
+        fav = favorites.Favorites(FakeApp())
+        return fav, store
+
+    def ids(self, fav, i):
+        return [e['eventId'] for e in fav.matches(fav.data['items'][i])]
+
+    def test_nur_geaenderte(self):
+        fav, store = self.make([{'eventId': 1, 'title': 'Tatort'}, {'eventId': 2, 'title': 'Die Simpsons'},
+                                {'eventId': 3, 'title': 'Nachrichten'}])
+        fav.warm()
+        self.assertEqual((self.ids(fav, 0), self.ids(fav, 1), fav.app.tvh.grid), ([1], [2], 1))
+        now = time.time()
+        store[3]['title'] = 'Tatort: Neu'  # trifft jetzt
+        store[4] = {'eventId': 4, 'title': 'Tatort', 'channelUuid': 'c', 'start': now + 900, 'stop': now + 4000}
+        store[1]['title'] = 'Polizeiruf'  # trifft nicht mehr
+        del store[2]
+        fav.note_changes({1, 3, 4}, {2})
+        self.assertTrue(fav.apply_pending())  # neue Treffer bei einem Favoriten mit Benachrichtigung
+        self.assertEqual((self.ids(fav, 0), self.ids(fav, 1)), ([3, 4], []))
+        self.assertEqual(fav.app.tvh.grid, 1)  # kein kompletter Abruf
+        fav.loaded = fav.loaded - 7200  # Takt abgelaufen – mit Meldungen egal
+        fav.warm()
+        self.assertEqual(fav.app.tvh.grid, 1)
+        fav.note_changes({1}, set())
+        self.assertFalse(fav.apply_pending())  # keine neuen Treffer
+        fav.note_reset()  # Meldungen verpasst
+        fav.warm()
+        self.assertEqual(fav.app.tvh.grid, 2)
+
+    def test_viele_aenderungen_komplett(self):
+        fav, store = self.make([{'eventId': i, 'title': 'Tatort'} for i in range(1, 3001)])
+        fav.warm()
+        fav.note_changes(set(range(1, 2500)), set())
+        fav.apply_pending()
+        self.assertEqual(fav.app.tvh.grid, 2)
+
+
 class CpuJetzt(unittest.TestCase):
     """Status: aktuelle CPU-Auslastung – gesamt, TVHeadend, diese App samt Kindprozessen."""
     @unittest.skipUnless(os.path.exists('/proc/stat'), 'nur Linux')

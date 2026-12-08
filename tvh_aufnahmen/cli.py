@@ -88,6 +88,8 @@ def main():
     app.events.on_dvr_change(lambda: setattr(app.ads, 'idle_since', 0))  # Werbeerkennung: neue Arbeit?
     app.cutter = Cutter(app)
     app.favorites = Favorites(app)
+    app.events.on_epg_change(app.favorites.note_changes)  # Programmänderungen: nur Geändertes abgleichen
+    app.events.on_epg_reset(app.favorites.note_reset)  # Meldungen evtl. verpasst: einmal komplett
     app.teletext = TeletextService(lambda: app.tvh)
     app.updater = Updater(app)
     app.jobs = Jobs(app)

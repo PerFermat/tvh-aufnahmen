@@ -131,12 +131,14 @@ const tsfmt=t=>{const d=new Date(t*1000);return d.toLocaleDateString(LOCALE,{wee
 async function renderFavCfg(){let f;try{f=await api('/api/fav-config')}catch(e){return}if(!$('#favcfg'))return;
  const at=Math.round(f.at/30)*30%1440;
  $('#favcfg').innerHTML=`<h3>${L('cfg.fav')}</h3><p class="muted">${L('cfg.fav_hint')}</p>
+ <p class="${f.live?'muted':'warn-t'}" style="margin:0 0 8px">${f.live?'● '+L('cfg.fav_live')+(f.last_change?' · '+L(
+  'cfg.fav_changed',{t:tsfmt(f.last_change),n:nfmt(f.changed_n)}):''):'○ '+L('cfg.fav_nolive')}</p>
  <form class="ed" onsubmit="event.preventDefault();saveFavCfg(this)">
   <label>${L('cfg.fav_every')}<select name="hours" onchange="this.form.querySelector('.favat').hidden=this.value=='1'">${f.choices.map(h=>
    `<option value="${h}" ${f.hours==h?'selected':''}>${L('cfg.fav_'+h)}</option>`).join('')}</select></label>
   <label class="favat" ${f.hours>1?'':'hidden'}>${L('cfg.fav_at')}<select name="at">${Array.from({length:48},(_,i)=>i*30).map(m=>
    `<option value="${m}" ${m==at?'selected':''}>${tfmt(m)}</option>`).join('')}</select></label>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${[f.last?L(
-   'cfg.fav_last',{t:tsfmt(f.last)}):'',f.next?L('cfg.fav_next',{t:tsfmt(f.next)}):''].filter(Boolean).join(' · ')}</span></div></form>`}
+   f.live?'cfg.fav_full':'cfg.fav_last',{t:tsfmt(f.last)}):'',f.next?L('cfg.fav_next',{t:tsfmt(f.next)}):''].filter(Boolean).join(' · ')}</span></div></form>`}
 async function saveFavCfg(f){try{await api('/api/fav-config',{hours:+f.hours.value,at:+f.at.value});msg(L('cfg.saved'),true);renderFavCfg()}
  catch(e){msg(e.message)}}
