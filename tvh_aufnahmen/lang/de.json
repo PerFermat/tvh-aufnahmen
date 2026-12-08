@@ -772,6 +772,8 @@
   "tn.none": "Für diesen Abend gibt es (noch) keine Programmdaten.",
   "tn.rec": "Aufnahme",
   "ads.running": "Werbung wird gesucht …",
+  "ads.waiting": "Werbesuche wartet (Platz {n})",
+  "ads.waiting_tip": "Die Werbeerkennung untersucht immer nur eine Aufnahme zugleich – diese kommt danach dran.",
   "ads.tip": "Von comskip erkannte Werbeblöcke – im internen Player rot auf der Zeitleiste",
   "ads.found": "Werbung: {n} Blöcke, {m} min",
   "ads.none": "keine Werbung erkannt",

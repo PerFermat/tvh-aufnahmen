@@ -772,6 +772,8 @@
   "tn.none": "There is no programme data for this evening (yet).",
   "tn.rec": "recording",
   "ads.running": "Looking for ads …",
+  "ads.waiting": "Ad search waiting (no. {n})",
+  "ads.waiting_tip": "Ad detection examines one recording at a time – this one comes next.",
   "ads.tip": "Ad breaks detected by comskip – red on the timeline in the internal player",
   "ads.found": "Ads: {n} breaks, {m} min",
   "ads.none": "no ads detected",

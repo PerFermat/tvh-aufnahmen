@@ -53,7 +53,7 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
   x.start)})}${x.errors?' · '+L('st.errors_n',{n:x.errors}):''}</span></td></tr>`).join('')}
  ${(s.jobs||[]).map(j=>`<tr><td><span class="tag idle">${L('st.job_'+j.kind)}</span></td><td><b>${esc(j.title)}</b><br><span
   class="muted">${[j.since?L('st.since',{d:hm(j.since)}):'',j.pct!=null?j.pct+' %':'',j.cpu!=null?L('st.job_cpu',{p:pct1(j.cpu)}):'',
-  j.kind=='ads'&&j.pending>1?L('st.job_ads_more',{n:j.pending-1}):''].filter(Boolean).join(' · ')}</span></td></tr>`).join('')}</table>`:
+  j.kind=='ads'&&(j.more??j.pending-1)>0?L('st.job_ads_more',{n:j.more??j.pending-1}):''].filter(Boolean).join(' · ')}</span></td></tr>`).join('')}</table>`:
   `<p class="muted">${L('st.nothing')}</p>`}`;
  $('#main').insertAdjacentHTML('beforeend','<div id="recep">'+recepHtml()+'</div>');
  if(!RECP||Date.now()-RECP.at>300000)loadRecep();

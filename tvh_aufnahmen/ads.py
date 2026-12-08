@@ -140,8 +140,11 @@ class Ads:
         with self.lock:
             if not self.proc or self.proc[1].poll() is not None:
                 return None
+            # danach: auf Wunsch eingereihte und – bei automatischer Suche – die noch offenen (pending zählt die
+            # laufende automatische mit)
+            auto = max(0, (self.pending or 0) - (0 if self.proc[4] else 1))
             return {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
-                    'pending': self.pending}
+                    'pending': self.pending, 'more': len(self.wanted) + auto}
 
     def configure(self, req):
         mode = req.get('mode')

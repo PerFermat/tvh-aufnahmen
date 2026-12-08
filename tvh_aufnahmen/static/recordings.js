@@ -8,6 +8,8 @@ async function loadAds(){try{ADS=await api('/api/ads')}catch(e){ADS=null}}
 const adOf=u=>ADS&&ADS.results[u];
 const adSecs=a=>a.ads.reduce((n,[x,y])=>n+y-x,0);
 const adTag=r=>{const a=adOf(r.uuid);if(ADS&&ADS.running==r.uuid)return `<br><span class="tag idle">⏳ ${L('ads.running')}</span>`;
+ const w=ADS&&ADS.wanted?ADS.wanted.indexOf(r.uuid):-1;  // auf Wunsch eingereiht – comskip nimmt sich eine nach der anderen vor
+ if(w>=0)return `<br><span class="tag idle" title="${L('ads.waiting_tip')}">⏳ ${L('ads.waiting',{n:w+1})}</span>`;
  if(!a||a.error)return '';
   return a.ads.length?`<br><span class="tag" title="${L('ads.tip')}">📺 ${L('ads.found',{n:a.ads.length,m:Math.round(
    adSecs(a)/60)})}</span>`:`<br><span class="tag idle">${L('ads.none')}</span>`};
