@@ -32,12 +32,34 @@ PREP_KEEP = 6 * 3600  # vorbereitete geschnittene Fassungen so lange aufheben
 NO_EXTRA = -2  # Vor-/Nachlauf „keiner“ (siehe set_length)
 
 
+TMP_SUFFIX = '.schnitt-tmp.ts'
+PREP_DIRNAME = '.tvh-aufnahmen-schnitt'
+
+
+def tmp_path(fn):
+    """Arbeitsdatei beim Schneiden im Hintergrund: neben der Aufnahme (gleiche Platte – danach nur umbenannt), mit
+    Punkt davor versteckt – so erscheint sie nicht unter „Nicht eingetragene Dateien“ (files.scan)."""
+    d, name = os.path.split(fn)
+    return os.path.join(d, '.' + os.path.splitext(name)[0] + TMP_SUFFIX)
+
+
+def leftovers(recdir):
+    """Arbeitsdateien, die nach einem Neustart niemand mehr braucht: Schnitt-Arbeitsdateien (auch die früheren
+    sichtbaren „….schnitt-tmp.ts“) und alles im Ordner der Schnitt-Vorbereitung."""
+    for root, dirs, files in os.walk(recdir):
+        in_prep = os.path.basename(root) == PREP_DIRNAME
+        for f in files:
+            if in_prep or f.endswith(TMP_SUFFIX):
+                yield os.path.join(root, f)
+
+
 class Cutter:
     def __init__(self, app):
         self.app = app
         self.lock = threading.Lock()
         self.running = None  # (uuid, Popen, Abbruch-Event)
         self.prep = {}  # uuid → vorbereitete geschnittene Fassung (siehe prepare)
+        self.swept = False  # Reste abgebrochener Schnitte schon weggeräumt (siehe cleanup)?
         try:
             with open(STATE) as f:
                 self.state = json.load(f)
@@ -304,7 +326,7 @@ class Cutter:
     def cut(self, uuid, keep, stop):
         """Im Hintergrund schneiden; None = abgebrochen, weil etwas los war (später neu), sonst {'ok': …}."""
         pl = self.plan(uuid)
-        tmp = os.path.splitext(pl['fn'])[0] + '.schnitt-tmp.ts'
+        tmp = tmp_path(pl['fn'])
         try:
             if not self.write(uuid, pl, tmp, stop, check=lambda: self.idle_reason() not in (None, 'ads')):
                 return None
@@ -319,7 +341,7 @@ class Cutter:
     # solange die Marken gleich sind, und wird nach PREP_KEEP Sekunden gelöscht.
     def prep_dir(self, fn):
         recdir = self.app.recdir or os.path.dirname(fn)
-        return os.path.join(recdir, '.tvh-aufnahmen-schnitt')
+        return os.path.join(recdir, PREP_DIRNAME)
 
     def prepare(self, uuid):
         pl = self.plan(uuid)
@@ -381,7 +403,16 @@ class Cutter:
         return res
 
     def cleanup(self):
-        """Vorbereitete Fassungen nach PREP_KEEP Sekunden löschen."""
+        """Vorbereitete Fassungen nach PREP_KEEP Sekunden löschen; beim ersten Aufruf nach dem Start auch Reste,
+        die ein Neustart mitten im Schneiden hinterlassen hat."""
+        if not self.swept and not self.running and not self.prep and self.app.recdir:
+            self.swept = True
+            for f in leftovers(self.app.recdir):
+                try:
+                    os.remove(f)
+                    print('Rest eines abgebrochenen Schnitts gelöscht: %s' % f)
+                except OSError:
+                    pass
         for uuid, p in list(self.prep.items()):
             if p['state'] != 'running' and time.time() - p['at'] > PREP_KEEP:
                 self.prep.pop(uuid, None)

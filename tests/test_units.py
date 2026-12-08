@@ -166,6 +166,26 @@ class DateienOhneEintrag(unittest.TestCase):
             self.assertTrue(all(os.path.exists(f) for k, f in files.items() if k != 'rest.ts'))
 
 
+class SchnittArbeitsdateien(unittest.TestCase):
+    """Dateien, die die App gerade schreibt, gehören nicht unter „Nicht eingetragene Dateien“; Reste nach einem
+    Neustart räumt sie selbst weg."""
+    def test_versteckt_und_aufgeraeumt(self):
+        from tvh_aufnahmen import files
+        with tempfile.TemporaryDirectory() as d:
+            sub = os.path.join(d, 'Doku')
+            os.makedirs(os.path.join(d, cutter.PREP_DIRNAME))
+            os.makedirs(sub)
+            rec = os.path.join(sub, 'Amerikaner.ts')
+            tmp = cutter.tmp_path(rec)
+            self.assertEqual(tmp, os.path.join(sub, '.Amerikaner.schnitt-tmp.ts'))
+            old_visible = os.path.join(sub, 'Alt.schnitt-tmp.ts')  # Rest aus früheren Versionen
+            prep = os.path.join(d, cutter.PREP_DIRNAME, 'abc.ts')
+            for f in (rec, tmp, old_visible, prep):
+                open(f, 'w').close()
+            self.assertEqual(sorted(files.scan(d)), sorted([rec, old_visible]))
+            self.assertEqual(sorted(cutter.leftovers(d)), sorted([tmp, old_visible, prep]))
+
+
 class CpuJetzt(unittest.TestCase):
     """Status: aktuelle CPU-Auslastung – gesamt, TVHeadend, diese App samt Kindprozessen."""
     @unittest.skipUnless(os.path.exists('/proc/stat'), 'nur Linux')
