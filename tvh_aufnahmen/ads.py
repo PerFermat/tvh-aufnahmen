@@ -86,6 +86,7 @@ class Ads:
         self.lock = threading.Lock()
         self.proc = None  # (uuid, Popen, Arbeitsordner, Dateiname, auf Wunsch?)
         self.wanted = []  # auf Wunsch vorgezogene Aufnahmen (übersteht einen Neustart, siehe save_wanted)
+        self.current = None  # die gewünschte, die comskip gerade untersucht – bleibt bis zum Ergebnis in wanted.json
         os.makedirs(DIR, exist_ok=True)
         with open(os.path.join(DIR, 'comskip.ini'), 'w') as f:
             f.write(INI)
@@ -106,8 +107,10 @@ class Ads:
                     pass
 
     def save_wanted(self):
+        """Warteschlange sichern – samt der gerade untersuchten: Wird der Dienst mittendrin neu gestartet (Update),
+        bricht comskip ab, und sie kommt nach dem Start als erste wieder dran."""
         with open(os.path.join(DIR, 'wanted.json'), 'w') as f:
-            json.dump(self.wanted, f)
+            json.dump(([self.current] if self.current else []) + self.wanted, f)
 
     @staticmethod
     def available():
@@ -168,6 +171,7 @@ class Ads:
             if self.proc:
                 self.proc[1].terminate()
                 self.proc = None
+            self.current = None
 
     def request(self, uuid):
         if self.settings()['mode'] == 'off':
@@ -231,9 +235,11 @@ class Ads:
         with self.lock:
             while self.wanted:
                 u = self.wanted.pop(0)
-                self.save_wanted()
                 e = by_uuid.get(u)
-                if e and os.path.isfile(e.get('filename') or ''):
+                ok = e and os.path.isfile(e.get('filename') or '')
+                self.current = u if ok else None
+                self.save_wanted()
+                if ok:
                     return u, e['filename'], True
             done = set(self.results)
         if self.settings()['mode'] != 'auto':
@@ -260,3 +266,6 @@ class Ads:
         shutil.rmtree(work, ignore_errors=True)
         with self.lock:
             self.results[uuid] = res
+            if self.current == uuid:
+                self.current = None
+                self.save_wanted()

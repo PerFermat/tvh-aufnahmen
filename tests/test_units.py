@@ -239,6 +239,38 @@ class FavoritenTakt(unittest.TestCase):
         self.assertEqual([e['eventId'] for e in fav.matches({'term': 'Tatort', 'fulltext': False})], [2])
 
 
+class WerbungWarteschlange(unittest.TestCase):
+    """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
+    def test_laufende_bleibt_bis_zum_ergebnis(self):
+        with tempfile.TemporaryDirectory() as d:
+            old_dir = ads.DIR
+            ads.DIR = d
+            try:
+                rec = os.path.join(d, 'a.ts')
+                open(rec, 'w').close()
+
+                class FakeTvh:
+                    @staticmethod
+                    def call(path, **kw):
+                        return {'entries': [{'uuid': u, 'filename': rec} for u in ('a', 'b')]}
+
+                class FakeApp:
+                    cfg = {'ads_mode': 'manual'}
+                    tvh = FakeTvh()
+                a = ads.Ads(FakeApp())
+                a.request('a')
+                a.request('b')
+                self.assertEqual(a.next()[0], 'a')  # comskip würde jetzt „a“ untersuchen
+                with open(os.path.join(d, 'wanted.json')) as f:
+                    self.assertEqual(json.load(f), ['a', 'b'])  # „a“ bleibt drin – Neustart = von vorn
+                self.assertEqual(ads.Ads(FakeApp()).wanted, ['a', 'b'])
+                a.finish('a', 0, os.path.join(d, 'gibtsnicht'), rec)
+                with open(os.path.join(d, 'wanted.json')) as f:
+                    self.assertEqual(json.load(f), ['b'])
+            finally:
+                ads.DIR = old_dir
+
+
 class CpuJetzt(unittest.TestCase):
     """Status: aktuelle CPU-Auslastung – gesamt, TVHeadend, diese App samt Kindprozessen."""
     @unittest.skipUnless(os.path.exists('/proc/stat'), 'nur Linux')
