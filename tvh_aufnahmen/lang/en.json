@@ -422,7 +422,7 @@
   "chn.undo": "Undo",
   "chn.reset": "Discard all",
   "chn.search": "Find channel …",
-  "chn.hint": "Drag a channel to another place with the mouse (on a phone, press and hold briefly, then drag). The channel gets the number after its new predecessor. If that number is taken, you are asked whether the following channels should move up until the next gap – otherwise the number is used twice (marked red). Double-click to change the number within the gap to its neighbours. TVHeadend is only changed with “Save”.",
+  "chn.hint": "Drag a channel to another place with the mouse (on a phone, press and hold briefly, then drag). The channel gets the number after its new predecessor. If that number is taken, you are asked whether the following channels should move up until the next gap – otherwise the number is used twice (marked red). Double-click to change the number within the gap to its neighbours; the channel logo is shown there too. If it is missing (dashed placeholder), you can pick an image – it goes straight into TVHeadend's logo folder under the name TVHeadend looks for. Numbers are only changed in TVHeadend with “Save”.",
   "chn.reset_confirm": "Discard all changes?",
   "chn.ask": "New number for “{name}”",
   "chn.range": "Possible: {lo} to {hi} – the gap between the neighbours. To go further, drag the channel.",

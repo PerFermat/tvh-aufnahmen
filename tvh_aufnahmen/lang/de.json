@@ -422,7 +422,7 @@
   "chn.undo": "Rückgängig",
   "chn.reset": "Alles verwerfen",
   "chn.search": "Sender suchen …",
-  "chn.hint": "Sender mit der Maus an eine andere Stelle ziehen (am Handy kurz gedrückt halten, dann ziehen). Der Sender bekommt die Nummer nach seinem neuen Vorgänger. Ist sie schon vergeben, wirst du gefragt, ob die folgenden Sender bis zur nächsten Lücke aufrücken sollen – sonst ist die Nummer doppelt (rot markiert). Per Doppelklick lässt sich die Nummer innerhalb der Lücke zu den Nachbarn ändern. In TVHeadend geändert wird erst mit „Speichern“.",
+  "chn.hint": "Sender mit der Maus an eine andere Stelle ziehen (am Handy kurz gedrückt halten, dann ziehen). Der Sender bekommt die Nummer nach seinem neuen Vorgänger. Ist sie schon vergeben, wirst du gefragt, ob die folgenden Sender bis zur nächsten Lücke aufrücken sollen – sonst ist die Nummer doppelt (rot markiert). Per Doppelklick lässt sich die Nummer innerhalb der Lücke zu den Nachbarn ändern; dort steht auch das Senderlogo. Fehlt es (gestrichelter Platzhalter), lässt sich ein Bild auswählen – es kommt sofort in den Logo-Ordner von TVHeadend, unter dem Namen, unter dem TVHeadend es sucht. Nummern ändert TVHeadend erst mit „Speichern“.",
   "chn.reset_confirm": "Alle Änderungen verwerfen?",
   "chn.ask": "Neue Nummer für „{name}“",
   "chn.range": "Möglich ist {lo} bis {hi} – die Lücke zwischen den Nachbarn. Wer weiter weg soll, wird verschoben.",
