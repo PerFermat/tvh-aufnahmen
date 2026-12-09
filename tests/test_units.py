@@ -10,8 +10,8 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, auth, cutter, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
-                          settings_backup, tvh_events)
+from tvh_aufnahmen import (ads, auth, channels, cutter, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
+                          settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
 
 
@@ -962,6 +962,50 @@ class ProgrammTag(unittest.TestCase):
             epg.epg_day = real
             epg.DAYS.pop(day, None)
         self.assertEqual(loads, [day])
+
+
+class SenderLogo(unittest.TestCase):
+    """Fehlende Logo-Datei: kein kaputtes Bild; ein hochgeladenes Logo landet unter dem Namen aus „icon“."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, 'dynsportmix.png')
+        self.ch = {'uuid': 'u1', 'icon': 'file://' + self.path, 'icon_public_url': 'imagecache/558'}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def upload(self, data, ch=None):
+        import io
+        c = ch or self.ch
+
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                return {'entries': [c]}
+        return channels.set_icon(FakeTvh(), c['uuid'], len(data), io.BytesIO(data))
+
+    def test_icon_url(self):
+        self.assertEqual(tvh.icon_url(self.ch), '')  # Datei fehlt
+        with open(self.path, 'wb') as f:
+            f.write(b'x')
+        self.assertEqual(tvh.icon_url(self.ch), '/api/icon?id=558')
+        fremd = dict(self.ch, icon='file:///gibt/es/nicht/x.png')  # TVHeadend auf einem anderen Rechner
+        self.assertEqual(tvh.icon_url(fremd), '/api/icon?id=558')
+
+    def test_png_hochladen(self):
+        png = b'\x89PNG\r\n\x1a\n' + b'0' * 50
+        r = self.upload(png)
+        with open(self.path, 'rb') as f:
+            self.assertEqual(f.read(), png)
+        self.assertTrue(r['icon'].startswith('/api/icon?id=558&v='))
+        self.assertEqual(os.listdir(self.tmp.name), ['dynsportmix.png'])  # keine Reste
+
+    def test_kein_bild_und_kein_pfad(self):
+        with self.assertRaises(ValueError):
+            self.upload(b'<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        with self.assertRaises(ValueError):
+            self.upload(b'\x89PNG\r\n\x1a\n', dict(self.ch, icon='https://example.org/logo.png'))
+        self.assertFalse(os.path.exists(self.path))
 
 
 if __name__ == '__main__':

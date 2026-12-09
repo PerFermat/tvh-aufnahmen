@@ -1,6 +1,7 @@
 """Zugriff auf die HTTP-API von TVHeadend 4.3."""
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -114,7 +115,22 @@ def running_recordings(tvh):
             if e.get('sched_status') == 'recording']
 
 
+def icon_file(channel):
+    """Logo-Datei eines Senders auf diesem Rechner: TVHeadend setzt „icon“ aus dem Sendericon-Pfad
+    (z. B. file:///…/Picon/%C.png) – auch wenn die Datei fehlt. None, wenn es keine lokale Datei ist (anderes
+    Schema oder TVHeadend auf einem anderen Rechner)."""
+    icon = channel.get('icon') or ''
+    if not icon.startswith('file://'):
+        return None
+    path = urllib.parse.unquote(icon[7:])
+    return path if os.path.isdir(os.path.dirname(path)) else None
+
+
 def icon_url(channel):
-    """Adresse des Senderlogos über unseren Server (/api/icon) oder '' – TVHeadend liefert „imagecache/<n>“."""
+    """Adresse des Senderlogos über unseren Server (/api/icon) oder '' – TVHeadend liefert „imagecache/<n>“.
+    Fehlt die Logo-Datei, '' statt eines kaputten Bildes."""
+    f = icon_file(channel)
+    if f and not os.path.isfile(f):
+        return ''
     m = re.fullmatch(r'imagecache/(\d+)', channel.get('icon_public_url') or '')
     return '/api/icon?id=' + m.group(1) if m else ''

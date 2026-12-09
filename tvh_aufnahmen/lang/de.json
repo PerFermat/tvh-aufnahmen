@@ -1071,5 +1071,14 @@
   "pl.osd_left": "noch {n} Min.",
   "pl.no_channel": "Kein Sender {n}",
   "pl.zap_tip": "Sender wechseln: Kanalnummer eintippen, + / − für nächsten / vorherigen",
-  "srv.tvh_incomplete": "TVHeadend hat eine unvollständige Antwort geliefert – bitte gleich noch einmal versuchen"
+  "srv.tvh_incomplete": "TVHeadend hat eine unvollständige Antwort geliefert – bitte gleich noch einmal versuchen",
+  "chn.icon_none": "Kein Logo vorhanden",
+  "chn.icon_pick": "Logo auswählen …",
+  "chn.icon_change": "Anderes Logo wählen …",
+  "chn.icon_replace_q": "Das bisherige Logo von „{name}“ ersetzen?",
+  "chn.icon_saved": "Logo gespeichert",
+  "chn.icon_no_path": "Logos lassen sich hier nur ablegen, wenn TVHeadend auf diesem Rechner läuft und unter Konfiguration → Allgemein ein Sendericon-Pfad (file://…/%C.png) eingestellt ist.",
+  "chn.icon_too_big": "Das Bild ist zu groß (höchstens {mb} MB).",
+  "chn.icon_bad": "Die Datei ist kein lesbares Bild (PNG, JPEG, WebP oder GIF).",
+  "chn.icon_svg": "SVG geht nicht – bitte als PNG speichern."
 }

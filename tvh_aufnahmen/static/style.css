@@ -318,6 +318,11 @@ video::cue{background:rgba(0,0,0,.78);color:#fff;font-size:clamp(14px,2.6vw,26px
 .chtile:hover{background:var(--hover)}
 .chtile .cn{flex:none;min-width:2.1em;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 .chtile img{flex:none;width:30px;height:24px;object-fit:contain}
+.chtile .noicon{flex:none;width:30px;height:24px;border:1px dashed var(--muted);border-radius:4px;opacity:.6}
+.chicon{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+.chicon img{width:160px;height:96px;object-fit:contain;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.chicon .noicon.big{display:flex;align-items:center;justify-content:center;width:160px;height:96px;border:1px dashed var(--muted);
+ border-radius:10px;color:var(--muted);font-size:13px;text-align:center}
 .chtile .nm{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .chtile .old{position:absolute;top:1px;right:6px;font-size:10px;color:var(--muted)}
 .chtile.moved{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.chtile.moved .cn{color:var(--acc)}

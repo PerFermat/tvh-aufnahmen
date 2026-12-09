@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler
 from . import cable, i18n, settings_backup
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
-from .channels import channel_list, channel_numbers, tag_create, tag_delete, tag_list, tag_toggle
+from .channels import channel_list, channel_numbers, set_icon, tag_create, tag_delete, tag_list, tag_toggle
 from .epg import check_uuid, epg_day, epg_marks, epg_search, event_detail, load_event, poster_status, repeats
 from .files import file_exists
 from .i18n import _
@@ -489,6 +489,10 @@ def make_handler(app):
             if url.path == '/api/upload':  # Rohdaten der Datei, kein JSON
                 q = dict(urllib.parse.parse_qsl(url.query))
                 self.run(lambda: replace_file(app.tvh, q['uuid'], q.get('name', ''), length, self.rfile))
+                return
+            if url.path == '/api/channel-icon':  # Rohdaten des Bildes
+                q = dict(urllib.parse.parse_qsl(url.query))
+                self.run(lambda: set_icon(app.tvh, q.get('uuid'), length, self.rfile))
                 return
             if url.path == '/api/restore':  # Rohdaten der Sicherung
                 q = dict(urllib.parse.parse_qsl(url.query))

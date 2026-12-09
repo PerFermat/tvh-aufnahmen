@@ -48,7 +48,7 @@ function chDraw(){const g=$('#chgrid');if(!g)return;
   ''}${c.enabled?'':' off'}${dup?' dup':''}${CHTAG&&c.tags.includes(CHTAG)?' inl':''}" data-i="${i}" title="${esc(
   c.name)}${c.enabled?'':' · '+L('common.disabled')}${dup?' · '+L('chn.dup'):''}">
   ${chGap(i)}<span class="cn">${c.number||'–'}</span>${c.icon?
-   `<img src="${c.icon}" alt="" loading="lazy" draggable="false">`:''}<span class="nm">${esc(c.name)}</span>
+   `<img src="${c.icon}" alt="" loading="lazy" draggable="false">`:`<i class="noicon" title="${L('chn.icon_none')}"></i>`}<span class="nm">${esc(c.name)}</span>
   ${c.number!=c.orig?`<s class="old">${c.orig||'–'}</s>`:''}</div>`}).join('');
  const n=CHN.filter(c=>c.number!=c.orig).length;
  $('#chsave').textContent=n?L('chn.save_n',{n}):L('chn.save');$('#chsave').disabled=!n;
@@ -100,15 +100,26 @@ function chRange(i){const prev=Math.max(0,...CHN.slice(0,i).map(x=>x.number||0))
  return [prev+1,next?next.number-1:99999]}
 function chAsk(i){const c=CHN[i],[lo,hi]=chRange(i);
  const nb=k=>CHN[k]?`„${esc(CHN[k].name)}“ (${CHN[k].number||'–'})`:'';
- if(lo>hi||(lo==hi&&c.number==lo)){dialog(`<h3>${esc(c.name)}</h3><p>${i?L('chn.no_room',{name:esc(c.name),a:nb(i-1),b:
+ if(lo>hi||(lo==hi&&c.number==lo)){dialog(`<h3>${esc(c.name)}</h3>${chIconBox(i)}<p>${i?L('chn.no_room',{name:esc(c.name),a:nb(i-1),b:
   nb(i+1)}):L('chn.no_room_first',{name:esc(c.name),b:nb(i+1)})}</p>
   <div class="bar"><button class="b" onclick="$('#dlg').close()">${L('common.close')}</button>${chDelBtn(i)}</div>`).classList.add('ask');return}
- dialog(`<h3>${L('chn.ask',{name:esc(c.name)})}</h3><form onsubmit="event.preventDefault();chNumber(${i},this.n.value)">
+ dialog(`<h3>${L('chn.ask',{name:esc(c.name)})}</h3>${chIconBox(i)}<form onsubmit="event.preventDefault();chNumber(${i},this.n.value)">
   <p class="muted">${L('chn.range',{lo,hi:hi<99999?hi:'…'})}</p>
   <div class="bar"><input name="n" type="number" min="${lo}" max="${hi}" value="${c.number||lo}" required style="width:8em">
   <button class="b">${L('common.save')}</button><button type="button" class="b sec" onclick="$('#dlg').close()">${L(
    'chn.cancel')}</button>${chDelBtn(i)}</div></form>`).classList.add('ask');
  const inp=$('#dlg input');inp.focus();inp.select()}
+// Senderlogo: groß zeigen; fehlt es (oder soll es ein anderes sein), ein Bild auswählen – der Server legt es in den
+// Logo-Ordner von TVHeadend unter dem Namen, unter dem TVHeadend es sucht
+const chIconBox=i=>{const c=CHN[i];return `<div class="chicon" id="chicon">${c.icon?`<img src="${c.icon}" alt="">`:
+ `<span class="noicon big">${L('chn.icon_none')}</span>`}${c.icon_settable?`<label class="b sec sm">${L(c.icon?'chn.icon_change':
+ 'chn.icon_pick')}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onchange="chIconUp(${i},this)"></label>`:
+ c.icon?'':`<span class="muted small">${L('chn.icon_no_path')}</span>`}</div>`};
+async function chIconUp(i,inp){const f=inp.files[0],c=CHN[i];inp.value='';if(!f)return;
+ if(c.icon&&!confirm(L('chn.icon_replace_q',{name:c.name})))return;
+ let r;try{const x=await fetch('/api/channel-icon?uuid='+c.uuid,{method:'POST',body:f});r=await x.json();
+  if(!x.ok)throw new Error(r.error||x.statusText)}catch(e){return msg(e.message)}
+ c.icon=r.icon;const box=$('#chicon');if(box)box.outerHTML=chIconBox(i);chDraw();msg(L('chn.icon_saved'),true)}
 // Löschen: sofort in TVHeadend (nach Rückfrage); ungespeicherte Nummernänderungen der anderen bleiben erhalten
 const chDelBtn=i=>`<button type="button" class="b bad" style="margin-left:auto" onclick="chDelete(${i})">${L('chn.delete')}</button>`;
 async function chDelete(i){const c=CHN[i];

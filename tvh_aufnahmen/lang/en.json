@@ -1071,5 +1071,14 @@
   "pl.osd_left": "{n} min left",
   "pl.no_channel": "No channel {n}",
   "pl.zap_tip": "Switch channel: type the channel number, + / − for next / previous",
-  "srv.tvh_incomplete": "Tvheadend returned an incomplete answer – please try again in a moment"
+  "srv.tvh_incomplete": "Tvheadend returned an incomplete answer – please try again in a moment",
+  "chn.icon_none": "No logo",
+  "chn.icon_pick": "Choose logo …",
+  "chn.icon_change": "Choose another logo …",
+  "chn.icon_replace_q": "Replace the current logo of “{name}”?",
+  "chn.icon_saved": "Logo saved",
+  "chn.icon_no_path": "Logos can only be stored here if Tvheadend runs on this computer and a channel icon path (file://…/%C.png) is set under Configuration → General.",
+  "chn.icon_too_big": "The image is too large (at most {mb} MB).",
+  "chn.icon_bad": "The file is not a readable image (PNG, JPEG, WebP or GIF).",
+  "chn.icon_svg": "SVG is not supported – please save it as PNG."
 }
