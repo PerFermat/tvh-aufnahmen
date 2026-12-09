@@ -41,7 +41,7 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
   <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><figcaption id="mkcapB"></figcaption></figure></div>
   <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
-  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,true)"></span><span>${hms(MK.dur)}</span></div>
+  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
  <div class="mkjump">${[240,120,60,30,15,5,1,'k'].map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
   'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
@@ -59,7 +59,7 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
    `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
- mkGo(MK.t);mkList();recTab(tab||'marks')}
+ mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
 function recTab(t){if(!$('#rt-'+t))return;if(t!='marks')mkStop(true);if(t=='file')$('#rt-file').innerHTML=recFileHtml(MK.uuid);
  ['marks','meta','file'].forEach(x=>{$('#rt-'+x).hidden=x!=t;$('#et-'+x).classList.toggle('on',x==t)})}
 // Reiter „Metadaten“: Titel, Untertitel, Beschreibung ändern (legt den Eintrag in TVHeadend neu an, siehe do_edit)
@@ -112,9 +112,26 @@ function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(
  if(v&&v.currentTime>0&&MK)MK.t=Math.min(MK.dur-1,Math.round((pl.t0+v.currentTime)*10)/10);
  try{pl.player.pause();pl.player.unload();pl.player.detachMediaElement();pl.player.destroy()}catch(e){}
  if(v)v.remove();const w=$('.mkimgw');if(w)w.classList.remove('playing');
- if(!silent&&MK){$('#mktime').textContent=hms(MK.t);$('#mkseek').value=MK.t;MKIMG.shown=null;mkFrame()}}
-function mkGo(t,fromSlider){if(!MK)return;if(MKPLAY)mkStop(true);MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
- if(!fromSlider)$('#mkseek').value=MK.t;mkFrame()}
+ if(!silent&&MK){$('#mktime').textContent=hms(MK.t);$('#mkseek').value=MK.t;MKIMG.shown=null;mkSnap(0)}}
+// Sprünge, Schieber (beim Loslassen) und Anhalten landen auf dem nächstgelegenen I-Bild – nur dort lässt sich ohne
+// Neukodieren schneiden. how: 'slide' = Schieber wird gezogen (noch nicht einrasten), 'exact' = genau dorthin
+// (gesetzte Marken in der Liste, Öffnen)
+function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;
+ MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
+ if(how!='slide')$('#mkseek').value=MK.t;
+ if(how)return mkFrame();
+ mkSnap(Math.sign(MK.t-from),from)}
+let MKSNAP=0;
+// dir: Richtung des Sprungs – landet das nächstgelegene I-Bild wieder am Ausgangspunkt (lange Abstände zwischen den
+// I-Bildern, kleiner Sprung), dann das nächste in Sprungrichtung, sonst käme man nicht weiter
+async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
+ try{k=await api(`/api/rec-keyframes?uuid=${u}&t=${t}`)}catch(e){return mkFrame()}
+ if(n!==MKSNAP||!MK||MK.uuid!==u||MK.t!==t||MKPLAY)return;
+ let s=k.next>t&&k.next-t<t-k.prev?k.next:k.prev;
+ if(dir>0&&s<=from+.01&&k.next>from+.01)s=k.next;
+ if(dir<0&&s>=from-.01)s=k.prev;
+ MK.t=Math.max(0,Math.min(MK.dur-1,s));$('#mktime').textContent=hms(MK.t)+' ('+MK.t.toFixed(2)+' s)';
+ $('#mkseek').value=MK.t;mkFrame()}
 // Zum vorherigen/nächsten Schlüsselbild (I-Bild) – die kleinste sinnvolle Schrittweite: Der Download schneidet
 // ohne Neukodieren genau dort
 async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
@@ -155,7 +172,7 @@ function mkEff(){if(MK.open==null)return MK;const end=MK.end==null?MK.open:Math.
  return {start:MK.start,end,ads:MK.ads.filter(([a])=>a<end).map(([a,b])=>[a,Math.min(b,end)])}}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
-function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkGo(t);mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
+function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkGo(t,'exact');mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
 // Liste der Marken und die Zeitleiste: was übersprungen wird, rot
 function mkList(){const rows=[];
  if(MK.start!=null)rows.push([MK.start,'⏵ '+L('mk.start'),'start']);
@@ -167,7 +184,7 @@ function mkList(){const rows=[];
  const sel=MK.sel!=null&&MK.ads[MK.sel];
  $('#mklist').innerHTML=(sel?`<p class="mksel">${L('mk.selected',{a:hms(sel[0]),b:hms(sel[1])})} <button class="b sec sm"
   onclick="MK.sel=null;mkList()">${L('mk.unselect')}</button></p>`:'')+(rows.length?`<table class="mktab">${rows.map(([t,label,k,
-  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkGo(${t})`}">${hms(
+  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkGo(${t},'exact')`}">${hms(
   t)}</a></td><td>${label}</td><td style="text-align:right"><button class="b sec sm" onclick="mkDel('${k}',${i??0})">✕</button></td></tr>`).join(
   '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(mkEff(),MK.dur).reduce((n,[a,b])=>n+b-a,0))})}${
   MK.ads.length&&!sel?' '+L('mk.pick_hint'):''}</p>`:`<p class="muted small">${L('mk.none')}</p>`);
@@ -178,7 +195,7 @@ function mkList(){const rows=[];
 function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
  MK.ads=MK.detected.map(x=>[...x]);MK.sel=null;MK.open=null;MK.start=MK.end=null;const t=MK.t;
  if(MK.pad.start!=null){MK.t=MK.pad.start;mkSet('start')}if(MK.pad.end!=null){MK.t=MK.pad.end;mkSet('end')}
- MK.t=t;mkList();mkGo(MK.start??MK.t)}
+ MK.t=t;mkList();mkGo(MK.start??MK.t,'exact')}
 async function mkSave(){const e=mkEff();
  try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:e.start,end:e.end,ads:e.ads});
   if(r.marks)MARKS[MK.uuid]=r.marks;else delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.saved'),true);

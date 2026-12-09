@@ -969,7 +969,7 @@
   "srv.mux_has_channels": "Channels belong to this transponder – it stays enabled",
   "mk.tag": "edited",
   "mk.tag_tip": "Has cut marks – selectable when playing and downloading",
-  "mk.hint": "Find the spot with the slider and jumps – or click the picture to play from there and click again to pause. Then set the mark. “Start” removes all marks before it, “End” all marks after it. The file is not changed; when playing and downloading you choose whether the marks apply. With cut marks, the automatically detected ads no longer count for this recording.",
+  "mk.hint": "Find the spot with the slider and jumps (they always land on the nearest keyframe – the only place a cut is possible) – or click the picture to play from there and click again to pause. Then set the mark. “Start” removes all marks before it, “End” all marks after it. The file is not changed; when playing and downloading you choose whether the marks apply. With cut marks, the automatically detected ads no longer count for this recording.",
   "mk.start": "Start",
   "mk.end": "End",
   "mk.ad_start": "Ad starts",
