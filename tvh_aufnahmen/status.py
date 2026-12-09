@@ -106,7 +106,10 @@ def cpu_now():
     if d <= 0:
         return None
     pct = lambda x, y: round(max(0, x - y) / d * 100, 1)  # noqa: E731
-    out = {k: pct(b[k], a[k]) for k in ('busy', 'tvh', 'app')}
+    out = {k: min(100.0, pct(b[k], a[k])) for k in ('busy', 'tvh', 'app')}
+    # Rechner und Prozesse werden nicht im selben Augenblick gelesen – ein Tick Versatz darf die Teile nicht über
+    # das Ganze heben
+    out['busy'] = min(100.0, max(out['busy'], round(out['tvh'] + out['app'], 1)))
     out['names'] = {n: pct(t, a['names'].get(n, 0)) for n, t in b['names'].items()}
     return out
 
