@@ -788,5 +788,139 @@ class Benachrichtigungen(unittest.TestCase):
         ev.handle({'messages': [{'notificationClass': 'dvrentry', 'change': ['u1']}]})
         self.assertEqual((ev.boxid, ev.dvr_changed.is_set(), calls), ('abc', True, [1]))
 
+class SchnittEinsetzen(unittest.TestCase):
+    """Die geschnittene Datei ersetzt die Aufnahme absturzsicher: entweder das ganze Original oder die ganze neue
+    Datei ist da, und nach einem Neustart wird ein halb erledigter Austausch zu Ende geführt statt neu geschnitten."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.saved = (cutter.STATE, cutter.entry_info, cutter.file_moved, cutter.time.sleep)
+        cutter.STATE = os.path.join(d, 'state', 'schneiden.json')
+        self.files = {'alt': None}  # Datei des Eintrags in TVHeadend
+        cutter.entry_info = lambda tvh, u: {'filename': self.files.get(u)}
+        cutter.file_moved = lambda tvh, a, b: self.files.update(alt=b)
+        cutter.time.sleep = lambda s: None
+        c = self.c = cutter.Cutter.__new__(cutter.Cutter)
+        c.lock, c.running, c.prep, c.swept = threading.Lock(), None, {}, True
+        c.state = {'queue': [{'uuid': 'alt', 'keep': True, 'title': 'T'}], 'done': {}}
+        self.reset = []
+        c.after = self.reset.append
+        c.set_length = lambda u, s, playcount=None: 'neu'
+
+        class FakeApp:
+            tvh = None
+        c.app = FakeApp()
+        self.rec = os.path.join(d, 'Film.ts')
+        self.write(self.rec, b'ORIGINAL')
+
+    def tearDown(self):
+        cutter.STATE, cutter.entry_info, cutter.file_moved, cutter.time.sleep = self.saved
+        self.tmp.cleanup()
+
+    @staticmethod
+    def write(p, data):
+        with open(p, 'wb') as f:
+            f.write(data)
+
+    @staticmethod
+    def read(p):
+        with open(p, 'rb') as f:
+            return f.read()
+
+    def new_cut(self, fn):
+        tmp = cutter.tmp_path(fn)
+        self.write(tmp, b'GESCHNITTEN')
+        return tmp, {'fn': fn, 'want': 100.0, 'size': 8}
+
+    def test_behalten_ueberschreibt_kein_altes_original(self):
+        self.files['alt'] = self.rec
+        old = os.path.join(self.tmp.name, 'Film.original.ts')
+        self.write(old, b'ERSTER SCHNITT')
+        tmp, pl = self.new_cut(self.rec)
+        res = self.c.install('alt', pl, tmp, keep=True, title='T')
+        self.assertTrue(res['ok'])
+        self.assertEqual(self.read(self.rec), b'GESCHNITTEN')
+        self.assertEqual(self.read(old), b'ERSTER SCHNITT')
+        self.assertEqual(self.read(os.path.join(self.tmp.name, 'Film.original-2.ts')), b'ORIGINAL')
+        self.assertEqual((self.c.state['queue'], list(self.c.state['done']), self.reset), ([], ['neu'], ['alt']))
+        self.assertNotIn('install', self.c.state)
+
+    def test_fehler_beim_umschalten_laesst_original(self):
+        mkv = os.path.join(self.tmp.name, 'Film.mkv')
+        os.rename(self.rec, mkv)
+        self.files['alt'] = mkv
+        tmp, pl = self.new_cut(mkv)
+        real = cutter.os.replace
+
+        def broken(a, b):
+            if a == tmp:
+                raise OSError('Platte weg')
+            return real(a, b)
+        cutter.os.replace = broken
+        try:
+            with self.assertRaises(OSError):
+                self.c.install('alt', pl, tmp, keep=False)
+        finally:
+            cutter.os.replace = real
+        self.assertEqual(self.read(mkv), b'ORIGINAL')
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, 'Film.ts')))
+        self.assertNotIn('install', self.c.state)
+        self.assertEqual(len(self.c.state['queue']), 1)
+
+    def absturz(self, nach_umschalten):
+        """install bis kurz vor bzw. nach dem Umschalten laufen lassen, dann „abstürzen“."""
+        self.files['alt'] = self.rec
+        tmp, pl = self.new_cut(self.rec)
+        real_replace, real_finish, real_remove = cutter.os.replace, self.c.finish, cutter.os.remove
+
+        class Absturz(BaseException):
+            pass
+
+        def crash_before(a, b):
+            if a == tmp:  # ein echter Absturz räumt nichts mehr auf
+                self.c.save = lambda: None
+                cutter.os.remove = lambda p: None
+                raise Absturz
+            return real_replace(a, b)
+
+        def crash_after(rec):
+            raise Absturz
+        if nach_umschalten:
+            self.c.finish = crash_after
+        else:
+            cutter.os.replace = crash_before
+        try:
+            with self.assertRaises(Absturz):
+                self.c.install('alt', pl, tmp, keep=True, title='T')
+        finally:
+            cutter.os.replace, cutter.os.remove = real_replace, real_remove
+            self.c.finish = real_finish
+            self.c.__dict__.pop('save', None)
+        # Neustart: der Vermerk steht in der Datei
+        with open(cutter.STATE) as f:
+            self.c.state = json.load(f)
+        self.c.state['queue'] = [{'uuid': 'alt', 'keep': True, 'title': 'T'}]
+        self.c.resume()
+        return tmp
+
+    def test_absturz_nach_umschalten_wird_abgeschlossen(self):
+        self.absturz(True)
+        self.assertEqual(self.read(self.rec), b'GESCHNITTEN')
+        self.assertEqual(self.read(os.path.join(self.tmp.name, 'Film.original.ts')), b'ORIGINAL')
+        self.assertEqual(self.c.state['queue'], [])  # nicht noch einmal schneiden
+        self.assertIn('neu', self.c.state['done'])
+        self.assertEqual(self.reset, ['alt'])
+        self.assertNotIn('install', self.c.state)
+
+    def test_absturz_vor_umschalten_bleibt_original(self):
+        tmp = self.absturz(False)  # der zweite Name des Originals lag noch da – resume() räumt ihn weg
+        self.assertEqual(self.read(self.rec), b'ORIGINAL')
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, 'Film.original.ts')))
+        self.assertFalse(os.path.exists(tmp))
+        self.assertEqual(len(self.c.state['queue']), 1)  # wird normal neu geschnitten
+        self.assertEqual(self.reset, [])
+        self.assertNotIn('install', self.c.state)
+
+
 if __name__ == '__main__':
     unittest.main()

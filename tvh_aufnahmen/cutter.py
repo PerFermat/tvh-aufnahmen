@@ -43,6 +43,34 @@ def tmp_path(fn):
     return os.path.join(d, '.' + os.path.splitext(name)[0] + TMP_SUFFIX)
 
 
+def fsync_path(path):
+    """Datei oder Ordner auf die Platte bringen, bevor umgeschaltet wird (manche Dateisysteme können das nicht)."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def keep_name(fn):
+    """Name fürs aufbewahrte Original: „… .original.ts“, ist der schon vergeben „… .original-2.ts“ usw. – ein
+    Original aus einem früheren Schnitt wird nie überschrieben. Gibt (Name, neu anzulegen?) zurück."""
+    base, ext = os.path.splitext(fn)
+    n = 1
+    while True:
+        p = base + ('.original' if n == 1 else '.original-%d' % n) + ext
+        if not os.path.exists(p):
+            return p, True
+        if os.path.samefile(p, fn):
+            return p, False
+        n += 1
+
+
 def leftovers(recdir):
     """Arbeitsdateien, die nach einem Neustart niemand mehr braucht: Schnitt-Arbeitsdateien (auch die früheren
     sichtbaren „….schnitt-tmp.ts“) und alles im Ordner der Schnitt-Vorbereitung."""
@@ -74,6 +102,8 @@ class Cutter:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         with open(STATE + '.tmp', 'w') as f:
             json.dump(self.state, f)
+            f.flush()
+            os.fsync(f.fileno())  # der Vermerk beim Einsetzen (install) muss einen Absturz überstehen
         os.replace(STATE + '.tmp', STATE)
 
     def status(self):
@@ -127,6 +157,7 @@ class Cutter:
 
     # ---------- Takt (jede Minute aus jobs.py) ----------
     def step(self):
+        self.resume()
         self.cleanup()
         with self.lock:
             if self.running or not self.state['queue']:
@@ -142,7 +173,7 @@ class Cutter:
     def work(self, job, stop):
         uuid, result = job['uuid'], None
         try:
-            result = self.cut(uuid, job.get('keep'), stop)
+            result = self.cut(uuid, job.get('keep'), stop, job.get('title'))
         except ValueError as e:
             result = {'ok': False, 'error': str(e)}
         except Exception as e:  # unerwartet: festhalten statt den Takt zu stören
@@ -152,9 +183,9 @@ class Cutter:
             if result is None:  # abgebrochen, weil etwas los war – bleibt vorn in der Warteschlange
                 self.save()
                 return
-            self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
-            # mit neuer Länge neu angelegt: der Eintrag hat jetzt eine andere uuid
-            self.state['done'][result.get('uuid') or uuid] = dict(result, at=int(time.time()), title=job.get('title'))
+            if not result.get('ok'):  # Erfolg trägt finish() ein
+                self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
+                self.state['done'][uuid] = dict(result, at=int(time.time()), title=job.get('title'))
             self.save()
         if result.get('ok'):
             self.app.jobs.notify(_('srv.n_cut_done', t=job.get('title') or ''), _('srv.n_cut_saved', mb=round(
@@ -230,36 +261,119 @@ class Cutter:
             raise ValueError(_('srv.cut_length', got=round(got), want=round(pl['want'])))
         return True
 
-    def install(self, uuid, pl, path, keep):
-        """Fertige geschnittene Datei an die Stelle der Aufnahme setzen (Original wahlweise daneben behalten)."""
+    def install(self, uuid, pl, path, keep, title=''):
+        """Fertige geschnittene Datei an die Stelle der Aufnahme setzen (Original wahlweise daneben behalten).
+        Absturzsicher: Bis zum Umschalten bleibt das Original unberührt; umgeschaltet wird mit einem einzigen
+        Umbenennen (os.replace). Davor steht ein Vermerk in STATE – nach einem Neustart führt resume() einen
+        halb erledigten Austausch zu Ende, statt die schon geschnittene Datei mit den alten Marken neu zu schneiden."""
         fn = pl['fn']
         base, ext = os.path.splitext(fn)
         dst = fn if ext.lower() == '.ts' else base + '.ts'
-        if keep:
-            os.rename(fn, base + '.original' + ext)
-        elif dst != fn:
-            os.remove(fn)
-        shutil.move(path, dst)  # gleiche Platte: nur umbenannt
-        # TVHeadend beobachtet den Ordner (inotify) und folgt dem umbenannten Original – der Eintrag muss aber auf
-        # die geschnittene Datei zeigen. Kurz warten, nachsehen und notfalls zurückstellen.
-        for _i in range(5):
-            time.sleep(1)
-            cur = entry_info(self.app.tvh, uuid).get('filename')
-            if cur == dst:
-                break
-            file_moved(self.app.tvh, cur, dst)
-        self.after(uuid)
-        res = {'ok': True, 'saved': pl['size'] - os.path.getsize(dst), 'kept': pl['want']}
+        if dst != fn and os.path.exists(dst):
+            raise ValueError(_('srv.cut_failed'))  # würde eine andere Datei überschreiben
+        fsync_path(path)
+        src, copied = path, None
+        if os.stat(path).st_dev != os.stat(os.path.dirname(dst)).st_dev:
+            # andere Platte (Vorbereitung für „Sofort ersetzen“): erst daneben kopieren, dann nur noch umbenennen
+            src = copied = tmp_path(dst)
+            shutil.copyfile(path, copied)
+            fsync_path(copied)
+        orig, made = None, False
         try:
-            new = self.set_length(uuid, pl['want'], playcount=0)
-            if new:
-                res['uuid'] = new
-        except (OSError, ValueError) as e:
-            res['length_error'] = str(e)
+            if keep:  # zweiter Name derselben Datei – fn bleibt, TVHeadend sieht keine Verschiebung
+                orig, made = keep_name(fn)
+                if made:
+                    os.link(fn, orig)
+            rec = {'uuid': uuid, 'fn': fn, 'dst': dst, 'tmp': src, 'orig': orig, 'made': made,
+                   'ino': os.stat(fn).st_ino, 'want': pl['want'], 'size': pl['size'], 'title': title}
+            with self.lock:
+                self.state['install'] = rec
+                self.save()
+            os.replace(src, dst)  # umgeschaltet
+        except BaseException:
+            if made and os.path.exists(orig):
+                os.remove(orig)
+            if copied and os.path.exists(copied):
+                os.remove(copied)
+            with self.lock:
+                if self.state.pop('install', None):
+                    self.save()
+            raise
+        fsync_path(os.path.dirname(dst))
+        return self.finish(rec)
+
+    def finish(self, rec):
+        """Nach dem Umschalten: TVHeadend auf die neue Datei, altes Original weg (außer behalten), Marken,
+        Werbung und Gesehen-Status zurück, neue Länge, Auftrag erledigt. Auch nach einem Neustart (resume)."""
+        uuid, fn, dst = rec['uuid'], rec['fn'], rec['dst']
+        if not rec.get('new'):
+            # TVHeadend beobachtet den Ordner (inotify) und könnte einer Umbenennung folgen – der Eintrag muss aber
+            # auf die geschnittene Datei zeigen. Kurz warten, nachsehen und notfalls umstellen.
+            for _i in range(5):
+                time.sleep(1)
+                cur = entry_info(self.app.tvh, uuid).get('filename')
+                if cur == dst:
+                    break
+                file_moved(self.app.tvh, cur, dst)
+            if dst != fn and os.path.exists(fn):
+                os.remove(fn)  # erst jetzt: der Eintrag zeigt auf die neue Datei, behalten ist per Link
+            self.after(uuid)
+        res = {'ok': True, 'saved': rec['size'] - os.path.getsize(dst), 'kept': rec['want']}
+        if rec.get('new'):
+            res['uuid'] = rec['new']
+        else:
+            try:
+                new = self.set_length(uuid, rec['want'], playcount=0)
+                if new:
+                    res['uuid'] = rec['new'] = new
+                    with self.lock:
+                        self.save()  # der alte Eintrag ist weg – beim Fortsetzen den neuen nehmen
+            except (OSError, ValueError) as e:
+                res['length_error'] = str(e)
         ads = getattr(self.app, 'ads', None)
         if ads:  # die Werbung ist herausgeschnitten – nicht automatisch neu untersuchen (auf Wunsch geht es)
-            ads.cut_done(res.get('uuid') or uuid, pl['want'])
+            ads.cut_done(res.get('uuid') or uuid, rec['want'])
+        with self.lock:
+            self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
+            # mit neuer Länge neu angelegt: der Eintrag hat jetzt eine andere uuid
+            self.state['done'][res.get('uuid') or uuid] = dict(res, at=int(time.time()), title=rec.get('title'))
+            self.state.pop('install', None)
+            self.save()
         return res
+
+    def resume(self):
+        """Nach einem Absturz oder Neustart mitten im Einsetzen: noch nicht umgeschaltet → zurück, das Original ist
+        unberührt und der Auftrag bleibt in der Warteschlange; schon umgeschaltet → zu Ende führen (nicht neu
+        schneiden – die Marken passen zur neuen Datei nicht mehr)."""
+        with self.lock:
+            rec = self.state.get('install')
+            if not rec or self.running:
+                return
+        try:
+            switched = os.stat(rec['dst']).st_ino != rec['ino']
+        except FileNotFoundError:
+            switched = False
+        if not switched:
+            orig, tmp = rec.get('orig'), rec.get('tmp')
+            if rec.get('made') and orig and os.path.exists(orig):
+                os.remove(orig)  # nur der zweite Name des Originals – beim nächsten Schnitt wieder angelegt
+            if tmp and os.path.exists(tmp):
+                os.remove(tmp)
+            with self.lock:
+                self.state.pop('install', None)
+                self.save()
+            print('Schnitt vor dem Umschalten unterbrochen, Original unverändert: %s' % rec['fn'], flush=True)
+            return
+        try:
+            res = self.finish(rec)
+        except (OSError, ValueError) as e:  # z. B. TVHeadend noch nicht bereit – beim nächsten Takt wieder
+            print('Schnitt nach Neustart abschließen: %s' % e, flush=True)
+            return
+        print('Schnitt nach Neustart abgeschlossen: %s' % rec['dst'], flush=True)
+        jobs = getattr(self.app, 'jobs', None)
+        if jobs:
+            jobs.notify(_('srv.n_cut_done', t=rec.get('title') or ''), _('srv.n_cut_saved', mb=round(
+                res.get('saved', 0) / 1048576)), 'scissors', 2)
 
     def fix_lengths(self):
         """Für schon geschnittene Aufnahmen (vor dieser Funktion) die Länge in TVHeadend nachtragen."""
@@ -327,14 +441,14 @@ class Cutter:
             os.remove(alias)
         return new
 
-    def cut(self, uuid, keep, stop):
+    def cut(self, uuid, keep, stop, title=''):
         """Im Hintergrund schneiden; None = abgebrochen, weil etwas los war (später neu), sonst {'ok': …}."""
         pl = self.plan(uuid)
         tmp = tmp_path(pl['fn'])
         try:
             if not self.write(uuid, pl, tmp, stop, check=lambda: self.idle_reason() not in (None, 'ads')):
                 return None
-            return self.install(uuid, pl, tmp, keep)
+            return self.install(uuid, pl, tmp, keep, title)
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
@@ -400,16 +514,17 @@ class Cutter:
         with self.lock:
             self.state['queue'] = [q for q in self.state['queue'] if q['uuid'] != uuid]
         title = entry_info(self.app.tvh, uuid).get('disp_title') or ''
-        res = self.install(uuid, p['plan'], path, keep)
-        with self.lock:
-            self.state['done'][res.get('uuid') or uuid] = dict(res, at=int(time.time()), title=title)
-            self.save()
-        return res
+        try:
+            return self.install(uuid, p['plan'], path, keep, title)
+        finally:
+            if os.path.exists(path):  # nur, wenn sie auf eine andere Platte kopiert wurde
+                os.remove(path)
 
     def cleanup(self):
         """Vorbereitete Fassungen nach PREP_KEEP Sekunden löschen; beim ersten Aufruf nach dem Start auch Reste,
         die ein Neustart mitten im Schneiden hinterlassen hat."""
-        if not self.swept and not self.running and not self.prep and self.app.recdir:
+        if (not self.swept and not self.running and not self.prep and not self.state.get('install')
+                and self.app.recdir):  # mit Vermerk erst resume(): die Dateien darin werden noch gebraucht
             self.swept = True
             for f in leftovers(self.app.recdir):
                 try:
