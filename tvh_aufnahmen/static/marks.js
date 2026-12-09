@@ -130,12 +130,12 @@ async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
  let s=k.next>t&&k.next-t<t-k.prev?k.next:k.prev;
  if(dir>0&&s<=from+.01&&k.next>from+.01)s=k.next;
  if(dir<0&&s>=from-.01)s=k.prev;
- MK.t=Math.max(0,Math.min(MK.dur-1,s));$('#mktime').textContent=hms(MK.t)+' ('+MK.t.toFixed(2)+' s)';
+ MK.t=Math.max(0,Math.min(MK.dur-1,s));$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
 // Zum vorherigen/nächsten Schlüsselbild (I-Bild) – die kleinste sinnvolle Schrittweite: Der Download schneidet
 // ohne Neukodieren genau dort
 async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
- if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t)+' ('+MK.t.toFixed(2)+' s)';
+ if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
 // Zwei Bilder: links das Schlüsselbild an/vor der Position, rechts das nächste danach – geschnitten wird dazwischen
 const mkClock=t=>hms(t)+'.'+String(Math.round(t%1*100)).padStart(2,'0');
