@@ -74,8 +74,9 @@ function pFull(){const w=$('#pwrap');if(!w)return;if(fsEl())(document.exitFullsc
 // Knöpfe im Vollbild nach kurzer Zeit ausblenden, bei Bewegung wieder zeigen
 function pControls(){const w=$('#pwrap');if(!w)return;w.classList.add('show');clearTimeout(PZT);PZT=setTimeout(()=>w.classList.remove('show'),2500)}
 document.addEventListener('keydown',e=>{if(!$('#pwrap')||!$('#dlg').open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ if(zapKey(e)){e.preventDefault();return}
  if(e.key=='z'||e.key=='Z'){pZoom();e.preventDefault()}else if(e.key=='f'||e.key=='F'){pFull();e.preventDefault()}
- else if(e.key=='+'||e.key=='-'){const z=typeof PZ=='number'?PZ:PZ=='fill'?zFill():1;PZS=true;pZoomSet(z+(e.key=='+'?.05:-.05));e.preventDefault()}});
+ else if((e.key=='+'||e.key=='-')&&!(PCUR&&PCUR.live)){const z=typeof PZ=='number'?PZ:PZ=='fill'?zFill():1;PZS=true;pZoomSet(z+(e.key=='+'?.05:-.05));e.preventDefault()}});
 document.addEventListener('fullscreenchange',()=>{const w=$('#pwrap');if(w){w.classList.toggle('isfs',fsEl()===w);pZoomApply()}});
 function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">${esc(title)}</h2><div class="muted">${esc(sub)}</div>
  <div class="pwrap" id="pwrap" onmousemove="pControls()" ontouchstart="pControls()"><video id="pv" controls controlslist="nofullscreen" playsinline autoplay ondblclick="event.preventDefault();pFull()"></video>
@@ -99,18 +100,55 @@ function pPopout(){if(!PCUR)return;const v=$('#pv'),o=new URLSearchParams({w:Dat
  const w=window.open('/?'+o+'#'+h+'/popup','tvh-player','popup,width=1024,height=680');
  if(!w)return msg(L('pl.popout_blocked'));$('#dlg').close()}
 
-async function playLive(uuid){await qualities();
+// zap: im offenen Player umschalten, ohne ihn neu aufzubauen – Vollbild, Zoom, Qualität und Ton bleiben
+async function playLive(uuid,zap){await qualities();
  const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>
   x.uuid==uuid))||{name:L('common.channel')};
- playerDialog(c.name,'Live',`<div class="bar" style="margin:8px 0 0">${qualSel(
-  )}<button class="b sec" onclick="playLive('${uuid}')">${L('pl.reload')}</button>
+ const bar=`${qualSel()}<button class="b sec" onclick="playLive('${uuid}',true)">${L('pl.reload')}</button>
   <a class="b sec" style="text-decoration:none" href="${playHref(uuid)}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>
-  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn()}</div>`);
-   PCUR={live:uuid};
+  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn(
+  )}<span class="muted small zaphint">${L('pl.zap_tip')}</span>`;
+ if(zap&&$('#pwrap')&&$('#plbar')&&PCUR&&PCUR.live){$('#dlg h2').textContent=c.name;$('#plbar').innerHTML=bar;
+  if(POPUP)document.title=c.name;$('#pmsg').className='muted small';$('#pmsg').textContent=L('pl.loading')}
+ else playerDialog(c.name,'Live',`<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div>`);
+ PCUR={live:uuid};
  // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
- try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')){$('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
- startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid));
+ try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')&&PCUR&&PCUR.live==uuid){stopPlayer();
+  $('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
+ if(!PCUR||PCUR.live!=uuid)return;  // inzwischen weitergeschaltet
+ startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid,true));
  $('#pv').addEventListener('playing',()=>$('#pmsg').textContent='',{once:true})}
+
+// Umschalten im Live-Player wie am Fernseher: Kanalnummer eintippen (nach 2 s oder mit Enter, Backspace löscht,
+// Escape bricht ab) oder + / − für den nächsten / vorherigen Sender der gewählten Senderliste. Danach 5 s unten im
+// Bild: Sender, laufende Sendung und wie weit sie ist.
+const ZAP={digits:'',t:null,step:null,target:null,osd:null,at:0};
+async function zapList(){if(!LIVE||Date.now()-ZAP.at>60000){try{LIVE=await api('/api/live');ZAP.at=Date.now()}catch(e){}}
+ return LIVE?LIVE.channels:[]}
+function zapKey(e){if(!PCUR||!PCUR.live||e.ctrlKey||e.altKey||e.metaKey)return false;const k=e.key;
+ if(/^[0-9]$/.test(k)){if(ZAP.digits.length<4)ZAP.digits+=k;zapNum();clearTimeout(ZAP.t);ZAP.t=setTimeout(zapGo,2000);return true}
+ if(ZAP.digits){if(k=='Enter'){clearTimeout(ZAP.t);zapGo();return true}
+  if(k=='Backspace'){ZAP.digits=ZAP.digits.slice(0,-1);zapNum();clearTimeout(ZAP.t);if(ZAP.digits)ZAP.t=setTimeout(zapGo,2000);return true}
+  if(k=='Escape'){clearTimeout(ZAP.t);ZAP.digits='';zapNum();return true}}
+ if(k=='+'||k=='-'){zapStep(k=='+'?1:-1);return true}
+ return false}
+function zapEl(id,cls){const w=$('#pwrap');if(!w)return null;let o=$('#'+id);
+ if(!o){o=document.createElement('div');o.id=id;o.className=cls;w.append(o)}return o}
+function zapNum(){const o=zapEl('pnum','pnum');if(o){o.textContent=ZAP.digits?ZAP.digits+'_':'';o.hidden=!ZAP.digits}}
+async function zapGo(){const n=+ZAP.digits;ZAP.digits='';zapNum();if(!n)return;
+ const c=(await zapList()).find(x=>+x.number===n);
+ if(!c)return posdShow(null,L('pl.no_channel',{n}));
+ posdShow(c);if(PCUR&&c.uuid!=PCUR.live)playLive(c.uuid,true)}
+async function zapStep(d){const fl=chFilter(await zapList()).filter(x=>x.number);if(!fl.length||!PCUR)return;
+ const i=fl.findIndex(x=>x.uuid==(ZAP.target||PCUR.live)),c=fl[((i<0?(d>0?-1:0):i)+d+fl.length)%fl.length];
+ ZAP.target=c.uuid;posdShow(c);clearTimeout(ZAP.step);  // mehrmals drücken: erst nach dem letzten umschalten
+ ZAP.step=setTimeout(()=>{ZAP.target=null;if(PCUR&&c.uuid!=PCUR.live)playLive(c.uuid,true)},600)}
+function posdShow(c,text){const o=zapEl('posd','posd');if(!o)return;const n=c&&c.now,now=Date.now()/1000;
+ o.innerHTML=c?`<div class="posdt"><b>${c.number?c.number+' ':''}${esc(c.name)}</b>${n?' · '+esc(n.title):''}</div>${n?
+  `<div class="prog"><div style="width:${Math.min(100,Math.max(0,(now-n.start)/(n.stop-n.start)*100)).toFixed(1)}%"></div></div>
+  <div class="posdz"><span>${hm(n.start)}</span><span>${hm(n.stop)} · ${L('pl.osd_left',{n:Math.max(0,Math.round(
+   (n.stop-now)/60))})}</span></div>`:''}`:`<div class="posdt"><b>${esc(text)}</b></div>`;
+ o.classList.add('on');clearTimeout(ZAP.osd);ZAP.osd=setTimeout(()=>o.classList.remove('on'),5000)}
 
 // Weiterschauen: Der Stand wird in TVHeadend gespeichert (playposition/playcount – wie bei Kodi), alle 30 s,
 // beim Schließen und am Ende (ab 95 % gilt die Aufnahme als angesehen). Ohne Startzeit geht es dort weiter.

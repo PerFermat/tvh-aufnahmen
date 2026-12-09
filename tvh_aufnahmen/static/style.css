@@ -292,6 +292,12 @@ table.reps td{padding:7px 8px;vertical-align:middle}
 .pwrap:hover .pctl,.pwrap.show .pctl{opacity:1}
 @media (hover:none){.pctl{opacity:1}}
 .pwrap.isfs{border-radius:0;display:flex;align-items:center;justify-content:center}.pwrap.isfs video{width:100%;height:100%;max-height:none}
+.posd{position:absolute;left:0;right:0;bottom:0;padding:32px 16px 12px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff;
+ font-size:15px;opacity:0;transition:opacity .4s;pointer-events:none;z-index:2}.posd.on{opacity:1}
+.posd .prog{max-width:none;margin:6px 0 4px;background:rgba(255,255,255,.3)}.posdz{display:flex;justify-content:space-between;font-size:13px;opacity:.9}
+.pnum{position:absolute;top:12px;left:16px;font:700 42px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none;z-index:3}
+.pwrap.isfs .posd{font-size:24px;padding:48px 40px 28px}.pwrap.isfs .posdz{font-size:19px}.pwrap.isfs .posd .prog{height:8px}.pwrap.isfs .pnum{font-size:72px;top:28px;left:40px}
+@media (hover:none){.zaphint{display:none}}
 .pwrap.isfs:not(.show) .pctl{opacity:0}.pwrap.isfs:not(.show){cursor:none}
 .pbar{display:flex;align-items:center;gap:10px;margin-top:10px;font-variant-numeric:tabular-nums;font-size:13px}.pbar input{flex:1;accent-color:var(--acc)}
 dialog:has(.pwrap){max-width:1100px}

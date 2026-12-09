@@ -718,7 +718,7 @@
   "pl.popout_tip": "In eigenem Browserfenster öffnen – die Seite bleibt bedienbar",
   "pl.popout_blocked": "Das Player-Fenster wurde vom Browser blockiert. Bitte Pop-ups für diese Seite erlauben.",
   "pl.z_more": "Zoom",
-  "pl.z_slider": "Zoom stufenlos – auch mit den Tasten + und −",
+  "pl.z_slider": "Zoom stufenlos – auch mit den Tasten + und − (nicht bei Live-TV: dort schalten sie den Sender)",
   "pl.resume": "Weiter ab {t}",
   "pl.from_start": "Von vorn",
   "srv.login_required": "Bitte anmelden",
@@ -1067,5 +1067,8 @@
   "st.job_prep": "Schnitt vorbereiten",
   "st.job_waiting": "wartet – kommt danach dran",
   "st.job_ads_more": "danach noch {n} Aufnahmen",
-  "st.job_cpu": "CPU {p}"
+  "st.job_cpu": "CPU {p}",
+  "pl.osd_left": "noch {n} Min.",
+  "pl.no_channel": "Kein Sender {n}",
+  "pl.zap_tip": "Sender wechseln: Kanalnummer eintippen, + / − für nächsten / vorherigen"
 }
