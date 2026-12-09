@@ -1070,5 +1070,6 @@
   "st.job_cpu": "CPU {p}",
   "pl.osd_left": "{n} min left",
   "pl.no_channel": "No channel {n}",
-  "pl.zap_tip": "Switch channel: type the channel number, + / − for next / previous"
+  "pl.zap_tip": "Switch channel: type the channel number, + / − for next / previous",
+  "srv.tvh_incomplete": "Tvheadend returned an incomplete answer – please try again in a moment"
 }

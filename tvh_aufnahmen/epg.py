@@ -2,6 +2,7 @@
 Gemeinsames für schedule.py, autorec.py und favorites.py (geplant?, Filter wie bei Serienaufnahmen, Kürzen)."""
 import json
 import re
+import threading
 import time
 from datetime import datetime
 
@@ -57,13 +58,22 @@ def _dvr_for(entries, ev):
                  or (e.get('channel'), e.get('start')) == (ev.get('channelUuid'), ev.get('start'))), None)
 
 
+def grid(tvh, path, **params):
+    """Einträge einer Liste von TVHeadend. Fehlt „entries“ (leere oder abgebrochene Antwort), ist das ein Fehler
+    und kein leeres Programm – sonst sähe ein Tag leer aus bzw. bestünde nur aus dem Archiv."""
+    res = tvh.call(path, **params)
+    if not isinstance(res, dict) or not isinstance(res.get('entries'), list):
+        raise OSError(_('srv.tvh_incomplete'))
+    return res['entries']
+
+
 def epg_day(tvh, posters, archive, start=None):
     start = day_start(int(start) if start else time.time())
     end = day_end(start)
     # Zwei Bedingungen auf dasselbe Feld wertet TVHeadend nicht zuverlässig aus.
     flt = [{'field': 'stop', 'type': 'numeric', 'value': start, 'comparison': 'gt'},
            {'field': 'start', 'type': 'numeric', 'value': end, 'comparison': 'lt'}]
-    raw = tvh.call('epg/events/grid', filter=json.dumps(flt), limit=100000).get('entries', [])
+    raw = grid(tvh, 'epg/events/grid', filter=json.dumps(flt), limit=100000)
     # Was bald läuft, gleich archivieren – TVHeadend löscht Sendungen, sobald sie vorbei sind
     archive.store([e for e in raw if e.get('start', 0) < time.time() + 3 * 3600])
     events = [{k: e.get(k) for k in EVENT_FIELDS} for e in raw if start <= e.get('start', 0) < end]
@@ -85,7 +95,7 @@ def epg_day(tvh, posters, archive, start=None):
     with_epg = {e['channelUuid'] for e in events}
     tags = {t['uuid']: t['name'] for t in tvh.call('channeltag/grid', limit=1000).get('entries', [])}
     channels = []
-    for c in tvh.call('channel/grid', limit=100000).get('entries', []):
+    for c in grid(tvh, 'channel/grid', limit=100000):
         channels.append({'uuid': c['uuid'], 'name': c.get('name') or '', 'number': c.get('number') or 0,
                          'icon': icon_url(c),
                          'tags': [tags[t] for t in c.get('tags', []) if t in tags], 'tagids': c.get('tags', []),
@@ -101,6 +111,7 @@ def epg_day(tvh, posters, archive, start=None):
 # Favoriten-Abgleich kann kalt einige Sekunden dauern, und so lange soll niemand auf das Programm warten.
 DAYS = {}  # Tagesbeginn → (Abrufzeit, Sendungen, Fortsetzungen vom Vortag)
 DAYS_KEEP, DAYS_MAX = 600, 3
+DAYS_LOCK = threading.Lock()  # kalter Cache: nur eine Abfrage lädt den Tag, die anderen warten darauf
 
 
 def remember_day(start, events, carry):
@@ -116,8 +127,11 @@ def epg_marks(app, start, what):
     start = day_start(int(start) if start else time.time())
     got = DAYS.get(start)
     if not got or time.time() - got[0] > DAYS_KEEP:
-        epg_day(app.tvh, app.posters, app.archive, start)
-        got = DAYS[start]
+        with DAYS_LOCK:
+            got = DAYS.get(start)  # inzwischen von einer anderen Abfrage geladen?
+            if not got or time.time() - got[0] > DAYS_KEEP:
+                epg_day(app.tvh, app.posters, app.archive, start)
+                got = DAYS[start]
     _t, events, carry = got
     if what == 'planned':
         is_planned = planned_check(app.tvh)

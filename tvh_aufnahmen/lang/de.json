@@ -1070,5 +1070,6 @@
   "st.job_cpu": "CPU {p}",
   "pl.osd_left": "noch {n} Min.",
   "pl.no_channel": "Kein Sender {n}",
-  "pl.zap_tip": "Sender wechseln: Kanalnummer eintippen, + / − für nächsten / vorherigen"
+  "pl.zap_tip": "Sender wechseln: Kanalnummer eintippen, + / − für nächsten / vorherigen",
+  "srv.tvh_incomplete": "TVHeadend hat eine unvollständige Antwort geliefert – bitte gleich noch einmal versuchen"
 }

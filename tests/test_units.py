@@ -922,5 +922,47 @@ class SchnittEinsetzen(unittest.TestCase):
         self.assertNotIn('install', self.c.state)
 
 
+class ProgrammTag(unittest.TestCase):
+    """Eine leere oder abgebrochene Antwort von TVHeadend ist ein Fehler, kein leeres Programm; ist der Tag nicht im
+    Cache, lädt ihn nur eine der gleichzeitigen Kennzeichen-Abfragen."""
+    def test_leere_antwort_ist_fehler(self):
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                return {}
+
+        with self.assertRaises(OSError):
+            epg.epg_day(FakeTvh(), None, None, 1796770800)
+
+    def test_kalter_cache_nur_einmal_geladen(self):
+        loads, real = [], epg.epg_day
+        day = epg.day_start(time.time())
+
+        def slow_day(tvh, posters, archive, start=None):
+            loads.append(start)
+            time.sleep(0.2)
+            epg.remember_day(start, [], [])
+
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                return {'entries': []}
+
+        class FakeApp:
+            tvh, posters, archive, favorites = FakeTvh(), None, None, None
+        epg.DAYS.pop(day, None)
+        epg.epg_day = slow_day
+        try:
+            ts = [threading.Thread(target=epg.epg_marks, args=(FakeApp(), day, 'planned')) for _i in range(3)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+        finally:
+            epg.epg_day = real
+            epg.DAYS.pop(day, None)
+        self.assertEqual(loads, [day])
+
+
 if __name__ == '__main__':
     unittest.main()
