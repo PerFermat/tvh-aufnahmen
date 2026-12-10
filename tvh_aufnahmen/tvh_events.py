@@ -27,6 +27,7 @@ class TvhEvents:
         self.listeners = []  # Funktionen, die bei Änderungen an Aufnahmen aufgerufen werden
         self.epg_listeners = []  # fn(geänderte, gelöschte eventIds) – bei Änderungen im Programm
         self.reset_listeners = []  # fn() – neues Postfach: Meldungen können gefehlt haben
+        self.channel_listeners = []  # fn() – Sender oder Senderlisten (Tags) geändert
         if start:
             threading.Thread(target=self.loop, daemon=True).start()
 
@@ -44,6 +45,9 @@ class TvhEvents:
 
     def on_epg_reset(self, fn):
         self.reset_listeners.append(fn)
+
+    def on_channel_change(self, fn):
+        self.channel_listeners.append(fn)
 
     def _call(self, fns, *args):
         for fn in fns:
@@ -76,6 +80,8 @@ class TvhEvents:
             self._call(self.reset_listeners)
         self.last_ok = time.time()
         msgs = r.get('messages') or []
+        if any(m.get('notificationClass') in ('channel', 'channeltag') for m in msgs):
+            self._call(self.channel_listeners)
         if any(m.get('notificationClass') == 'dvrentry' for m in msgs):
             self.dvr_changed.set()
             self._call(self.listeners)

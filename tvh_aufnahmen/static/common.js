@@ -156,6 +156,9 @@ function readIdnodeForm(form,schema){const out={},num=p=>NUMTYPES.includes(p.typ
 function dialog(html){const d=$('#dlg');
  d.innerHTML=`<button class="b sec x" onclick="$('#dlg').close()">${L('common.close')}</button>`+html;if(!d.open)d.showModal();
  d.scrollTop=0;return d}
+// Konfliktmeldung nach dem Planen: zu wenige Tuner (DVB) bzw. zu viele Streams in einem IPTV-Netz
+const conflictText=r=>{const c=r.conflict,n=c.titles.length-1;return c.network?L('up.conflict_iptv',{n,limit:c.limit,net:c.network}):
+ L('up.conflict_msg',{n,tuners:c.limit||r.tuners})};
 // Wochentage 1–7 = Montag–Sonntag, kurz, in der Sprache der Oberfläche (5.1.1970 war ein Montag)
 const WD=['',...[0,1,2,3,4,5,6].map(i=>new Date(1970,0,5+i).toLocaleDateString(LOCALE,{weekday:'short'}))];
 // Qualität beim Abspielen (je Gerät gemerkt): Home = Original, sonst ein Transcode-Profil von TVHeadend

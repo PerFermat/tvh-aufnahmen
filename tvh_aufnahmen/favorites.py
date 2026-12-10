@@ -68,6 +68,7 @@ class Favorites:
         self.plock = threading.Lock()  # für die gesammelten Meldungen (der Meldungs-Thread darf nicht warten)
         self.pending_changed, self.pending_deleted = set(), set()
         self.last_change, self.changed_n, self.pruned = 0, 0, time.time()
+        self.chans_dirty = False  # Sender/Senderlisten in TVHeadend geändert (Meldung) – im nächsten Takt nachführen
 
     # ---------- Daten ----------
     @property
@@ -128,14 +129,33 @@ class Favorites:
         """Neues Postfach bei TVHeadend: Meldungen können gefehlt haben – beim nächsten Mal komplett neu."""
         self.loaded = 0
 
+    def note_channels(self):
+        """Meldung von TVHeadend: Sender oder Senderlisten geändert (auch in TVHeadend selbst oder in Kodi)."""
+        self.chans_dirty = True
+
+    def channels_changed(self):
+        """Sender und Senderlisten neu holen; Favoriten mit Senderliste werden beim nächsten Mal neu ermittelt –
+        welche Sender zur Liste gehören, steckt nicht im Schlüssel der Treffer. True, wenn etwas zu tun war."""
+        self.chans_dirty = False
+        if not self.loaded:
+            return False  # der nächste komplette Abruf holt die Sender ohnehin
+        chans = self.app.tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
+        with self.lock:
+            self.chans = chans
+            for key in [k for k in self.hit_sets if dict(k).get('tag') not in ('', 'None')]:
+                self.hit_sets.pop(key, None)
+                self.hit_items.pop(key, None)
+        return True
+
     def apply_pending(self):
         """Gemeldete Änderungen einarbeiten: geänderte Sendungen nachladen und nur diese gegen die Favoriten prüfen.
         True, wenn ein Favorit mit Benachrichtigung dabei neue Treffer bekommen hat (→ ntfy-Prüfung)."""
+        relisted = self.chans_dirty and self.channels_changed()
         with self.plock:
             changed, deleted = self.pending_changed, self.pending_deleted
             self.pending_changed, self.pending_deleted = set(), set()
         if not (changed or deleted) or not self.loaded:
-            return False  # nichts zu tun – oder ein kompletter Abruf steht ohnehin an
+            return relisted  # nichts zu tun – oder ein kompletter Abruf steht ohnehin an
         if len(changed) > max(FULL_RELOAD_MIN, FULL_RELOAD_SHARE * len(self.ev)):
             print('Favoriten: %d Sendungen geändert – kompletter Abgleich' % len(changed), flush=True)
             self.loaded = 0
@@ -175,7 +195,7 @@ class Favorites:
             self.last_change, self.changed_n = time.time(), self.changed_n + len(changed) + len(deleted)
         print('Favoriten: %d geändert, %d gelöscht abgeglichen (%.2f s)' % (len(fresh), len(gone), time.time() - t0),
               flush=True)
-        return notify
+        return notify or relisted
 
     # ---------- Takt ----------
     def refresh_cfg(self):

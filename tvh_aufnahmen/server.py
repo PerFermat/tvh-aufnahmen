@@ -77,6 +77,13 @@ def with_job_cpu(st):
 
 
 def make_handler(app):
+    def ch_changed(result):
+        """Sender oder Senderlisten geändert: Favoriten mit Senderliste neu ermitteln (sofort, nicht erst im Takt)."""
+        fav = getattr(app, 'favorites', None)
+        if fav:
+            fav.channels_changed()
+        return result
+
     # Pfad → Funktion(handler, Anfrage-Parameter). Anmeldung, Sprache und Fehlerbehandlung erledigt der Handler
     # (gate, lang, run); besondere Pfade (Seite, Sprache, Uploads, Anmelden) stehen in do_GET/do_POST.
     GET_ROUTES = {
@@ -172,7 +179,7 @@ def make_handler(app):
         '/api/scan-start': lambda h, req: scan_start(app.tvh),
         '/api/scan-cancel': lambda h, req: scan_cancel(app.tvh),
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
-        '/api/scan-delete': lambda h, req: scan_delete(app.tvh, req.get('uuids') or []),
+        '/api/scan-delete': lambda h, req: ch_changed(scan_delete(app.tvh, req.get('uuids') or [])),
         '/api/scan-mux-disable': lambda h, req: disable_muxes(app.tvh, req.get('uuids') or []),
         '/api/scan-revive-try': lambda h, req: revive_try(app.tvh, req.get('uuid')),
         '/api/scan-revive-move': lambda h, req: revive_move(app.tvh, req.get('uuid')),
@@ -202,10 +209,11 @@ def make_handler(app):
         '/api/update-check': lambda h, req: app.updater.check(),
         '/api/update-install': lambda h, req: app.updater.install(req.get('ref')),
         '/api/ads-scan': lambda h, req: app.ads.request(check_uuid(req.get('uuid'))),
-        '/api/tag-create': lambda h, req: tag_create(app.tvh, req.get('name')),
-        '/api/tag-delete': lambda h, req: tag_delete(app.tvh, req.get('uuid')),
-        '/api/tag-toggle': lambda h, req: tag_toggle(app.tvh, req.get('tag'), req.get('channel'), bool(req.get('on'))),
-        '/api/channel-numbers': lambda h, req: channel_numbers(app.tvh, req.get('changes')),
+        '/api/tag-create': lambda h, req: ch_changed(tag_create(app.tvh, req.get('name'))),
+        '/api/tag-delete': lambda h, req: ch_changed(tag_delete(app.tvh, req.get('uuid'))),
+        '/api/tag-toggle': lambda h, req: ch_changed(tag_toggle(app.tvh, req.get('tag'), req.get('channel'),
+                                                                    bool(req.get('on')))),
+        '/api/channel-numbers': lambda h, req: ch_changed(channel_numbers(app.tvh, req.get('changes'))),
         '/api/record-manual': lambda h, req: record_manual(app.tvh, app.cfg.get('lang') or 'ger', req),
         '/api/record': lambda h, req: record_event(app.tvh, req['event'], req.get('config')),
         '/api/autorec-save': lambda h, req: autorec_save(app.tvh, req),

@@ -91,8 +91,7 @@ async function evEnable(){const e=EVENT;
  try{await api('/api/upcoming-enable',{uuid:e.dvr.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);
   afterPlan(e,true)}catch(err){msg(err.message)}}
 async function recordEvent(id){try{const r=await api('/api/record',{event:id,config:$('#evcfg').value});$('#dlg').close();
- if(r.conflict)msg(L('up.planned',{t:EVENT.title})+'\n\n⚠ '+L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:
-  r.tuners})+'\n'+r.conflict.titles.join(', '));
+ if(r.conflict)msg(L('up.planned',{t:EVENT.title})+'\n\n⚠ '+conflictText(r)+'\n'+r.conflict.titles.join(', '));
  else msg(L('up.planned',{t:EVENT.title}),true);afterPlan(EVENT,true)}catch(e){msg(e.message)}}
 async function saveSeries(form){const schema=await formSchema('dvrautorec'),conf=readIdnodeForm(form,schema);
  try{await api('/api/autorec-save',conf);$('#dlg').close();msg(L('ev.series_created',{t:conf.name||conf.title}),true);
@@ -122,7 +121,7 @@ async function findRepeats(btn,id,ch,start){btn.disabled=true;$('#reps').innerHT
    ' <span class="muted">– '+esc(e.subtitle.split('\n')[0])+'</span>':''}</td></tr>`).join('')}</table></details>`)}
 async function recordRepeat(id,btn){btn.disabled=true;
  try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=`<span class="tag keep">${L('ev.planned_tag')}</span>`;
-  if(r.conflict)msg(L('ev.planned_simple')+' – ⚠ '+L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:r.tuners})+
+  if(r.conflict)msg(L('ev.planned_simple')+' – ⚠ '+conflictText(r)+
    '\n'+r.conflict.titles.join(', '));
   else msg(L('ev.planned_simple'),true)}catch(e){btn.disabled=false;msg(e.message)}}
 // Erinnerung per ntfy kurz vor Beginn; Tippen auf die Nachricht öffnet den Sender

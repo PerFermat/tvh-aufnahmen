@@ -90,6 +90,7 @@ def main():
     app.favorites = Favorites(app)
     app.events.on_epg_change(app.favorites.note_changes)  # Programmänderungen: nur Geändertes abgleichen
     app.events.on_epg_reset(app.favorites.note_reset)  # Meldungen evtl. verpasst: einmal komplett
+    app.events.on_channel_change(app.favorites.note_channels)  # Senderlisten geändert: Favoriten nachführen
     app.teletext = TeletextService(lambda: app.tvh)
     app.updater = Updater(app)
     app.jobs = Jobs(app)

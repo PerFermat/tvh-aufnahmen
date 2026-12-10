@@ -46,31 +46,53 @@ def record_manual(tvh, lang, req):
 
 
 def tuner_context(tvh):
-    """Anzahl der Tuner und Transponder je Sender – Grundlage für die Konfliktprüfung."""
-    tuners = len(tvh.call('status/inputs').get('entries', [])) or 1
+    """Grundlage der Konfliktprüfung: Transponder (Mux) je Sender, Netz je Mux, DVB-Tuner und Grenzen der IPTV-Netze.
+    Bei IPTV ist jeder Sender ein eigener Mux; wie viele gleichzeitig gehen, steht im Netz („Maximum # input
+    streams“, max_streams – 0 = unbegrenzt), nicht in der Zahl der Eingänge."""
+    inputs = tvh.call('status/inputs').get('entries', [])
+    tuners = len([i for i in inputs if not str(i.get('input') or '').upper().startswith('IPTV')]) or 1
+    nets = tvh.call('mpegts/network/grid', limit=1000).get('entries', [])
+    limits = {n['uuid']: int(n.get('max_streams') or 0) for n in nets if 'max_streams' in n}
+    names = {n['uuid']: n.get('networkname') or '' for n in nets if n['uuid'] in limits}
+    mux_net = {m['uuid']: m.get('network_uuid')
+               for m in tvh.call('mpegts/mux/grid', limit=100000).get('entries', [])} if limits else {}
     svc_mux = {s['uuid']: s.get('multiplex_uuid') for s in
                tvh.call('mpegts/service/grid', limit=100000, all=1).get('entries', [])}
     chan_mux = {c['uuid']: next((svc_mux.get(u) for u in c.get('services', []) if svc_mux.get(u)), c['uuid'])
                 for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', [])}
-    return tuners, chan_mux
+    return {'tuners': tuners, 'chan_mux': chan_mux, 'mux_net': mux_net, 'limits': limits, 'names': names}
 
 
 def conflicts(tvh, entries=None, ctx=None):
-    """Zeiten, in denen mehr Transponder gleichzeitig gebraucht werden, als es Tuner gibt.
-    Mehrere Sender auf demselben Transponder teilen sich einen Tuner. Vor- und Nachlauf zählen mit."""
+    """Zeiten, in denen mehr Transponder gleichzeitig gebraucht werden, als es Tuner gibt – bzw. bei IPTV mehr
+    Streams, als das Netz erlaubt. Mehrere Sender auf demselben Transponder teilen sich einen Tuner.
+    Vor- und Nachlauf zählen mit."""
     entries = upcoming_entries(tvh) if entries is None else entries
-    tuners, chan_mux = ctx or tuner_context(tvh)
-    span = lambda e: (e.get('start_real') or e.get('start') or 0, e.get('stop_real') or e.get('stop') or 0)
+    ctx = ctx or tuner_context(tvh)
+    tuners, chan_mux, mux_net, limits = ctx['tuners'], ctx['chan_mux'], ctx['mux_net'], ctx['limits']
+    span = lambda e: (e.get('start_real') or e.get('start') or 0, e.get('stop_real') or e.get('stop') or 0)  # noqa: E731
     active = [e for e in entries if e.get('enabled', True) is not False]
     groups = []
     for t in sorted({span(e)[0] for e in active}):
         now = [e for e in active if span(e)[0] <= t < span(e)[1]]
-        muxes = {chan_mux.get(e.get('channel'), e.get('channel')) for e in now}
-        if len(muxes) > tuners:
-            uu = sorted(e['uuid'] for e in now)
-            if not groups or groups[-1]['uuids'] != uu:
-                groups.append({'start': t, 'uuids': uu, 'titles': [e.get('disp_title') or '' for e in now],
-                               'muxes': len(muxes)})
+        pools = {}  # None = DVB-Tuner, sonst IPTV-Netz → (Muxe, Aufnahmen)
+        for e in now:
+            mux = chan_mux.get(e.get('channel'), e.get('channel'))
+            net = mux_net.get(mux)
+            p = pools.setdefault(net if net in limits else None, (set(), []))
+            p[0].add(mux)
+            p[1].append(e)
+        for net, (muxes, es) in pools.items():
+            limit = tuners if net is None else limits[net]
+            if not limit or len(muxes) <= limit:  # IPTV mit 0: unbegrenzt
+                continue
+            uu = sorted(e['uuid'] for e in es)
+            if not any(g['uuids'] == uu for g in groups[-len(pools):]):
+                g = {'start': t, 'uuids': uu, 'titles': [e.get('disp_title') or '' for e in es], 'muxes': len(muxes),
+                     'limit': limit}
+                if net is not None:
+                    g['network'] = ctx.get('names', {}).get(net) or ''
+                groups.append(g)
     return {'tuners': tuners, 'groups': groups, 'uuids': sorted({u for g in groups for u in g['uuids']})}
 
 

@@ -27,7 +27,7 @@ function evActs(e){const now=Date.now()/1000,live=e.start<=now&&e.stop>now;
   ${e.start>now?`<button class="b sec sm" onclick="quickRemind(${e.eventId},this)">${remLabel(e.eventId)}</button>`:''}</td>`}
 async function quickRecord(id,btn){btn.disabled=true;
  try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=`<span class="tag ok">● ${L('ar.preview_planned')}</span>`;
-  if(r.conflict)msg(L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:r.tuners})+'\n'+r.conflict.titles.join(
+  if(r.conflict)msg(conflictText(r)+'\n'+r.conflict.titles.join(
    ', '));else msg(L('ev.quick_planned'),true)}
  catch(e){btn.disabled=false;msg(e.message)}}
 async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLabel(id)}

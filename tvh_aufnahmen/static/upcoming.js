@@ -6,7 +6,7 @@ async function renderUpcoming(){let d;
  $('#main').innerHTML=`<div class="bar tools"><input type="search" placeholder="${L('up.search')}" value="${esc(
   UPQ)}" oninput="UPQ=this.value;fillUpcoming()" style="flex:1;min-width:220px"></div>
  ${d.conflicts.length?`<div class="alert">⚠ <b>${L('up.conflicts',{n:d.conflicts.length})}</b> ${L('up.conflicts_hint',
-  {n:d.tuners})}<ul>${d.conflicts.map(g=>`<li>${esc(wday(g.start))} ${L('ar.from',{t:hm(g.start)})}: ${g.uuids.map(u=>
+  {n:d.tuners})}<ul>${d.conflicts.map(g=>`<li>${esc(wday(g.start))} ${L('ar.from',{t:hm(g.start)})}${g.network?' – '+esc(L('up.conflict_iptv_g',{net:g.network,limit:g.limit})):''}: ${g.uuids.map(u=>
   UP.find(e=>e.uuid==u)).filter(Boolean).map(e=>
   `<span class="cfl">${esc(e.disp_title)} <span class="muted">(${esc(e.channelname)})</span>${e.broadcast&&
    e.sched_status!='recording'?` <button class="b sec sm" onclick="altDialog('${e.uuid}')">${L('up.alt')}</button>`:
@@ -97,7 +97,6 @@ async function saveManual(f){const start=new Date(f.date.value+'T'+f.from.value)
  try{const r=await api('/api/record-manual',{channel:f.channel.value,title:f.title.value,subtitle:f.subtitle.value,
   start:Math.floor(start/1000),stop:Math.floor(stop/1000),start_extra:+f.pre.value,stop_extra:+f.post.value,config:f.config?f.config.value:''});
   store('manualchan',f.channel.value);$('#dlg').close();
-  if(r.conflict)msg(L('up.planned',{t:f.title.value})+'\n\n⚠ '+L('up.conflict_msg',{n:r.conflict.titles.length-1,tuners:
-   r.tuners})+'\n'+r.conflict.titles.join(', '));
+  if(r.conflict)msg(L('up.planned',{t:f.title.value})+'\n\n⚠ '+conflictText(r)+'\n'+r.conflict.titles.join(', '));
   else msg(L('up.planned',{t:f.title.value})+`, ${wday(start/1000)} ${hm(start/1000)}–${hm(stop/1000)}`,true);
   if(cur=='upcoming')renderUpcoming()}catch(e){msg(e.message)}}

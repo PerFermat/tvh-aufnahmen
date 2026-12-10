@@ -1080,5 +1080,7 @@
   "chn.icon_no_path": "Logos can only be stored here if Tvheadend runs on this computer and a channel icon path (file://…/%C.png) is set under Configuration → General.",
   "chn.icon_too_big": "The image is too large (at most {mb} MB).",
   "chn.icon_bad": "The file is not a readable image (PNG, JPEG, WebP or GIF).",
-  "chn.icon_svg": "SVG is not supported – please save it as PNG."
+  "chn.icon_svg": "SVG is not supported – please save it as PNG.",
+  "up.conflict_iptv": "Conflict: {n} other recording(s) in the IPTV network “{net}” are already scheduled at this time – but it allows only {limit} simultaneous streams:",
+  "up.conflict_iptv_g": "IPTV network “{net}”, at most {limit} streams"
 }

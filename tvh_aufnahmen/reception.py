@@ -73,7 +73,7 @@ class Reception:
             m['hours'].append({'t': hour, 'snr': snr, 'min': snr_min, 'errors': errors, 'signal': sig})
             m['errors'] += errors or 0
         # Fertige Aufnahmen: Fehler je Transponder (über den Sender), letzte 90 Tage
-        _tuners, chan_mux = tuner_context(tvh)
+        chan_mux = tuner_context(tvh)['chan_mux']
         names = {m['uuid']: m.get('name') or '' for m in tvh.call('mpegts/mux/grid', limit=10000).get('entries', [])}
         old = time.time() - 90 * 86400
         for e in tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', []):

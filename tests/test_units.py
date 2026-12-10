@@ -10,7 +10,8 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, auth, channels, cutter, epg, favorites, marks, posters, reception, scan, seasons,  # noqa: E402
+from tvh_aufnahmen import (ads, auth, channels, cutter, epg, favorites, marks, posters, reception, scan, schedule,
+                          seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
 
@@ -1006,6 +1007,62 @@ class SenderLogo(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.upload(b'\x89PNG\r\n\x1a\n', dict(self.ch, icon='https://example.org/logo.png'))
         self.assertFalse(os.path.exists(self.path))
+
+
+class KonfliktIptv(unittest.TestCase):
+    """Konflikte: DVB-Muxe gegen die Zahl der Tuner, IPTV je Netz gegen „Maximum # input streams“ (0 = unbegrenzt)."""
+    def ctx(self, limit):
+        return {'tuners': 1, 'chan_mux': {'i1': 'm1', 'i2': 'm2', 'i3': 'm3', 'd1': 'x1', 'd2': 'x2'},
+                'mux_net': {'m1': 'ip', 'm2': 'ip', 'm3': 'ip', 'x1': 'sat', 'x2': 'sat'},
+                'limits': {'ip': limit}, 'names': {'ip': 'Mein IPTV'}}
+
+    @staticmethod
+    def rec(u, ch):
+        return {'uuid': u, 'channel': ch, 'start_real': 1000, 'stop_real': 2000, 'disp_title': u}
+
+    def test_iptv(self):
+        es = [self.rec('a', 'i1'), self.rec('b', 'i2'), self.rec('c', 'i3')]
+        self.assertEqual(schedule.conflicts(None, es, self.ctx(0))['groups'], [])  # unbegrenzt
+        g = schedule.conflicts(None, es, self.ctx(2))['groups']
+        self.assertEqual([(x['uuids'], x['limit'], x['network']) for x in g], [(['a', 'b', 'c'], 2, 'Mein IPTV')])
+
+    def test_dvb_wie_bisher(self):
+        es = [self.rec('a', 'd1'), self.rec('b', 'd2'), self.rec('c', 'i1')]
+        g = schedule.conflicts(None, es, self.ctx(0))['groups']
+        self.assertEqual([(x['uuids'], x['limit'], 'network' in x) for x in g], [(['a', 'b'], 1, False)])
+
+
+class FavoritenSenderliste(unittest.TestCase):
+    """Ändert sich eine Senderliste, werden Favoriten mit dieser Liste neu ermittelt."""
+    def test_liste_geaendert(self):
+        now = time.time()
+        chans = [{'uuid': 'A', 'tags': ['T']}, {'uuid': 'B', 'tags': []}]
+        evs = [{'eventId': 1, 'channelUuid': 'A', 'title': 'Tatort', 'start': now + 60, 'stop': now + 3600},
+               {'eventId': 2, 'channelUuid': 'B', 'title': 'Tatort', 'start': now + 60, 'stop': now + 3600}]
+
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                if path == 'epg/events/grid':
+                    return {'entries': evs}
+                if path == 'channel/grid':
+                    return {'entries': [dict(c, tags=list(c['tags'])) for c in chans]}
+                return {'entries': []}
+
+        class FakeApp:
+            cfg = {'favorites': {'cats': [], 'items': [
+                {'id': 'f1', 'term': 'Tatort', 'fulltext': False, 'tag': 'T'},
+                {'id': 'f2', 'term': 'Tatort', 'fulltext': False}]}}
+            tvh = FakeTvh()
+        fav = favorites.Favorites(FakeApp())
+        items = FakeApp.cfg['favorites']['items']
+        self.assertEqual([e['eventId'] for e in fav.matches(items[0])], [1])
+        self.assertEqual(len(fav.matches(items[1])), 2)
+        chans[1]['tags'].append('T')  # B kommt in die Liste
+        fav.note_channels()
+        self.assertTrue(fav.apply_pending())
+        self.assertEqual(list(fav.hit_sets), [fav.item_key(items[1])])  # ohne Liste: bleibt
+        self.assertEqual([e['eventId'] for e in fav.matches(items[0])], [1, 2])
 
 
 if __name__ == '__main__':
