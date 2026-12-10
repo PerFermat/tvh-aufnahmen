@@ -1000,7 +1000,7 @@
   "srv.marks_ad": "Ungültiger Werbeblock",
   "srv.marks_overlap": "Werbeblöcke überschneiden sich",
   "srv.cut_failed": "Die geschnittene Fassung ließ sich nicht erzeugen",
-  "mk.selected": "Ausgewählt: Werbung {a} – {b}. „Werbung beginnt“ bzw. „Werbung endet“ ändern jetzt diesen Block.",
+  "mk.selected": "Ausgewählt: Werbung {a} – {b}. „Werbung beginnt“ bzw. „Werbung endet“ ändern jetzt diesen Block. „Werbung beginnt“ hinter diesem Block: er und alle Blöcke bis dorthin fallen weg (falsch erkannt), das Ende kommt vom nächsten Block.",
   "mk.unselect": "Auswahl aufheben",
   "mk.pick_hint": "Zum Ändern eines Werbeblocks auf seine Zeit klicken.",
   "mk.bad_ad": "Die Werbung muss enden, nachdem sie beginnt.",
@@ -1082,5 +1082,6 @@
   "chn.icon_bad": "Die Datei ist kein lesbares Bild (PNG, JPEG, WebP oder GIF).",
   "chn.icon_svg": "SVG geht nicht – bitte als PNG speichern.",
   "up.conflict_iptv": "Konflikt: Zu dieser Zeit sind schon {n} andere Aufnahme(n) im IPTV-Netz „{net}“ geplant – es erlaubt aber nur {limit} gleichzeitige Streams:",
-  "up.conflict_iptv_g": "IPTV-Netz „{net}“, höchstens {limit} Streams"
+  "up.conflict_iptv_g": "IPTV-Netz „{net}“, höchstens {limit} Streams",
+  "mk.false_removed": "{n} falsch erkannte(r) Werbeblock/-blöcke entfernt"
 }

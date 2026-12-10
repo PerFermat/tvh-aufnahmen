@@ -149,6 +149,13 @@ async function mkFrame(){const a=$('#mkimgA'),b=$('#mkimgB');if(!a||!MK||MKIMG.b
 // Ist ein Werbeblock ausgewählt (Klick auf seine Zeit in der Liste), ändern „Werbung beginnt/endet“ diesen Block,
 // statt einen neuen anzulegen – z. B. um übernommene Werbung genauer zu setzen
 function mkSet(what){const t=MK.t;
+ // „Werbung beginnt“ hinter dem ausgewählten Block: der war falsch erkannt – er und alle Blöcke bis hierher fallen
+ // weg, die Werbung beginnt hier und endet am nächsten erkannten Werbeende (sonst bleibt sie offen)
+ if(what=='adA'&&MK.sel!=null&&t>=MK.ads[MK.sel][1]){const sel=MK.ads[MK.sel];MK.ads.sort((x,y)=>x[0]-y[0]);
+  const rest=MK.ads.slice(MK.ads.indexOf(sel)),cut=rest.filter(x=>x[1]<=t),nxt=rest.find(x=>x[1]>t);
+  MK.ads=MK.ads.filter(x=>!cut.includes(x));
+  if(nxt){const n=[t,nxt[1]];MK.ads[MK.ads.indexOf(nxt)]=n;MK.sel=MK.ads.indexOf(n)}else{MK.open=t;MK.sel=null}
+  msg(L('mk.false_removed',{n:cut.length}),true);return mkList()}
  if((what=='adA'||what=='adB')&&MK.sel!=null){const [a,b]=MK.ads[MK.sel],n=what=='adA'?[t,b]:[a,t];
   if(n[1]<=n[0])return msg(L('mk.bad_ad'));
   // reicht der Block in einen anderen hinein, fällt der andere weg

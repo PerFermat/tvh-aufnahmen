@@ -1000,7 +1000,7 @@
   "srv.marks_ad": "Invalid ad block",
   "srv.marks_overlap": "Ad blocks overlap",
   "srv.cut_failed": "The cut version could not be created",
-  "mk.selected": "Selected: ad {a} – {b}. “Ad starts” and “Ad ends” now change this block.",
+  "mk.selected": "Selected: ad {a} – {b}. “Ad starts” and “Ad ends” now change this block. “Ad starts” after this block: it and all blocks up to there are dropped (wrongly detected), the end is taken from the next block.",
   "mk.unselect": "Clear selection",
   "mk.pick_hint": "Click an ad block's time to change it.",
   "mk.bad_ad": "The ad must end after it starts.",
@@ -1082,5 +1082,6 @@
   "chn.icon_bad": "The file is not a readable image (PNG, JPEG, WebP or GIF).",
   "chn.icon_svg": "SVG is not supported – please save it as PNG.",
   "up.conflict_iptv": "Conflict: {n} other recording(s) in the IPTV network “{net}” are already scheduled at this time – but it allows only {limit} simultaneous streams:",
-  "up.conflict_iptv_g": "IPTV network “{net}”, at most {limit} streams"
+  "up.conflict_iptv_g": "IPTV network “{net}”, at most {limit} streams",
+  "mk.false_removed": "{n} wrongly detected ad block(s) removed"
 }
