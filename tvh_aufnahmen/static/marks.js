@@ -156,6 +156,19 @@ function mkSet(what){const t=MK.t;
   MK.ads=MK.ads.filter(x=>!cut.includes(x));
   if(nxt){const n=[t,nxt[1]];MK.ads[MK.ads.indexOf(nxt)]=n;MK.sel=MK.ads.indexOf(n)}else{MK.open=t;MK.sel=null}
   msg(L('mk.false_removed',{n:cut.length}),true);return mkList()}
+ // Gegenstück: „Werbung endet“ vor dem ausgewählten Block – er und alle Blöcke ab hier fallen weg, die Werbung
+ // endet hier und beginnt am vorherigen erkannten Werbebeginn (sonst am Anfang der Aufnahme)
+ if(what=='adB'&&MK.sel!=null&&t<=MK.ads[MK.sel][0]){const sel=MK.ads[MK.sel];MK.ads.sort((x,y)=>x[0]-y[0]);
+  const upto=MK.ads.slice(0,MK.ads.indexOf(sel)+1),cut=upto.filter(x=>x[0]>=t),prv=upto.filter(x=>x[0]<t).pop();
+  MK.ads=MK.ads.filter(x=>!cut.includes(x));const n=[prv?prv[0]:0,t];
+  if(prv)MK.ads[MK.ads.indexOf(prv)]=n;else{MK.ads.push(n);MK.ads.sort((x,y)=>x[0]-y[0])}MK.sel=MK.ads.indexOf(n);
+  msg(L('mk.false_removed',{n:cut.length}),true);return mkList()}
+ // „Werbung endet“ ohne begonnene Werbung und ohne Auswahl: das Ende des Blocks, in dem die Stelle liegt bzw. der
+ // zuletzt davor begann, hierher setzen – statt einer Fehlermeldung
+ if(what=='adB'&&MK.sel==null&&(MK.open==null||MK.open>=t)){MK.ads.sort((x,y)=>x[0]-y[0]);
+  const prv=MK.ads.filter(x=>x[0]<t).pop();
+  if(prv){const n=[prv[0],t];MK.ads[MK.ads.indexOf(prv)]=n;MK.sel=MK.ads.indexOf(n);
+   msg(L('mk.ad_end_set',{a:hms(n[0]),t:hms(t)}),true);return mkList()}}
  if((what=='adA'||what=='adB')&&MK.sel!=null){const [a,b]=MK.ads[MK.sel],n=what=='adA'?[t,b]:[a,t];
   if(n[1]<=n[0])return msg(L('mk.bad_ad'));
   // reicht der Block in einen anderen hinein, fällt der andere weg
