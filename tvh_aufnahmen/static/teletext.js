@@ -116,5 +116,11 @@ function ttCell(g,x,r,b,fg,bg,mos,sep,dbl,_a,_b,nat){const W=TT.W,H=TT.H,h=dbl?2
 function ttPopout(){if(!TT.ch)return;const o=new URLSearchParams({w:Date.now(),n:TT.name});
  const w=window.open('/?'+o+'#tt/'+TT.ch+'/'+TT.page+'/popup','tvh-teletext','popup,width=760,height=760');
  if(!w)return msg(L('tt.popout_blocked'));$('#dlg').close()}
+// Aus dem Player: am PC in eigenem Fenster – das Video läuft weiter; auf dem Handy (Touch) wie bisher im selben Dialog.
+// Blockiert der Browser das Fenster, ebenfalls im Dialog.
+function ttFromPlayer(ch,name){if(matchMedia('(pointer: coarse)').matches)return openTeletext(ch,name);
+ const page=+store('ttpage-'+ch)||100,o=new URLSearchParams({w:Date.now(),n:name||''});
+ const w=window.open('/?'+o+'#tt/'+ch+'/'+page+'/popup','tvh-teletext','popup,width=760,height=760');
+ if(!w)openTeletext(ch,name)}
 if(POPUP&&HASH[0]=='tt'&&HASH[1])addEventListener('load',()=>openTeletext(HASH[1],new URLSearchParams(location.search).get('n'),
  +HASH[2]||0));

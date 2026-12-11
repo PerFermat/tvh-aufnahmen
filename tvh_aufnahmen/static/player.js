@@ -157,7 +157,7 @@ async function playLive(uuid,zap){await qualities();
   x.uuid==uuid))||{name:L('common.channel')};
  const bar=`${qualSel()}<button class="b sec" onclick="playLive('${uuid}',true)">${L('pl.reload')}</button>
   <a class="b sec" style="text-decoration:none" href="${playHref(uuid,pq())}" onclick="pToVlc(event,this,'${uuid}')">${L('pl.vlc')}</a>
-  <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn(
+  <button class="b sec" onclick="ttFromPlayer('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn(
   )}<span class="muted small zaphint">${L('pl.zap_tip')}</span>`;
  if(zap&&$('#pwrap')&&$('#plbar')&&PCUR&&PCUR.live){$('#dlg h2').textContent=c.name;$('#plbar').innerHTML=bar;
   if(POPUP)document.title=c.name;$('#pmsg').className='muted small';$('#pmsg').textContent=L('pl.loading')}
