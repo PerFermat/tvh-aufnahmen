@@ -1105,5 +1105,6 @@
   "cfg.pbuf_off": "aus",
   "cfg.pbuf_msg": "Puffer: {n} s",
   "quality.WLAN-Intern": "WLAN intern",
-  "quality.WLAN-Intern.info": "Originalgröße umgerechnet, ca. 10 Mbit/s – beste Qualität, falls das Original ruckelt (z. B. Firefox)"
+  "quality.WLAN-Intern.info": "Originalgröße umgerechnet, ca. 10 Mbit/s – beste Qualität, falls das Original ruckelt (z. B. Firefox)",
+  "st.software": "Programme"
 }

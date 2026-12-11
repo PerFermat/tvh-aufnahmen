@@ -30,7 +30,8 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
    0]/sy.cpus*100,sy.load[0]>sy.cpus?'bad':'')}
   <div class="kv"><span>${L('st.memory')}</span><b>${L('st.of',{a:gb(sy.mem_total-sy.mem_avail),b:gb(
    sy.mem_total)})}</b></div>${meter(memPct,memPct>90?'bad':memPct>80?'warn':'')}
-  <div class="kv"><span>${L('st.uptime')}</span><b>${dur(sy.uptime)}</b></div>
+  <div class="kv"><span>${L('st.uptime')}</span><b>${dur(sy.uptime)}</b></div></div>
+ <div class="card"><div class="card-h"><b>${L('st.software')}</b></div>
   <div class="kv"><span>TVHeadend</span><b>${esc(s.version||'')}</b></div>
   <div class="kv"><span>tvh-aufnahmen</span><b>${esc(s.app_version||'')}</b></div>
   <div class="kv" title="${L('st.events_tip')}"><span>${L('st.events')}</span><b class="${s.events?'':'warn-t'}">${L(s.events?

@@ -1105,5 +1105,6 @@
   "cfg.pbuf_off": "off",
   "cfg.pbuf_msg": "Buffer: {n} s",
   "quality.WLAN-Intern": "Wi-Fi internal",
-  "quality.WLAN-Intern.info": "original size transcoded, approx. 10 Mbit/s – best quality if the original stutters (e.g. Firefox)"
+  "quality.WLAN-Intern.info": "original size transcoded, approx. 10 Mbit/s – best quality if the original stutters (e.g. Firefox)",
+  "st.software": "Software"
 }
