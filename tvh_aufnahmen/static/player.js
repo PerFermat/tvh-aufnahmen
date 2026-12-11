@@ -20,6 +20,8 @@ const playerMode=()=>store('player')||'intern';
 const canPlayInline=()=>!!(window.mpegts&&mpegts.getFeatureList().mseLivePlayback);
 const hms=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':'+pad(m):m)+':'+pad(s%60)};
 
+// „In VLC öffnen“ aus dem Player: mit der gerade gewählten Qualität (live), danach den internen Player schließen
+function pToVlc(e,a,uuid){e.stopPropagation();if(uuid)a.href=playHref(uuid,pq());setTimeout(()=>{if($('#dlg').open)$('#dlg').close()},300)}
 // Klick auf „Abspielen“: im internen Player öffnen statt die m3u-Datei herunterzuladen
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-play],a[data-playrec]');
  if(!a||playerMode()!='intern'||!canPlayInline())return;
@@ -154,7 +156,7 @@ async function playLive(uuid,zap){await qualities();
  const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>
   x.uuid==uuid))||{name:L('common.channel')};
  const bar=`${qualSel()}<button class="b sec" onclick="playLive('${uuid}',true)">${L('pl.reload')}</button>
-  <a class="b sec" style="text-decoration:none" href="${playHref(uuid)}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>
+  <a class="b sec" style="text-decoration:none" href="${playHref(uuid,pq())}" onclick="pToVlc(event,this,'${uuid}')">${L('pl.vlc')}</a>
   <button class="b sec" onclick="openTeletext('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn(
   )}<span class="muted small zaphint">${L('pl.zap_tip')}</span>`;
  if(zap&&$('#pwrap')&&$('#plbar')&&PCUR&&PCUR.live){$('#dlg h2').textContent=c.name;$('#plbar').innerHTML=bar;
@@ -265,7 +267,7 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
   <div class="bar" style="margin:6px 0 0">${qualSel(
    )}<button class="b sec" onclick="recJump('${uuid}',-300)">−5 min</button><button class="b sec" onclick="recJump('${uuid}',-30)">−30 s</button>
   <button class="b sec" onclick="recJump('${uuid}',30)">+30 s</button><button class="b sec" onclick="recJump('${uuid}',300)">+5 min</button>
-  <a class="b sec" style="text-decoration:none" href="/api/playlist?uuid=${uuid}" onclick="event.stopPropagation()">${L('pl.vlc')}</a>${subsBtn()}
+  <a class="b sec" style="text-decoration:none" href="/api/playlist?uuid=${uuid}" onclick="pToVlc(event,this)">${L('pl.vlc')}</a>${subsBtn()}
   ${adBlocks(uuid).length?`<label class="chk" title="${L(recMarks(uuid)?'mk.play_tip':'ads.skip_tip')}"><input type="checkbox" ${store(
    'adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L(recMarks(uuid)?'mk.play':
    'ads.skip')}</label>`:''}</div>`);

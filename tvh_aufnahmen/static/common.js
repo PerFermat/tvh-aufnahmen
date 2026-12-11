@@ -168,6 +168,7 @@ async function qualities(){return QUALS||(QUALS=(await api('/api/qualities').cat
 const quality=()=>store('quality')||'pass';
 // Puffer vor dem Abspielen (Sekunden, je Gerät): mehr = später, aber ruhiger bei kurzen Aussetzern (WLAN, Dekodieren)
 const pbuf=()=>{const v=store('pbuf');return v==null||v===''?3:+v};
-const playHref=uuid=>`/api/channel-playlist?uuid=${uuid}`+(quality()!='pass'?'&profile='+encodeURIComponent(quality()):'');
+// q: Qualität (sonst die eingestellte) – aus dem Player heraus die dort gewählte
+const playHref=(uuid,q)=>{q=q||quality();return `/api/channel-playlist?uuid=${uuid}`+(q!='pass'?'&profile='+encodeURIComponent(q):'')};
 
 const days=w=>!w||!w.length||w.length==7?L('common.daily'):w.map(d=>WD[d]).join(', ');
