@@ -195,7 +195,15 @@ def keyframes_around(fn, t):
     keys = keyframes(fn, t, file_base(fn))
     prev = [k for k in keys if k <= t + 0.02]
     nxt = [k for k in keys if k > t + 0.02]
-    return {'prev': prev[-1] if prev else max(0.0, t), 'next': nxt[0] if nxt else t, 'cut': first_key(keys, t)}
+    cut = first_key(keys, t)
+    out = {'prev': prev[-1] if prev else max(0.0, t), 'next': nxt[0] if nxt else t, 'cut': cut}
+    before = [k for k in keys if k < cut - 0.02]  # für das Bild im Bild: ein I-Bild weiter links bzw. rechts
+    after = [k for k in keys if k > cut + 0.02]
+    if before:
+        out['before'] = before[-1]
+    if after:
+        out['after'] = after[0]
+    return out
 
 
 def cut_key(fn, t):

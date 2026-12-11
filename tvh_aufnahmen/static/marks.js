@@ -37,8 +37,8 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
  <div id="rt-meta" hidden>${recMetaHtml(uuid)}</div><div id="rt-file" hidden></div>
  <div id="rt-marks"><p class="muted small">${L('mk.hint')}</p>
  <div class="mkimgw" onclick="mkPlay()" title="${L('mk.play_click')}"><div class="mkpair">
-  <figure><img id="mkimgA" alt=""><b class="mkx">✕</b><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
-  <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><figcaption id="mkcapB"></figcaption></figure></div>
+  <figure><img id="mkimgA" alt=""><b class="mkx">✕</b><img class="mkpip" id="mkpipA" alt="" hidden onclick="mkPip(event,this)"><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
+  <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><img class="mkpip" id="mkpipB" alt="" hidden onclick="mkPip(event,this)"><figcaption id="mkcapB"></figcaption></figure></div>
   <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
   Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
@@ -137,6 +137,7 @@ async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
 async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
+function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
 // Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
 // links das Bild direkt davor (letztes Bild vor dem Schnitt)
 const mkClock=t=>hms(t)+'.'+String(Math.round(t%1*100)).padStart(2,'0');
@@ -144,7 +145,10 @@ async function mkFrame(){const a=$('#mkimgA'),b=$('#mkimgB');if(!a||!MK||MKIMG.b
  MKIMG.busy=true;const want=MK.t+MK.uuid,t=MK.t;$('#mkload').textContent=L('common.loading');
  let k={cut:t};try{k=await api(`/api/rec-keyframes?uuid=${MK.uuid}&t=${t}`)}catch(e){}
  const c=k.cut??t,one=(img,q)=>new Promise(r=>{if(!img)return r();img.onload=img.onerror=r;img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${c}${q}`});
- await Promise.all([one(a,'&before=1'),one(b,'')]);
+ // Bild im Bild: ein I-Bild weiter links bzw. rechts – Klick springt dorthin
+ const pip=(id,tt,key)=>{const p=$(id);if(!p)return Promise.resolve();p.hidden=tt==null;if(tt==null)return Promise.resolve();
+  p.dataset.t=tt;p.title=L(key,{t:mkClock(tt)});return new Promise(r=>{p.onload=p.onerror=r;p.src=`/api/rec-frame?uuid=${MK.uuid}&t=${tt}`})};
+ await Promise.all([one(a,'&before=1'),one(b,''),pip('#mkpipA',k.before,'mk.pip_prev'),pip('#mkpipB',k.after,'mk.pip_next')]);
  if($('#mkcapA')){$('#mkcapA').textContent=L('mk.img_prev',{t:mkClock(c)});$('#mkcapB').textContent=L('mk.img_next',{t:mkClock(c)})}
  MKIMG.busy=false;MKIMG.shown=want;if($('#mkload'))$('#mkload').textContent='';mkFrame()}
 // Ist ein Werbeblock ausgewählt (Klick auf seine Zeit in der Liste), ändern „Werbung beginnt/endet“ diesen Block,
