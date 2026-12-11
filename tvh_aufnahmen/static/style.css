@@ -398,7 +398,7 @@ table.recep td{vertical-align:middle}table.recep details summary{cursor:pointer}
 .mkpair img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#000}
 .mkpair img.mkpip{position:absolute;bottom:26px;width:30%;min-width:70px;aspect-ratio:16/9;object-fit:cover;border:2px solid #fff;
  border-radius:5px;box-shadow:0 2px 8px rgba(0,0,0,.6);cursor:pointer;z-index:2}
-.mkpair figure:first-child img.mkpip{left:6px}.mkpair figure:last-child img.mkpip{right:6px}
+.mkpair figure:first-child img.mkpip{left:6px}.mkpair figure:last-child img.mkpip{right:38px}
 .mkpair img.mkpip[hidden],.mkimgw.playing img.mkpip{display:none}
 .mkpair figcaption{color:#ddd;font-size:11.5px;text-align:center;padding:2px 0 4px;font-variant-numeric:tabular-nums}
 .mkimgw span{position:absolute;left:8px;top:6px;color:#fff;text-shadow:0 1px 2px #000}
