@@ -36,6 +36,7 @@ async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLab
 const seTag=e=>e.se?` <span class="se">S${String(e.se[0]).padStart(2,'0')} E${String(e.se[1]).padStart(2,'0')}</span>`:
  e.se_unknown?` <span class="se unk" title="${L('fav.season_unknown_tip')}">S?</span>`:'';
 const favKw=e=>e.fav?`<span class="favkws">${e.fav.map(t=>`<span class="favkw">${esc(t)}</span>`).join('')}</span>`:'';
+// opt.thumbs: kleines Bild vor dem Titel (fester Platz links, Höhe wie die Zeile – nachgeladene Bilder verschieben nichts);
 // opt.noch: ohne Sender-Spalte (Programm eines einzelnen Senders); opt.player: unter dem Live-Bild – kein Detailfenster
 // (es würde den Player ersetzen) und kein „Abspielen“ (läuft ja schon)
 function evTable(events,opt={}){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
@@ -43,8 +44,20 @@ function evTable(events,opt={}){const days={};events.forEach(e=>(days[dkey(e.sta
   ' fav':''}"${opt.player?'':` onclick="if(!event.target.closest('.acts'))showEvent(${evArgs(e)})"`}${favTip(e)}>
    <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td>${opt.noch?'':`<td class="evch">${e.icon?`<img class="evlogo" src="${esc(e.icon)}" alt="" loading="lazy" title="${esc(
     e.channelName||'')}">`:''}<span>${esc(e.channelName||'')}</span></td>`}
-   <td><b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(
+   <td${opt.thumbs?` class="evt th"${e.poster_key?` data-pk="${esc(e.poster_key)}"`:''}`:''}>${opt.thumbs&&e.poster?
+    evThumb(e.poster):''}<b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(
     e.title)}</b>${seTag(e)}${favKw(e)}${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:
     ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e,opt.player)}</tr>`).join(
     '')}</table>`).join('')}
+const evThumb=p=>`<img class="evthumb" src="${esc(p.thumb)}" alt="" loading="lazy" onerror="this.remove()">`;
+// Noch gesuchte Bilder nachfragen und direkt in die Zeilen setzen (ohne neu zu zeichnen – Scrollstelle bleibt);
+// alive(): gilt die Liste noch (Sender gewechselt, Ansicht verlassen → aufhören)
+async function evPosters(events,alive,tries=0){if(!alive()||tries>100)return;
+ const open=events.filter(e=>e.poster_pending),keys=[...new Set(open.map(e=>e.poster_key))].slice(0,500);if(!keys.length)return;
+ let res;try{res=await api('/api/posters',{keys})}catch(e){return}
+ if(!alive())return;
+ open.forEach(e=>{const p=res[e.poster_key];if(p===undefined||p==='pending')return;delete e.poster_pending;if(p)e.poster=p});
+ document.querySelectorAll('td.evt[data-pk]').forEach(td=>{const p=res[td.dataset.pk];
+  if(p&&p!=='pending'&&!td.querySelector('.evthumb'))td.insertAdjacentHTML('afterbegin',evThumb(p))});
+ if(events.some(e=>e.poster_pending))setTimeout(()=>evPosters(events,alive,tries+1),6000)}
 let EPGR=null;

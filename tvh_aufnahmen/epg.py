@@ -182,16 +182,18 @@ def event_rows(tvh, entries, chans=None):
     return events
 
 
-def epg_channel(tvh, uuid):
-    """Programm eines Senders: alle laufenden und kommenden Sendungen (Live-TV: Klick aufs Logo, Live-Player)."""
+def epg_channel(tvh, posters, uuid):
+    """Programm eines Senders: alle laufenden und kommenden Sendungen (Live-TV: Klick aufs Logo, Live-Player) –
+    mit Bild für jede Sendung (nicht nur lange wie im Programm); noch gesuchte kommen über /api/posters nach."""
     chans = tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
     c = next((x for x in chans if x['uuid'] == uuid), None)
     if not c:
         raise ValueError(_('chn.unknown'))
     res = tvh.call('epg/events/grid', channel=uuid, limit=2000)
     events = [e for e in event_rows(tvh, res.get('entries', []), chans) if e.get('channelUuid') == uuid]
+    pending = attach(posters, events, min_duration=0)
     return {'channel': {'uuid': uuid, 'name': c.get('name') or '', 'number': c.get('number') or 0, 'icon': icon_url(c)},
-            'events': events}
+            'events': events, 'posters_pending': pending}
 
 
 def load_event(tvh, archive, event_id, channel=None, start=None):

@@ -170,9 +170,10 @@ async function plEpg(uuid){const box=$('#plepg');if(!box)return;const seq=++PLEP
  box.innerHTML=`<p class="muted small">${L('live.loading')}</p>`;let r;
  try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if(seq===PLEPGSEQ&&$('#plepg'))$('#plepg').innerHTML='';return}
  if(seq!==PLEPGSEQ||!$('#plepg'))return;PLEPGR=r.events;
- $('#plepg').innerHTML=PLEPGR.length?evTable(PLEPGR.slice(0,30),{noch:true,player:true})+(PLEPGR.length>30?
-  `<button class="b sec" onclick="this.outerHTML=evTable(PLEPGR.slice(30),{noch:true,player:true})">${L('pl.more_events')}</button>`:''):
-  `<p class="muted">${L('live.ch_none')}</p>`}
+ $('#plepg').innerHTML=PLEPGR.length?evTable(PLEPGR.slice(0,30),{noch:true,player:true,thumbs:true})+(PLEPGR.length>30?
+  `<button class="b sec" onclick="this.outerHTML=evTable(PLEPGR.slice(30),{noch:true,player:true,thumbs:true})">${L(
+   'pl.more_events')}</button>`:''):`<p class="muted">${L('live.ch_none')}</p>`;
+ const evs=PLEPGR;evPosters(evs,()=>seq===PLEPGSEQ&&!!$('#plepg')&&PLEPGR===evs)}
 // Umschalten im Live-Player wie am Fernseher: Kanalnummer eintippen (nach 2 s oder mit Enter, Backspace löscht,
 // Escape bricht ab) oder + / − für den nächsten / vorherigen Sender der gewählten Senderliste. Danach 5 s unten im
 // Bild: Sender, laufende Sendung und wie weit sie ist.

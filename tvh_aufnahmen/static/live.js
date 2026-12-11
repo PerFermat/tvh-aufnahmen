@@ -18,7 +18,9 @@ async function liveChannel(uuid){LSCROLL=scrollY;const c=(LIVE&&LIVE.channels.fi
    'common.play')}</a></div><div id="lchlist"><p class="muted">${L('live.loading')}</p></div></div>`;scrollTo(0,0);
  let r;try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if($('#lchlist'))$('#lchlist').innerHTML=`<p class="alert">${esc(
   e.message)}</p>`;return}
- if($('#lchlist'))$('#lchlist').innerHTML=r.events.length?evTable(r.events,{noch:true}):`<p class="muted">${L('live.ch_none')}</p>`}
+ const box=$('#lchlist');if(!box)return;
+ box.innerHTML=r.events.length?evTable(r.events,{noch:true,thumbs:true}):`<p class="muted">${L('live.ch_none')}</p>`;
+ evPosters(r.events,()=>cur=='live'&&$('#lchlist')===box)}
 function liveBack(){renderLive();scrollTo(0,LSCROLL)}
 function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),now=Date.now()/1000;
  if($('#lsel'))$('#lsel').innerHTML=listSel('fillLive()');

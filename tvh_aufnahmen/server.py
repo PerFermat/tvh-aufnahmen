@@ -118,7 +118,7 @@ def make_handler(app):
         '/api/epg': lambda h, q: epg_day(app.tvh, app.posters, app.archive, q.get('start')),
         '/api/fav-config': lambda h, q: app.favorites.refresh_info(),
         '/api/epg-marks': lambda h, q: epg_marks(app, q.get('start'), q.get('what')),
-        '/api/epg-channel': lambda h, q: app.favorites.marked(epg_channel(app.tvh, q.get('uuid'))),
+        '/api/epg-channel': lambda h, q: app.favorites.marked(epg_channel(app.tvh, app.posters, q.get('uuid'))),
         '/api/epg-search': lambda h, q: app.favorites.marked(epg_search(app.tvh, q.get('q'), q.get('full') == '1')),
         '/api/favorites': lambda h, q: app.favorites.overview(),
         '/api/fav-hits': lambda h, q: app.favorites.hits(q.get('id'), q.get('cat')),
