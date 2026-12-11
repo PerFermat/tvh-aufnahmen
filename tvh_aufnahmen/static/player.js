@@ -74,12 +74,14 @@ function pFull(){const w=$('#pwrap');if(!w)return;if(fsEl())(document.exitFullsc
 // Knöpfe im Vollbild nach kurzer Zeit ausblenden, bei Bewegung wieder zeigen
 function pControls(){const w=$('#pwrap');if(!w)return;w.classList.add('show');clearTimeout(PZT);PZT=setTimeout(()=>w.classList.remove('show'),2500)}
 document.addEventListener('keydown',e=>{if(!$('#pwrap')||!$('#dlg').open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ if(e.key=='Escape'&&$('#pchp')){$('#pchp').remove();e.preventDefault();return}
  if(zapKey(e)){e.preventDefault();return}
  if(e.key=='z'||e.key=='Z'){pZoom();e.preventDefault()}else if(e.key=='f'||e.key=='F'){pFull();e.preventDefault()}
  else if((e.key=='+'||e.key=='-')&&!(PCUR&&PCUR.live)){const z=typeof PZ=='number'?PZ:PZ=='fill'?zFill():1;PZS=true;pZoomSet(z+(e.key=='+'?.05:-.05));e.preventDefault()}});
 document.addEventListener('fullscreenchange',()=>{const w=$('#pwrap');if(w){w.classList.toggle('isfs',fsEl()===w);pZoomApply()}});
 function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">${esc(title)}</h2><div class="muted">${esc(sub)}</div>
  <div class="pwrap" id="pwrap" onmousemove="pControls()" ontouchstart="pControls()"><video id="pv" controls controlslist="nofullscreen" playsinline autoplay ondblclick="event.preventDefault();pFull()"></video>
+  <button class="b sec pchl" id="pchl" onclick="event.stopPropagation();chPanel()" title="${L('pl.chlist_tip')}" hidden>☰</button>
   <div class="pctl"><div class="pbtns"><button class="b sec zc" id="ppp" onclick="pPlay()">⏸</button><button class="b sec zc" id="pmu" onclick="pMute()">🔊</button>
    <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" onclick="pFull()" title="${L(
     'pl.fs_tip')}">⛶</button>${POPUP?'':`<button class="b sec" onclick="pPopout()" title="${L('pl.popout_tip')}">⧉</button>`}</div>
@@ -111,7 +113,7 @@ async function playLive(uuid,zap){await qualities();
  if(zap&&$('#pwrap')&&$('#plbar')&&PCUR&&PCUR.live){$('#dlg h2').textContent=c.name;$('#plbar').innerHTML=bar;
   if(POPUP)document.title=c.name;$('#pmsg').className='muted small';$('#pmsg').textContent=L('pl.loading')}
  else playerDialog(c.name,'Live',`<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div>`);
- PCUR={live:uuid};
+ PCUR={live:uuid};if($('#pchl'))$('#pchl').hidden=false;
  // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
  try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')&&PCUR&&PCUR.live==uuid){stopPlayer();
   $('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
@@ -143,6 +145,22 @@ async function zapStep(d){const fl=chFilter(await zapList()).filter(x=>x.number)
  const i=fl.findIndex(x=>x.uuid==(ZAP.target||PCUR.live)),c=fl[((i<0?(d>0?-1:0):i)+d+fl.length)%fl.length];
  ZAP.target=c.uuid;posdShow(c);clearTimeout(ZAP.step);  // mehrmals drücken: erst nach dem letzten umschalten
  ZAP.step=setTimeout(()=>{ZAP.target=null;if(PCUR&&c.uuid!=PCUR.live)playLive(c.uuid,true)},600)}
+// Verborgenes Menü oben links im Live-Player: die Sender der gewählten Senderliste mit Logo und laufender Sendung
+// (samt Fortschritt); ein Klick schaltet um. Schließen: nochmal ☰, Klick daneben oder Escape.
+async function chPanel(){const w=$('#pwrap');if(!w)return;if($('#pchp'))return $('#pchp').remove();
+ const p=document.createElement('div');p.id='pchp';p.className='pchp';p.onclick=e=>e.stopPropagation();
+ p.innerHTML=`<div class="pchi muted">${L('common.loading')}</div>`;w.append(p);
+ const close=e=>{if(!p.isConnected)return;if(e.target.closest&&e.target.closest('#pchl'))return;p.remove()};
+ setTimeout(()=>document.addEventListener('click',close,{once:true}),0);
+ const list=chFilter(await zapList()),now=Date.now()/1000;if(!p.isConnected)return;
+ p.innerHTML=list.map(c=>{const n=c.now,pc=n?Math.min(100,Math.max(0,(now-n.start)/(n.stop-n.start)*100)):0;
+  return `<a class="pchi${PCUR&&c.uuid==PCUR.live?' on':''}" onclick="chPick('${c.uuid}')"><span class="n">${c.number||''}</span>${c.icon?
+   `<img src="${c.icon}" alt="" loading="lazy">`:'<i></i>'}<span class="t"><b>${esc(c.name)}</b>${n?`<small>${esc(n.title)}</small>
+   <span class="pb"><span style="width:${pc.toFixed(1)}%"></span></span>`:''}</span></a>`}).join('')||
+  `<div class="pchi muted">${L('pl.chlist_empty')}</div>`;
+ const on=p.querySelector('.on');if(on)on.scrollIntoView({block:'center'})}
+function chPick(u){if($('#pchp'))$('#pchp').remove();const c=LIVE&&LIVE.channels.find(x=>x.uuid==u);
+ if(c)posdShow(c);if(PCUR&&u!=PCUR.live)playLive(u,true)}
 function posdShow(c,text){const o=zapEl('posd','posd');if(!o)return;const n=c&&c.now,now=Date.now()/1000;
  o.innerHTML=c?`<div class="posdt"><b>${c.number?c.number+' ':''}${esc(c.name)}</b>${n?' · '+esc(n.title):''}</div>${n?
   `<div class="prog"><div style="width:${Math.min(100,Math.max(0,(now-n.start)/(n.stop-n.start)*100)).toFixed(1)}%"></div></div>

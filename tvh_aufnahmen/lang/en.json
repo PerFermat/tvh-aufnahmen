@@ -1084,5 +1084,7 @@
   "up.conflict_iptv": "Conflict: {n} other recording(s) in the IPTV network “{net}” are already scheduled at this time – but it allows only {limit} simultaneous streams:",
   "up.conflict_iptv_g": "IPTV network “{net}”, at most {limit} streams",
   "mk.false_removed": "{n} wrongly detected ad block(s) removed",
-  "mk.ad_end_set": "End of the ad from {a} set to {t}"
+  "mk.ad_end_set": "End of the ad from {a} set to {t}",
+  "pl.chlist_tip": "Channel list – pick a channel",
+  "pl.chlist_empty": "No channels in this channel list"
 }
