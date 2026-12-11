@@ -33,7 +33,7 @@ async function chProgramme(uuid,at){const main=$('#main');let view=$('#lchv');
  // auf dem Handy kompakt wie unter dem Live-Bild (zwei Zeilen, Symbol-Knöpfe)
  box.innerHTML=r.events.length?(matchMedia('(max-width: 760px)').matches?plRows(r.events,true):evTable(r.events,{noch:true,
   thumbs:true})):`<p class="muted">${L('live.ch_none')}</p>`;
- if(at)chScrollTo(at);
+ if(at){chScrollTo(at);CHV.at=[at,scrollY]}  // Uhrzeit merken, solange nicht selbst gescrollt wird
  evPosters(r.events,()=>$('#lchlist')===box&&CHV&&CHV.uuid===uuid)}
 const chHead=c=>`${c.icon?`<img class="lchlogo" src="${c.icon}" alt="">`:''}<b>${c.number?c.number+' ':''}${esc(c.name)}</b>`;
 const chBar=(uuid,c)=>`<button class="b sec" onclick="chBack()">‹ ${L('live.ch_back')}</button><button class="b sec ico"
@@ -50,7 +50,8 @@ function chScrollTo(t){const rows=[...document.querySelectorAll('#lchlist tr[dat
  let r=rows[0];for(const x of rows){if(+x.dataset.s<=t)r=x;else break}
  scrollTo(0,Math.max(0,r.getBoundingClientRect().top+scrollY-chTop()))}
 // Nachbarsender (Reihenfolge nach Nummer, gewählte Senderliste) – zur gleichen Uhrzeit
-async function chStep(d){if(!CHV)return;const at=chTopTime()??Date.now()/1000;
+async function chStep(d){if(!CHV)return;
+ const at=CHV.at&&Math.abs(CHV.at[1]-scrollY)<2?CHV.at[0]:chTopTime()??Date.now()/1000;  // mehrmals wechseln: ohne Abdrift
  const list=chFilter(await zapList()).filter(x=>x.number);if(!list.length)return;
  const i=list.findIndex(x=>x.uuid==CHV.uuid),c=list[((i<0?(d>0?-1:0):i)+d+list.length)%list.length];
  if(c&&c.uuid!=CHV.uuid)chProgramme(c.uuid,at)}
