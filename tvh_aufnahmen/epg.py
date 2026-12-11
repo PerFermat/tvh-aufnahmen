@@ -159,11 +159,18 @@ def epg_search(tvh, query, fulltext=False):
     if fulltext:
         params['fulltext'] = 1
     res = tvh.call('epg/events/grid', **params)
+    events = event_rows(tvh, res.get('entries', []))
+    return {'query': query, 'total': res.get('totalCount', len(events)), 'events': events}
+
+
+def event_rows(tvh, entries, chans=None):
+    """Künftige (und laufende) Sendungen für Trefferlisten: Felder, Senderlogo, gekürzte Beschreibung, geplant?"""
     is_planned = planned_check(tvh)
-    icons = {c['uuid']: icon_url(c) for c in tvh.call('channel/grid', limit=100000, all=1).get('entries', [])}
+    chans = chans if chans is not None else tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
+    icons = {c['uuid']: icon_url(c) for c in chans}
     now = time.time()
     events = []
-    for e in res.get('entries', []):
+    for e in entries:
         if e.get('stop', 0) <= now:
             continue
         ev = {k: e.get(k) for k in EVENT_FIELDS + ('channelName',)}
@@ -172,7 +179,19 @@ def epg_search(tvh, query, fulltext=False):
         ev['planned'] = is_planned(e)
         events.append(ev)
     events.sort(key=lambda e: e['start'])
-    return {'query': query, 'total': res.get('totalCount', len(events)), 'events': events}
+    return events
+
+
+def epg_channel(tvh, uuid):
+    """Programm eines Senders: alle laufenden und kommenden Sendungen (Live-TV: Klick aufs Logo, Live-Player)."""
+    chans = tvh.call('channel/grid', limit=100000, all=1).get('entries', [])
+    c = next((x for x in chans if x['uuid'] == uuid), None)
+    if not c:
+        raise ValueError(_('chn.unknown'))
+    res = tvh.call('epg/events/grid', channel=uuid, limit=2000)
+    events = [e for e in event_rows(tvh, res.get('entries', []), chans) if e.get('channelUuid') == uuid]
+    return {'channel': {'uuid': uuid, 'name': c.get('name') or '', 'number': c.get('number') or 0, 'icon': icon_url(c)},
+            'events': events}
 
 
 def load_event(tvh, archive, event_id, channel=None, start=None):

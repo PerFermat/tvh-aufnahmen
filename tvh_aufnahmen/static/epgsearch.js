@@ -19,7 +19,7 @@ async function epgSearch(full){const q=EPGQ.trim();if(q.length<2)return msg(L('e
 // Favoriten-Treffer: Stichwörter als Tooltip, Farbe der Kategorie als --fc (Streifen und Stern)
 const favTip=e=>e.fav?` title="★ ${esc(e.fav.join(', '))}"${e.favc?` style="--fc:${esc(e.favc)}"`:''}`:'';
 // Knöpfe hinter einem Treffer: Aufnehmen (oder „geplant“), Erinnern, Abspielen solange die Sendung läuft
-function evActs(e){const now=Date.now()/1000,live=e.start<=now&&e.stop>now;
+function evActs(e,noplay){const now=Date.now()/1000,live=!noplay&&e.start<=now&&e.stop>now;
  return `<td class="acts">${live&&e.channelUuid?`<a class="b sm" style="text-decoration:none" href="${playHref(
   e.channelUuid)}" data-play="${e.channelUuid}" title="${L('live.play_tip')}">▶ ${L('common.play')}</a>`:''}
   ${e.planned?`<span class="tag ok">● ${L('ar.preview_planned')}</span>`:
@@ -36,13 +36,15 @@ async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLab
 const seTag=e=>e.se?` <span class="se">S${String(e.se[0]).padStart(2,'0')} E${String(e.se[1]).padStart(2,'0')}</span>`:
  e.se_unknown?` <span class="se unk" title="${L('fav.season_unknown_tip')}">S?</span>`:'';
 const favKw=e=>e.fav?`<span class="favkws">${e.fav.map(t=>`<span class="favkw">${esc(t)}</span>`).join('')}</span>`:'';
-function evTable(events){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
+// opt.noch: ohne Sender-Spalte (Programm eines einzelnen Senders); opt.player: unter dem Live-Bild – kein Detailfenster
+// (es würde den Player ersetzen) und kein „Abspielen“ (läuft ja schon)
+function evTable(events,opt={}){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
  return Object.values(days).map(evs=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?
-  ' fav':''}" onclick="if(!event.target.closest('.acts'))showEvent(${evArgs(e)})"${favTip(e)}>
-   <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td><td class="evch">${e.icon?`<img class="evlogo" src="${esc(e.icon)}" alt="" loading="lazy" title="${esc(
-    e.channelName||'')}">`:''}<span>${esc(e.channelName||'')}</span></td>
+  ' fav':''}"${opt.player?'':` onclick="if(!event.target.closest('.acts'))showEvent(${evArgs(e)})"`}${favTip(e)}>
+   <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td>${opt.noch?'':`<td class="evch">${e.icon?`<img class="evlogo" src="${esc(e.icon)}" alt="" loading="lazy" title="${esc(
+    e.channelName||'')}">`:''}<span>${esc(e.channelName||'')}</span></td>`}
    <td><b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(
     e.title)}</b>${seTag(e)}${favKw(e)}${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:
-    ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e)}</tr>`).join(
+    ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e,opt.player)}</tr>`).join(
     '')}</table>`).join('')}
 let EPGR=null;

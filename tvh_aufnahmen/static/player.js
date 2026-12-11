@@ -142,7 +142,8 @@ async function playLive(uuid,zap){await qualities();
   )}<span class="muted small zaphint">${L('pl.zap_tip')}</span>`;
  if(zap&&$('#pwrap')&&$('#plbar')&&PCUR&&PCUR.live){$('#dlg h2').textContent=c.name;$('#plbar').innerHTML=bar;
   if(POPUP)document.title=c.name;$('#pmsg').className='muted small';$('#pmsg').textContent=L('pl.loading')}
- else playerDialog(c.name,'Live',`<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div>`);
+ else playerDialog(c.name,'Live',`<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div><div class="plepg" id="plepg"></div>`);
+ plEpg(uuid);
  PCUR={live:uuid};if($('#pchl'))$('#pchl').hidden=false;
  // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
  try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')&&PCUR&&PCUR.live==uuid){stopPlayer();
@@ -151,6 +152,17 @@ async function playLive(uuid,zap){await qualities();
  startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid,true));
  $('#pv').addEventListener('playing',()=>$('#pmsg').textContent='',{once:true})}
 
+// Auf dem Handy (schmal, nicht im Vollbild ist unter dem Bild Platz): die kommenden Sendungen des Senders mit
+// Aufnehmen/Erinnern; beim Umschalten neu. Ältere Antworten nach schnellem Umschalten werden verworfen.
+let PLEPGSEQ=0,PLEPGR=[];
+async function plEpg(uuid){const box=$('#plepg');if(!box)return;const seq=++PLEPGSEQ;
+ if(!matchMedia('(max-width: 760px)').matches){box.innerHTML='';return}
+ box.innerHTML=`<p class="muted small">${L('live.loading')}</p>`;let r;
+ try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if(seq===PLEPGSEQ&&$('#plepg'))$('#plepg').innerHTML='';return}
+ if(seq!==PLEPGSEQ||!$('#plepg'))return;PLEPGR=r.events;
+ $('#plepg').innerHTML=PLEPGR.length?evTable(PLEPGR.slice(0,30),{noch:true,player:true})+(PLEPGR.length>30?
+  `<button class="b sec" onclick="this.outerHTML=evTable(PLEPGR.slice(30),{noch:true,player:true})">${L('pl.more_events')}</button>`:''):
+  `<p class="muted">${L('live.ch_none')}</p>`}
 // Umschalten im Live-Player wie am Fernseher: Kanalnummer eintippen (nach 2 s oder mit Enter, Backspace löscht,
 // Escape bricht ab) oder + / − für den nächsten / vorherigen Sender der gewählten Senderliste. Danach 5 s unten im
 // Bild: Sender, laufende Sendung und wie weit sie ist.

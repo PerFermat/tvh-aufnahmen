@@ -7,7 +7,19 @@ async function renderLive(){
  clearTimeout(liveTimer);
  try{LIVE=await api('/api/live')}catch(e){if(cur=='live')$('#lcount').textContent=e.message;return}
  if(cur!='live'||!$('#lbody'))return;
- fillLive();liveTimer=setTimeout(()=>{if(cur=='live')renderLive()},60000)}
+ fillLive();liveTimer=setTimeout(()=>{if(cur=='live'&&!$('#lchv'))renderLive()},60000)}
+// Klick aufs Senderlogo: Programm dieses Senders (alle laufenden und kommenden Sendungen, mit Aufnehmen/Erinnern);
+// „Zurück“ zeigt wieder die Senderliste an derselben Stelle
+let LSCROLL=0;
+async function liveChannel(uuid){LSCROLL=scrollY;const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||{name:''};
+ $('#main').innerHTML=`<div id="lchv"><div class="bar lchbar"><button class="b sec" onclick="liveBack()">‹ ${L('live.ch_back')}</button>
+  ${c.icon?`<img class="lchlogo" src="${c.icon}" alt="">`:''}<b>${c.number?c.number+' ':''}${esc(c.name)}</b>
+  <a class="b" style="text-decoration:none" href="${playHref(uuid)}" data-play="${uuid}" title="${L('live.play_tip')}">${L(
+   'common.play')}</a></div><div id="lchlist"><p class="muted">${L('live.loading')}</p></div></div>`;scrollTo(0,0);
+ let r;try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if($('#lchlist'))$('#lchlist').innerHTML=`<p class="alert">${esc(
+  e.message)}</p>`;return}
+ if($('#lchlist'))$('#lchlist').innerHTML=r.events.length?evTable(r.events,{noch:true}):`<p class="muted">${L('live.ch_none')}</p>`}
+function liveBack(){renderLive();scrollTo(0,LSCROLL)}
 function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),now=Date.now()/1000;
  if($('#lsel'))$('#lsel').innerHTML=listSel('fillLive()');
  const list=chFilter(LIVE.channels).filter(c=>{const t=[c.name,c.now?.title,...c.next.map(e=>e.title)].join(
@@ -16,7 +28,8 @@ function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),no
  $('#lbody').innerHTML=list.map(c=>{const n=c.now,p=n?Math.min(100,Math.max(0,(now-n.start)/(n.stop-n.start)*100)):0;
   // Spalten: Nr. | Logo | Sender | Zeit | laufende Sendung | danach | Abspielen (auf dem Handy: Nr./Zeit inline)
   const rec=c.rec?`<span class="recdot" title="${esc(L('live.recording',{t:c.rec.join(', ')}))}"></span>`:'';
-  return `<tr><td class="lnr">${rec}${c.number||''}</td><td class="logo">${c.icon?`<img src="${c.icon}" alt="" loading="lazy">`:''}</td>
+  return `<tr><td class="lnr">${rec}${c.number||''}</td><td class="logo lchl" onclick="liveChannel('${c.uuid}')" title="${L('live.ch_epg_tip')}">${c.icon?`<img src="${c.icon}" alt="" loading="lazy">`:
+  `<span class="nologo">📋</span>`}</td>
  <td class="lname"><span class="mnum">${rec}${c.number?c.number+' ':''}</span><b>${esc(c.name)}</b></td>
  <td class="ltime">${n?`${hm(n.start)}–${hm(n.stop)}`:''}</td>
  <td>${n?`<a class="evl" onclick="showEvent(${evArgs(n)})" title="${L('common.details')}"><b>${esc(

@@ -1087,5 +1087,9 @@
   "mk.ad_end_set": "End of the ad from {a} set to {t}",
   "pl.chlist_tip": "Channel list – pick a channel",
   "pl.chlist_empty": "No channels in this channel list",
-  "pl.rot_tip": "Rotate the picture (90° steps) – if the phone does not rotate by itself; remembered on this device"
+  "pl.rot_tip": "Rotate the picture (90° steps) – if the phone does not rotate by itself; remembered on this device",
+  "live.ch_epg_tip": "Programme of this channel",
+  "live.ch_back": "Back",
+  "pl.more_events": "More programmes",
+  "live.ch_none": "No upcoming programmes"
 }

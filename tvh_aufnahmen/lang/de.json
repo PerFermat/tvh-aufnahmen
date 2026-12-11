@@ -1087,5 +1087,9 @@
   "mk.ad_end_set": "Ende der Werbung ab {a} auf {t} gesetzt",
   "pl.chlist_tip": "Senderliste – Sender wählen",
   "pl.chlist_empty": "Keine Sender in dieser Senderliste",
-  "pl.rot_tip": "Bild drehen (je 90°) – falls das Handy sich nicht selbst dreht; wird auf diesem Gerät gemerkt"
+  "pl.rot_tip": "Bild drehen (je 90°) – falls das Handy sich nicht selbst dreht; wird auf diesem Gerät gemerkt",
+  "live.ch_epg_tip": "Programm dieses Senders",
+  "live.ch_back": "Zurück",
+  "pl.more_events": "Weitere Sendungen",
+  "live.ch_none": "Keine kommenden Sendungen"
 }
