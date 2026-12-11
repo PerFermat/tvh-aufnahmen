@@ -286,9 +286,9 @@ table.reps td{padding:7px 8px;vertical-align:middle}
 .pwrap.zfill video{object-fit:cover}
 .pctl{position:absolute;top:8px;right:8px;left:56px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;opacity:0;transition:opacity .2s;z-index:2;pointer-events:none}.pctl>*{pointer-events:auto}
 .pbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.pctl .zc{display:none}.pwrap.zcustom .pctl .zc{display:inline-flex}
-.pzs{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;backdrop-filter:blur(4px)}
+.pzs{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.7);color:#fff;font-size:13px}
 .pzs[hidden]{display:none}.pzs input{width:min(260px,50vw);accent-color:var(--acc)}.pzs span{min-width:3.5em;text-align:right}
-.pctl .b{background:rgba(0,0,0,.55);color:#fff;border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:13px;backdrop-filter:blur(4px)}
+.pctl .b{background:rgba(0,0,0,.7);color:#fff;border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:13px}
 .pwrap:hover .pctl,.pwrap.show .pctl{opacity:1}
 @media (hover:none){.pctl{opacity:1}}
 .pwrap.isfs{border-radius:0;display:flex;align-items:center;justify-content:center}.pwrap.isfs video{width:100%;height:100%;max-height:none}
@@ -327,10 +327,10 @@ td.evt.th{position:relative;padding-left:58px!important}
 .pgest.on{opacity:1}.pgest b{display:block;font-size:20px;margin-bottom:8px}
 .pgest>span{display:block;height:5px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden}.pgest>span span{display:block;height:100%;background:var(--acc)}
 .pchl[hidden]{display:none}.pchl{position:absolute;top:8px;left:8px;z-index:3;opacity:0;transition:opacity .2s;background:rgba(0,0,0,.55);color:#fff;
- border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:15px;backdrop-filter:blur(4px)}
+ border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:15px}
 .pwrap:hover .pchl,.pwrap.show .pchl{opacity:1}.pwrap.isfs:not(.show) .pchl{opacity:0}@media (hover:none){.pchl{opacity:1}}
 .pchp{position:absolute;top:0;left:0;bottom:0;width:min(340px,85%);overflow-y:auto;background:rgba(0,0,0,.85);color:#fff;z-index:4;
- padding:6px 0;backdrop-filter:blur(4px);text-align:left}
+ padding:6px 0;text-align:left}
 .pchi{display:flex;align-items:center;gap:8px;padding:5px 12px;cursor:pointer;color:#fff;text-decoration:none}
 .pchi:hover{background:rgba(255,255,255,.12)}.pchi.on{background:rgba(255,255,255,.22)}
 .pchi .n{flex:none;min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums;opacity:.8}
@@ -502,3 +502,9 @@ td.evch{width:190px}td.evch .evlogo{width:40px;height:24px;object-fit:contain;ve
 @media (max-width:760px){main table:not(.epg):not(.plc) td.evch{width:auto}}
 .favrx{font-family:ui-monospace,"DejaVu Sans Mono",monospace;font-size:.92em}.favrx::after{content:" .*";opacity:.5;font-size:.85em}
 .se{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.02em;white-space:nowrap}.tag.se{color:var(--acc)}.se.unk{color:#d97706}
+
+/* Ebenen über dem laufenden Video: unsichtbar = wirklich weg (visibility), sonst rechnet die Grafikkarte sie bei jedem
+   Videobild mit; kein Weichzeichner im Player */
+.posd:not(.on),.pgest:not(.on){visibility:hidden}
+.pwrap:not(:hover):not(.show) .pctl,.pwrap:not(:hover):not(.show) .pchl{visibility:hidden}
+@media (hover:none){.pwrap:not(.show) .pctl,.pwrap:not(.show) .pchl{visibility:visible}}
