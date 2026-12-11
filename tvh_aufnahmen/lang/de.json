@@ -969,7 +969,7 @@
   "srv.mux_has_channels": "An diesem Transponder hängen Sender – er bleibt eingeschaltet",
   "mk.tag": "bearbeitet",
   "mk.tag_tip": "Hat Schnittmarken – beim Abspielen und Herunterladen wählbar",
-  "mk.hint": "Stelle mit Schieber und Sprüngen suchen (sie landen immer auf dem nächstgelegenen I-Bild – nur dort lässt sich schneiden; links steht das Bild direkt davor, rechts das I-Bild, dazwischen wird geschnitten) – oder aufs Bild klicken, um ab dort abzuspielen, und mit einem weiteren Klick anhalten. Dann die Marke setzen. „Beginn“ entfernt alle Marken davor, „Ende“ alle danach. Die Datei wird nicht verändert; beim Abspielen und Herunterladen lässt sich wählen, ob die Marken gelten. Mit Schnittmarken zählt die automatisch erkannte Werbung für diese Aufnahme nicht mehr.",
+  "mk.hint": "Stelle suchen (Sprünge landen auf I-Bildern) oder per Klick aufs Bild abspielen/anhalten, dann Marke setzen. Geschnitten wird zwischen linkem und rechtem Bild. Die Datei bleibt unverändert.",
   "mk.start": "Beginn",
   "mk.end": "Ende",
   "mk.ad_start": "Werbung beginnt",
