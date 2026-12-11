@@ -102,6 +102,7 @@ function curTab(){const g=navGroupOf(cur),t=$('#t-'+cur).textContent;$('#curtab'
 const topHeight=()=>document.documentElement.style.setProperty('--toph',$('#top').offsetHeight+'px');
 addEventListener('resize',topHeight);
 function tab(n){if(POPUP)return;if(!TABS[n])n='live';if(cur=='channels'&&n!=cur&&chDirty()&&!confirm(L('chn.leave')))return;cur=n;
+ if(typeof CHV!='undefined'&&CHV)CHV=null;  // Senderansicht verlassen (die Seite darunter wird ohnehin neu gezeichnet)
  store('tab',n);document.querySelectorAll('nav button[id^="t-"]').forEach(b=>b.className=b.id=='t-'+n?'on':'');navState();
  curTab();toggleMenu(false);$('main').classList.toggle('tight',n=='epg');$('main').classList.toggle('favpage',n=='fav');
   topHeight();if(n!='epg')$('#hdrslot').innerHTML=HACTS[n]||'';render();toolsState()}

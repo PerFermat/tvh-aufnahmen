@@ -298,7 +298,7 @@ table.reps td{padding:7px 8px;vertical-align:middle}
 .pnum{position:absolute;top:12px;left:60px;font:700 42px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none;z-index:3}
 .pwrap.isfs .posd{font-size:24px;padding:48px 40px 28px}.pwrap.isfs .posdz{font-size:19px}.pwrap.isfs .posd .prog{height:8px}.pwrap.isfs .pnum{font-size:72px;top:28px;left:90px}
 @media (hover:none){.zaphint{display:none}}
-td.lchl{cursor:pointer}td.lchl:hover img{transform:scale(1.06)}td.lchl .nologo{display:block;width:60px;text-align:center;font-size:22px;opacity:.5}
+th.chth{cursor:pointer}th.chth:hover .chh img{transform:scale(1.06)}td.lchl{cursor:pointer}td.lchl:hover img{transform:scale(1.06)}td.lchl .nologo{display:block;width:60px;text-align:center;font-size:22px;opacity:.5}
 .lchbar{align-items:center}
 main:has(#lchv){overflow:visible}  /* sonst hält „sticky“ nur innerhalb von main (eigener Scrollbereich) */
 #lchv .lchbar{position:sticky;top:var(--toph,64px);z-index:6;background:var(--solid);margin:0 -20px;padding:8px 20px}

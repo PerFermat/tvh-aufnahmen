@@ -208,7 +208,7 @@ function fillEpg(){if(EPGQ.trim().length>=2)return epgSearch(EPGFULL);  // Sucht
    h<20&&!after&&i==x.list.length-1&&e.stop>blockAt(h+4))).join('')}${after>0?
    `<button class="b sec more" onclick="epgMore('${x.k}')">+ ${L('epg.more',{n:after})}</button>`:''}</div></td>`}).join('')}</tr>`});
  $('#epgwrap').innerHTML=`<table class="epg"><thead><tr><th class="tm"></th>${chans.map(c=>
-  `<th><div class="chh">${c.number?`<span class="chnr">${c.number}</span>`:''}${c.icon?
+  `<th class="chth" onclick="chProgramme('${c.uuid}')" title="${L('live.ch_epg_tip')}"><div class="chh">${c.number?`<span class="chnr">${c.number}</span>`:''}${c.icon?
   `<img src="${c.icon}" alt="" loading="lazy">`:''}</div><div>${esc(c.name)}</div></th>`).join(
   '')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
  epgHead();EPGCUT=cutSig();epgNow();layoutEpg();$('#epgwrap').onscroll=epgMark;epgMark()}
