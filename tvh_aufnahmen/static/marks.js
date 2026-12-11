@@ -219,9 +219,13 @@ function mkList(){const rows=[];
  bar.insertAdjacentHTML('afterbegin',markSkips(mkEff(),MK.dur).map(([x,y])=>`<i class="admark" style="left:${(x/MK.dur*100).toFixed(
   2)}%;width:${Math.max(.3,(y-x)/MK.dur*100).toFixed(2)}%"></i>`).join(''))}
 // Vorschlag übernehmen: erkannte Werbung, dazu Beginn und Ende der Sendung aus Vor- und Nachlauf der Aufnahme
-function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
- MK.ads=MK.detected.map(x=>[...x]);MK.sel=null;MK.open=null;MK.start=MK.end=null;const t=MK.t;
- if(MK.pad.start!=null){MK.t=MK.pad.start;mkSet('start')}if(MK.pad.end!=null){MK.t=MK.pad.end;mkSet('end')}
+// Vorschlag übernehmen: der Server legt die Grenzen auf I-Bilder – Werbebeginn/Ende aufs I-Bild davor, Werbeende/
+// Beginn aufs I-Bild danach, damit keine Werbung übrig bleibt (geht das nicht, die Zeiten wie erkannt)
+async function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
+ let r={ads:MK.detected,start:MK.pad.start,end:MK.pad.end};
+ try{r=await api('/api/marks-suggest',{uuid:MK.uuid,ads:MK.detected,start:MK.pad.start,end:MK.pad.end})}catch(e){}
+ MK.ads=r.ads.map(x=>[...x]);MK.sel=null;MK.open=null;MK.start=MK.end=null;const t=MK.t;
+ if(r.start!=null){MK.t=r.start;mkSet('start')}if(r.end!=null){MK.t=r.end;mkSet('end')}
  MK.t=t;mkList();mkGo(MK.start??MK.t,'exact')}
 async function mkSave(){const e=mkEff();
  try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:e.start,end:e.end,ads:e.ads});

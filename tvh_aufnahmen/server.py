@@ -16,7 +16,8 @@ from .epg import check_uuid, epg_channel, epg_day, epg_marks, epg_search, event_
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import download_names, keyframes_around, marks_info, rec_file, safe_name, step_keyframe
+from .marks import (download_names, keyframes_around, marks_info, rec_file, safe_name, step_keyframe,
+                    suggest_keys)
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -193,6 +194,7 @@ def make_handler(app):
         '/api/fav-seasons': lambda h, req: app.favorites.season_hint(req),
         '/api/marks-save': lambda h, req: app.marks.save(req.get('uuid'), req, marks_info(app, req.get('uuid'))[
             'duration']),
+        '/api/marks-suggest': lambda h, req: suggest_keys(rec_file(app, req.get('uuid'))['filename'], req),
         '/api/marks-delete': lambda h, req: app.marks.delete(req.get('uuid')),
         '/api/cut-request': lambda h, req: app.cutter.request(req.get('uuid'), req.get('keep')),
         '/api/cut-cancel': lambda h, req: app.cutter.cancel(req.get('uuid')),

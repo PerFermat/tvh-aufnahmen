@@ -1132,6 +1132,17 @@ class StandbilderVoraus(unittest.TestCase):
         self.assertEqual(t[:3], [64.64, 63.36, 65.28])  # I-Bild vor, zurück, dann +1 s
         self.assertEqual(frames.images_for(k, 64.64), [(64.64, True), (64.64, False), (64.0, False), (65.28, False)])
 
+    def test_vorschlag_auf_ibilder(self):
+        orig = marks.keyframes
+        marks.keyframes = lambda fn, t, base, window=8: [k for k in self.KEYS if abs(k - t) <= window]
+        orig_base = marks.file_base
+        marks.file_base = lambda fn: 0.0
+        try:  # Werbung 100,0–200,0: Beginn aufs I-Bild davor (99,84), Ende aufs I-Bild danach (200,32)
+            r = marks.suggest_keys('x', {'ads': [[100.0, 200.0]], 'start': 10.0, 'end': 300.0})
+        finally:
+            marks.keyframes, marks.file_base = orig, orig_base
+        self.assertEqual(r, {'start': 10.24, 'end': 299.52, 'ads': [[99.84, 200.32]]})
+
     def test_verzeichnis(self):
         with tempfile.TemporaryDirectory() as d:
             fn = os.path.join(d, 'a.ts')

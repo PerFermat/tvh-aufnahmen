@@ -201,6 +201,36 @@ def cut_key(fn, t):
     return keyframes_around(fn, t)['cut']
 
 
+def suggest_keys(fn, req):
+    """Vorschlag (erkannte Werbung, Vor-/Nachlauf) auf I-Bilder legen, so dass keine Werbung übrig bleibt:
+    Werbebeginn und Ende auf das I-Bild an/vor der Stelle (lieber ein paar Bilder Film zu wenig), Werbeende und
+    Beginn auf das I-Bild an/nach der Stelle (cut_key)."""
+    keys = {}
+
+    def ks(t):
+        if t not in keys:
+            keys[t] = keyframes(fn, t, file_base(fn))
+        return keys[t]
+
+    def before(t):
+        p = [k for k in ks(t) if k <= t + 0.02]
+        return p[-1] if p else t
+
+    def after(t):
+        return first_key(ks(t), t)
+
+    def num(v):
+        return None if v in (None, '') else float(v)
+    start, end = num(req.get('start')), num(req.get('end'))
+    ads = []
+    for a, b in req.get('ads') or []:
+        a, b = before(float(a)), after(float(b))
+        if b > a:
+            ads.append([a, b])
+    return {'start': after(start) if start is not None else None, 'end': before(end) if end is not None else None,
+            'ads': ads}
+
+
 def snap_marks(fn, m, duration):
     """Die Marken so, wie geschnitten wird (siehe snap_parts) – für den Player: Beginn und Werbung-Ende knapp hinter
     das I-Bild der Marke (ffmpeg setzt am Schlüsselbild an/vor der Zeit an), Ende und Werbung-Beginn knapp davor.
