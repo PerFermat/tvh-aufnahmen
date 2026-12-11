@@ -137,14 +137,15 @@ async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
 async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
-// Zwei Bilder: links das Schlüsselbild an/vor der Position, rechts das nächste danach – geschnitten wird dazwischen
+// Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
+// links das Bild direkt davor (letztes Bild vor dem Schnitt)
 const mkClock=t=>hms(t)+'.'+String(Math.round(t%1*100)).padStart(2,'0');
 async function mkFrame(){const a=$('#mkimgA'),b=$('#mkimgB');if(!a||!MK||MKIMG.busy||MKIMG.shown===MK.t+MK.uuid)return;
  MKIMG.busy=true;const want=MK.t+MK.uuid,t=MK.t;$('#mkload').textContent=L('common.loading');
- let k={prev:t,next:t};try{k=await api(`/api/rec-keyframes?uuid=${MK.uuid}&t=${t}`)}catch(e){}
- const one=(img,tt)=>new Promise(r=>{if(!img)return r();img.onload=img.onerror=r;img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${tt}`});
- await Promise.all([one(a,k.prev),one(b,k.next)]);
- if($('#mkcapA')){$('#mkcapA').textContent=L('mk.img_prev',{t:mkClock(k.prev)});$('#mkcapB').textContent=L('mk.img_next',{t:mkClock(k.next)})}
+ let k={cut:t};try{k=await api(`/api/rec-keyframes?uuid=${MK.uuid}&t=${t}`)}catch(e){}
+ const c=k.cut??t,one=(img,q)=>new Promise(r=>{if(!img)return r();img.onload=img.onerror=r;img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${c}${q}`});
+ await Promise.all([one(a,'&before=1'),one(b,'')]);
+ if($('#mkcapA')){$('#mkcapA').textContent=L('mk.img_prev',{t:mkClock(c)});$('#mkcapB').textContent=L('mk.img_next',{t:mkClock(c)})}
  MKIMG.busy=false;MKIMG.shown=want;if($('#mkload'))$('#mkload').textContent='';mkFrame()}
 // Ist ein Werbeblock ausgewählt (Klick auf seine Zeit in der Liste), ändern „Werbung beginnt/endet“ diesen Block,
 // statt einen neuen anzulegen – z. B. um übernommene Werbung genauer zu setzen

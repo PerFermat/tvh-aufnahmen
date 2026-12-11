@@ -98,7 +98,7 @@ def make_handler(app):
         '/api/marks-all': lambda h, q: app.marks.all(),
         '/api/cut-status': lambda h, q: app.cutter.status(),
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
-        '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0)),
+        '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1'),
         '/api/rec-keyframes': lambda h, q: keyframes_around(rec_file(app, q['uuid'])['filename'],
                                                             float(q.get('t') or 0)),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
@@ -366,12 +366,12 @@ def make_handler(app):
         def thumb(self, uuid, size='small'):
             self.send_jpeg(thumbnail(entry_info(app.tvh, uuid).get('filename'), size), 604800)
 
-        def rec_frame(self, uuid, t):
+        def rec_frame(self, uuid, t, before=False):
             fn = entry_info(app.tvh, uuid).get('filename')
             if not file_exists(fn):
                 raise ValueError(_('srv.file_not_found'))
             with tempfile.TemporaryDirectory() as d:
-                self.send_jpeg(frame(fn, t, os.path.join(d, 'f.jpg')), 0)
+                self.send_jpeg(frame(fn, t, os.path.join(d, 'f.jpg'), before), 0)
 
         def snap(self, kind, uuid):
             self.send_jpeg(snapshot(app.tvh, kind, uuid), 0)
