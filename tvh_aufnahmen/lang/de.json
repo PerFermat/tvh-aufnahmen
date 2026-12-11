@@ -1086,5 +1086,6 @@
   "mk.false_removed": "{n} falsch erkannte(r) Werbeblock/-blöcke entfernt",
   "mk.ad_end_set": "Ende der Werbung ab {a} auf {t} gesetzt",
   "pl.chlist_tip": "Senderliste – Sender wählen",
-  "pl.chlist_empty": "Keine Sender in dieser Senderliste"
+  "pl.chlist_empty": "Keine Sender in dieser Senderliste",
+  "pl.rot_tip": "Bild drehen (je 90°) – falls das Handy sich nicht selbst dreht; wird auf diesem Gerät gemerkt"
 }

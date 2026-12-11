@@ -50,22 +50,30 @@ const qualSel=()=>(QUALS||[]).length<2?'':`<select id="pqsel" title="${L(
 // abgeschnitten). Die Steuerleiste des Browsers würde dabei aus dem Bild rutschen – deshalb ist sie dann aus,
 // Pause und Ton gibt es oben rechts.
 let PZ='fit',PZS=false,PZT=null;  // PZS: Regler sichtbar
+// Drehen (0/90/180/270°), falls die automatische Drehung des Handys nicht greift – je Gerät gemerkt. Gedreht wird das
+// Video-Element selbst (Breite und Höhe vertauscht); die Steuerleiste des Browsers ist dann aus wie beim Zoom.
+let PROT=+(localStorage.getItem('prot')||0)||0;
+function pRotate(){PROT=(PROT+90)%360;localStorage.setItem('prot',PROT);pZoomState();pControls()}
 // Faktor, um den das eingepasste Bild wachsen muss, bis es die ganze Fläche füllt
 function zFill(){const w=$('#pwrap'),v=$('#pv');if(!w||!v||!v.videoWidth)return 1.33;
- const W=w.clientWidth,H=w.clientHeight,a=v.videoWidth/v.videoHeight,fw=Math.min(W,H*a),fh=fw/a;return Math.max(W/fw,H/fh)}
+ const W=w.clientWidth,H=w.clientHeight,a=PROT%180?v.videoHeight/v.videoWidth:v.videoWidth/v.videoHeight,fw=Math.min(W,H*a),fh=fw/a;return Math.max(W/fw,H/fh)}
 function pZoom(){if(PZ=='fit'&&!PZS)PZ='fill';else if(!PZS){PZS=true;PZ=zFill()}else{PZ='fit';PZS=false}pZoomState();pControls()}
 function pZoomSet(z){z=Math.round(Math.max(1,Math.min(4,z))*100)/100;PZ=z<=1?'fit':z;pZoomState();pControls()}
 function pZoomState(){const w=$('#pwrap'),b=$('#pzb'),v=$('#pv');if(!w)return;const num=typeof PZ=='number';
- w.classList.toggle('zfill',PZ=='fill');w.classList.toggle('zcustom',num);
- if(v)v.controls=!num;pZoomApply();
+ w.classList.toggle('zfill',PZ=='fill');w.classList.toggle('zcustom',num||!!PROT);
+ if(v)v.controls=!num&&!PROT;pZoomApply();
+ const rb=$('#prot');if(rb)rb.textContent='⟳'+(PROT?' '+PROT+'°':'');
  const box=$('#pzs');if(box){box.hidden=!PZS;const z=num?PZ:PZ=='fill'?zFill():1;$('#pzr').value=z;$('#pzv').textContent=Math.round(z*100)+' %'}
  if(b){b.textContent=PZS?'⤡ '+L('pl.z_fit'):PZ=='fill'?'🔍 '+L('pl.z_more'):'⤢ '+L('pl.z_fill');b.title=L('pl.z_tip')}
  const pp=$('#ppp'),mu=$('#pmu');if(v&&pp){pp.textContent=v.paused?'▶':'⏸';mu.textContent=v.muted?'🔇':'🔊'}}
-function pZoomApply(){const w=$('#pwrap'),v=$('#pv');if(!w||!v)return;const fs=fsEl()===w;
- if(typeof PZ!='number'){w.style.height='';Object.assign(v.style,{position:'',width:'',height:'',left:'',top:'',maxHeight:''});return}
- const a=v.videoWidth?v.videoWidth/v.videoHeight:16/9,W=w.clientWidth,H=fs?w.clientHeight:Math.min(W/a,POPUP?innerHeight-190:innerHeight*.7);
+function pZoomApply(){const w=$('#pwrap'),v=$('#pv');if(!w||!v)return;const fs=fsEl()===w,num=typeof PZ=='number';
+ if(!num&&!PROT){w.style.height='';Object.assign(v.style,{position:'',width:'',height:'',left:'',top:'',maxHeight:'',transform:''});return}
+ const rot=PROT%180!=0,a0=v.videoWidth?v.videoWidth/v.videoHeight:16/9,a=rot?1/a0:a0,z=num?PZ:1;
+ const W=w.clientWidth,H=fs?w.clientHeight:Math.min(W/a,POPUP?innerHeight-190:innerHeight*.7);
  w.style.height=fs?'':H+'px';  // Bildbereich behält seine Größe, auch wenn das Video größer wird
- Object.assign(v.style,{position:'absolute',maxHeight:'none',width:W*PZ+'px',height:H*PZ+'px',left:(W-W*PZ)/2+'px',top:(H-H*PZ)/2+'px'})}
+ const bw=(rot?H:W)*z,bh=(rot?W:H)*z;  // vor dem Drehen: Breite und Höhe vertauscht
+ Object.assign(v.style,{position:'absolute',maxHeight:'none',width:bw+'px',height:bh+'px',left:(W-bw)/2+'px',top:(H-bh)/2+'px',
+  transform:PROT?`rotate(${PROT}deg)`:''})}
 addEventListener('resize',()=>{if($('#pwrap'))pZoomApply()});
 function pPlay(){const v=$('#pv');if(v){v.paused?v.play():v.pause();setTimeout(pZoomState,50)}}
 function pMute(){const v=$('#pv');if(v){v.muted=!v.muted;pZoomState()}}
@@ -83,12 +91,13 @@ function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">$
  <div class="pwrap" id="pwrap" onmousemove="pControls()" ontouchstart="pControls()"><video id="pv" controls controlslist="nofullscreen" playsinline autoplay ondblclick="event.preventDefault();pFull()"></video>
   <button class="b sec pchl" id="pchl" onclick="event.stopPropagation();chPanel()" title="${L('pl.chlist_tip')}" hidden>☰</button>
   <div class="pctl"><div class="pbtns"><button class="b sec zc" id="ppp" onclick="pPlay()">⏸</button><button class="b sec zc" id="pmu" onclick="pMute()">🔊</button>
-   <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" onclick="pFull()" title="${L(
+   <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" id="prot" onclick="pRotate()" title="${L(
+    'pl.rot_tip')}">⟳</button><button class="b sec" onclick="pFull()" title="${L(
     'pl.fs_tip')}">⛶</button>${POPUP?'':`<button class="b sec" onclick="pPopout()" title="${L('pl.popout_tip')}">⧉</button>`}</div>
    <div class="pzs" id="pzs" hidden><input type="range" id="pzr" min="1" max="4" step="0.01" oninput="pZoomSet(+this.value)" title="${L(
     'pl.z_slider')}"><span id="pzv"></span></div></div></div>${extra||''}
  <p class="muted small" id="pmsg">${L('pl.loading')}</p>`);pZoomState();
- ['play','pause','volumechange'].forEach(ev=>$('#pv').addEventListener(ev,pZoomState));
+ ['play','pause','volumechange','loadedmetadata'].forEach(ev=>$('#pv').addEventListener(ev,pZoomState));
  $('#dlg').addEventListener('close',()=>{stopPlayer();PQ=null;PZ='fit';PZS=false;if(POPUP)window.close();else PCUR=null},{once:true});
  if(POPUP)document.title=title}
 // In eigenem Browserfenster weiterschauen: das Hauptfenster bleibt bedienbar. Aufnahmen laufen an derselben
