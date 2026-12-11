@@ -12,6 +12,7 @@ async function renderLive(){
 // Aufnehmen/Erinnern. Die Ansicht liegt über der Seite, von der sie aufgerufen wurde (die bleibt unverändert darunter):
 // „Zurück“ oder die Zurück-Geste des Handys (Verlaufseintrag) zeigt sie wieder an derselben Stelle.
 let CHV=null;  // {scroll, hidden:[[Element, display]]}
+if('scrollRestoration' in history)history.scrollRestoration='manual';  // die Stelle stellt chClose selbst wieder her
 async function chProgramme(uuid){chClose(true);const main=$('#main');
  const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(typeof EPG=='object'&&EPG&&EPG.channels.find(x=>x.uuid==uuid))||{name:''};
  CHV={scroll:scrollY,hidden:[...main.children].map(x=>[x,x.style.display])};CHV.hidden.forEach(([x])=>x.style.display='none');
@@ -34,7 +35,8 @@ const chHead=c=>`${c.icon?`<img class="lchlogo" src="${c.icon}" alt="">`:''}<b>$
 // Zurück: über den Verlauf (dann kommt popstate), sonst direkt
 function chBack(){if(history.state&&history.state.chv)history.back();else chClose()}
 function chClose(keep){const v=$('#lchv');if(v)v.remove();if(!CHV)return;
- CHV.hidden.forEach(([x,d])=>{if(x.isConnected)x.style.display=d});const y=CHV.scroll;CHV=null;if(!keep)scrollTo(0,y)}
+ CHV.hidden.forEach(([x,d])=>{if(x.isConnected)x.style.display=d});const y=CHV.scroll;CHV=null;
+ if(!keep)requestAnimationFrame(()=>scrollTo(0,y))}
 addEventListener('popstate',()=>{if($('#lchv')||CHV)chClose()})
 function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),now=Date.now()/1000;
  if($('#lsel'))$('#lsel').innerHTML=listSel('fillLive()');
