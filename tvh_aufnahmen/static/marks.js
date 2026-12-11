@@ -117,7 +117,7 @@ function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(
 // Neukodieren schneiden. how: 'slide' = Schieber wird gezogen (noch nicht einrasten), 'exact' = genau dorthin
 // (gesetzte Marken in der Liste, Öffnen)
 function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;
- MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*10)/10));$('#mktime').textContent=hms(MK.t);
+ MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*100)/100));$('#mktime').textContent=hms(MK.t);
  if(how!='slide')$('#mkseek').value=MK.t;
  if(how)return mkFrame();
  mkSnap(Math.sign(MK.t-from),from)}
