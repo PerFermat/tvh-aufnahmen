@@ -19,7 +19,9 @@ async function liveChannel(uuid){LSCROLL=scrollY;const c=(LIVE&&LIVE.channels.fi
  let r;try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if($('#lchlist'))$('#lchlist').innerHTML=`<p class="alert">${esc(
   e.message)}</p>`;return}
  const box=$('#lchlist');if(!box)return;
- box.innerHTML=r.events.length?evTable(r.events,{noch:true,thumbs:true}):`<p class="muted">${L('live.ch_none')}</p>`;
+ // auf dem Handy kompakt wie unter dem Live-Bild (zwei Zeilen, Symbol-Knöpfe)
+ box.innerHTML=r.events.length?(matchMedia('(max-width: 760px)').matches?plRows(r.events,true):evTable(r.events,{noch:true,
+  thumbs:true})):`<p class="muted">${L('live.ch_none')}</p>`;
  evPosters(r.events,()=>cur=='live'&&$('#lchlist')===box)}
 function liveBack(){renderLive();scrollTo(0,LSCROLL)}
 function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),now=Date.now()/1000;

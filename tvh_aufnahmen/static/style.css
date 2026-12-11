@@ -309,8 +309,10 @@ td.evt.th{position:relative;padding-left:58px!important}
 .plc .l1,.plc .l2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plc .l2{font-size:12px;color:var(--muted)}
 .plc td.acts{width:84px;text-align:right;white-space:nowrap}.plc .b.ico{padding:4px 7px;min-width:34px;justify-content:center}
 .plc tr.fav td.evt{box-shadow:inset 3px 0 0 var(--fc,#f59e0b)}
-/* Handy hochkant: das Bild bleibt oben stehen, während man durch die Sendungen scrollt */
-@media (max-width:760px){dialog:has(.plepg) .pwrap:not(.isfs){position:sticky;top:-18px;z-index:5}}
+/* Handy hochkant: Titel, Bild und Knöpfe bleiben stehen, nur die Sendungen darunter scrollen */
+@media (max-width:760px){dialog[open]:has(.plepg){display:flex;flex-direction:column;overflow:hidden}
+ dialog[open]:has(.plepg)>*{flex:none}dialog[open]:has(.plepg) .plepg{flex:1 1 auto;min-height:0;overflow-y:auto;margin-right:-6px;padding-right:6px}
+ dialog[open]:has(.plepg)>.x{align-self:flex-end;margin-bottom:-34px}}
 .pgest{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);min-width:150px;padding:12px 16px;border-radius:12px;
  background:rgba(0,0,0,.7);color:#fff;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;z-index:4}
 .pgest.on{opacity:1}.pgest b{display:block;font-size:20px;margin-bottom:8px}

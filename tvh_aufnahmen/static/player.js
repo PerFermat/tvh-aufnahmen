@@ -177,9 +177,10 @@ async function plEpg(uuid){const box=$('#plepg');if(!box)return;const seq=++PLEP
 // Kompakt (höchstens zwei Zeilen): Bild, Zeit und Titel, darunter klein der Untertitel; Aufnehmen und Erinnern nur als
 // Symbol. Kein Detailfenster (es würde den Player ersetzen).
 const remIco=id=>REM.some(r=>r.eventId==id)?'🔕':'🔔';
-function plRows(evs){const days={},now=Date.now()/1000;evs.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
+// details: Klick auf die Sendung öffnet die Details (Senderansicht in Live-TV – nicht im Player)
+function plRows(evs,details){const days={},now=Date.now()/1000;evs.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
  return Object.values(days).map(d=>`<h3>${esc(wday(d[0].start))}</h3><table class="plc">${d.map(e=>`<tr${e.fav?' class="fav"':''}${favTip(
-  e)}><td class="evt th"${e.poster_key?` data-pk="${esc(e.poster_key)}"`:''}>${e.poster?evThumb(e.poster):''}<div class="l1"><b>${hm(
+  e)}${details?` onclick="if(!event.target.closest('.acts'))showEvent(${evArgs(e)})" style="cursor:pointer"`:''}><td class="evt th"${e.poster_key?` data-pk="${esc(e.poster_key)}"`:''}>${e.poster?evThumb(e.poster):''}<div class="l1"><b>${hm(
   e.start)}</b> ${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(e.title)}${seTag(e)}</div>${
   e.subtitle&&e.subtitle!=e.title?`<div class="l2">${esc(e.subtitle.split('\n')[0])}</div>`:''}</td><td class="acts">${e.planned?
   `<span class="tag ok" title="${L('ar.preview_planned')}">●</span>`:`<button class="b sm ico" data-ico="1" title="${L(
