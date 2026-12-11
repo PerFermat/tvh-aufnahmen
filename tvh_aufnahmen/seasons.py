@@ -30,6 +30,7 @@ CANDIDATES = 3            # so viele Suchtreffer bei Trakt probieren, bis die Ep
 EXPLICIT = (re.compile(r'\bS(\d{1,2})\s*/?\s*E(\d{1,3})\b', re.I),
             re.compile(r'\bStaffel\s*(\d{1,2}),?\s*(?:Folge|Episode)\s*(\d{1,3})\b', re.I),
             re.compile(r'\b(\d{1,2})\.\s*Staffel,?\s*(?:Folge|Episode)\s*(\d{1,3})\b', re.I))
+NUMBERED = re.compile(r'\(\s*\d{1,3}\s*/\s*\d{1,3}\s*\)')  # „(9/13)“: Folge 9 von 13 – ohne Staffel
 GENRE_LINE = re.compile(r'^[^,]{2,40}, [^,]{1,30} (19|20)\d\d\b')  # „Komödie, USA 1962“ ist kein Episodentitel
 
 
@@ -158,7 +159,9 @@ class Seasons:
                 if key not in self.ov_words:
                     self.ov_words[key] = [(a, b, words(o)) for a, b, o in hit['ovs']]
                 se = by_description(self.ov_words[key], desc)
-            if want and self.client_id() and (name or deep or urgent):
+            # „Serie (9/13)“: nur zeigen, was Trakt schon kennt – für solche Titel keine eigene Suche
+            numbered = bool(NUMBERED.search(e.get('title') or ''))
+            if want and not numbered and self.client_id() and (name or deep or urgent):
                 age = time.time() - (hit or {}).get('ts', 0)
                 if not hit or age > REFRESH or (not se and (age > REFRESH_MISS or hit.get('v') != VERSION)):
                     self._enqueue(key, (name, desc[:OVERVIEW_CHARS]), urgent)

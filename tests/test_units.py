@@ -1074,6 +1074,17 @@ class FolgeImTitel(unittest.TestCase):
                          posters.poster_key({'title': 'Die Märchenbraut (9/13)'}))
         self.assertEqual(posters.poster_key({'title': 'Die Märchenbraut (9/13)'}), 'Die Märchenbraut')
 
+    def test_episode_nur_aus_bekanntem(self):
+        s = seasons.Seasons.__new__(seasons.Seasons)  # ohne Hintergrund-Thread
+        s.client_id, s.lock, s.queue, s.ov_words, s.urgent = (lambda: 'id'), threading.Lock(), {}, {}, []
+        s.wake = threading.Event()
+        s.cache = {'die märchenbraut': {'eps': {'der zauberring': [1, 9]}, 'ts': time.time(), 'v': seasons.VERSION}}
+        e = {'title': 'Die Märchenbraut (9/13)', 'subtitle': 'Der Zauberring'}
+        self.assertEqual(s.episode(e, want=True), (1, 9))  # Trakt kennt sie schon: zeigen
+        neu = {'title': 'Pumuckl (3/26)', 'subtitle': 'Der Geburtstag'}
+        self.assertIsNone(s.episode(neu, want=True, urgent=True))
+        self.assertEqual((s.queue, s.urgent), ({}, []))  # aber nicht eigens suchen
+
 
 if __name__ == '__main__':
     unittest.main()
