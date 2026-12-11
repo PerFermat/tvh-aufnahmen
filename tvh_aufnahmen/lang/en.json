@@ -1103,5 +1103,7 @@
   "cfg.pbuf": "Buffer before playback",
   "cfg.pbuf_hint": "Applies to this device. More buffer absorbs short hiccups (stuttering); live TV then runs correspondingly later; recordings use at most 1 s.",
   "cfg.pbuf_off": "off",
-  "cfg.pbuf_msg": "Buffer: {n} s"
+  "cfg.pbuf_msg": "Buffer: {n} s",
+  "quality.WLAN-Intern": "Wi-Fi internal",
+  "quality.WLAN-Intern.info": "original size transcoded, approx. 10 Mbit/s – best quality if the original stutters (e.g. Firefox)"
 }

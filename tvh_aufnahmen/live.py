@@ -53,7 +53,7 @@ def live_channels(tvh, archive=None, upcoming=3):
 # Qualitätsstufen beim Abspielen: Name in der Oberfläche → Stream-Profil in TVHeadend.
 # „Home“ ist das unveränderte Original; die anderen rechnet TVHeadend herunter (Transcode-Profile).
 # Name und Beschreibung stehen in den Sprachdateien (quality.<profil>, quality.<profil>.info).
-QUALITIES = ['pass', 'WLAN-Extern', 'Mobil', 'Mobil-sparsam']
+QUALITIES = ['pass', 'WLAN-Intern', 'WLAN-Extern', 'Mobil', 'Mobil-sparsam']
 
 
 def qualities(tvh):

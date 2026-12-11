@@ -18,12 +18,13 @@ from .i18n import _
 from .reception import mux_name
 from .tvh import entry_info, running_recordings
 
-# Qualität → (Bildhöhe, Video-Bitrate, x264-Preset); None = Original (H.264 nur umverpacken)
+# Qualität → (Bildhöhe, Video-Bitrate, x264-Preset); None = Original (H.264 nur umverpacken), Höhe 0 = Originalgröße
 QUALITY = {'pass': None,
+           'WLAN-Intern': (0, '10000k', 'ultrafast'),  # beste Qualität umgerechnet – z. B. für Firefox (ohne B-Bilder)
            'WLAN-Extern': (720, '3000k', 'ultrafast'),
            'Mobil': (540, '1500k', 'veryfast'),
            'Mobil-sparsam': (360, '500k', 'veryfast')}
-AUDIO = {'pass': '160k', 'WLAN-Extern': '128k', 'Mobil': '96k', 'Mobil-sparsam': '64k'}
+AUDIO = {'pass': '160k', 'WLAN-Intern': '160k', 'WLAN-Extern': '128k', 'Mobil': '96k', 'Mobil-sparsam': '64k'}
 ENCODES = threading.BoundedSemaphore(2)  # der Raspberry schafft kaum mehr als eine Umrechnung gleichzeitig
 STREAMS = {'n': 0, 'lock': threading.Lock()}  # laufende Wiedergaben (cutter.py schneidet nur, wenn keine läuft)
 SUBS = os.path.expanduser('~/.cache/tvh-aufnahmen/subs')  # Untertitel je Wiedergabe (WebVTT), nur solange sie läuft
@@ -45,7 +46,7 @@ def ffmpeg_args(src, video, quality, start=0, subs=None):
         args += ['-c:v', 'copy']
     else:
         height, rate, preset = q or (576, '2500k', 'veryfast')  # Original, aber kein H.264: SD-Auflösung
-        args += ['-vf', 'yadif=0,scale=-2:%d' % height, '-c:v', 'libx264', '-preset', preset,
+        args += ['-vf', 'yadif=0' + (',scale=-2:%d' % height if height else ''), '-c:v', 'libx264', '-preset', preset,
                  '-tune', 'zerolatency', '-profile:v', 'main', '-pix_fmt', 'yuv420p',
                  '-b:v', rate, '-maxrate', rate, '-bufsize', rate, '-g', '50']
     args += ['-c:a', 'aac', '-ac', '2', '-b:a', AUDIO.get(quality, '128k'), '-f', 'mpegts', 'pipe:1']
