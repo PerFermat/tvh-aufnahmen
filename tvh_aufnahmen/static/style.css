@@ -284,8 +284,8 @@ dialog:has(.cmp){max-width:1180px}
 table.reps td{padding:7px 8px;vertical-align:middle}
 .pwrap{position:relative;margin:12px 0 0;background:#000;border-radius:12px;overflow:hidden}.pwrap video{display:block;width:100%;max-height:70vh;background:#000;object-fit:contain}
 .pwrap.zfill video{object-fit:cover}
-.pctl{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;opacity:0;transition:opacity .2s;z-index:2}
-.pbtns{display:flex;gap:6px}.pctl .zc{display:none}.pwrap.zcustom .pctl .zc{display:inline-flex}
+.pctl{position:absolute;top:8px;right:8px;left:56px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;opacity:0;transition:opacity .2s;z-index:2;pointer-events:none}.pctl>*{pointer-events:auto}
+.pbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.pctl .zc{display:none}.pwrap.zcustom .pctl .zc{display:inline-flex}
 .pzs{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;backdrop-filter:blur(4px)}
 .pzs[hidden]{display:none}.pzs input{width:min(260px,50vw);accent-color:var(--acc)}.pzs span{min-width:3.5em;text-align:right}
 .pctl .b{background:rgba(0,0,0,.55);color:#fff;border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:13px;backdrop-filter:blur(4px)}
@@ -298,7 +298,7 @@ table.reps td{padding:7px 8px;vertical-align:middle}
 .pnum{position:absolute;top:12px;left:60px;font:700 42px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none;z-index:3}
 .pwrap.isfs .posd{font-size:24px;padding:48px 40px 28px}.pwrap.isfs .posdz{font-size:19px}.pwrap.isfs .posd .prog{height:8px}.pwrap.isfs .pnum{font-size:72px;top:28px;left:90px}
 @media (hover:none){.zaphint{display:none}}
-.pchl{position:absolute;top:8px;left:8px;z-index:3;opacity:0;transition:opacity .2s;background:rgba(0,0,0,.55);color:#fff;
+.pchl[hidden]{display:none}.pchl{position:absolute;top:8px;left:8px;z-index:3;opacity:0;transition:opacity .2s;background:rgba(0,0,0,.55);color:#fff;
  border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:15px;backdrop-filter:blur(4px)}
 .pwrap:hover .pchl,.pwrap.show .pchl{opacity:1}.pwrap.isfs:not(.show) .pchl{opacity:0}@media (hover:none){.pchl{opacity:1}}
 .pchp{position:absolute;top:0;left:0;bottom:0;width:min(340px,85%);overflow-y:auto;background:rgba(0,0,0,.85);color:#fff;z-index:4;
