@@ -26,11 +26,13 @@ function evActs(e,noplay){const now=Date.now()/1000,live=!noplay&&e.start<=now&&
    `<button class="b sm" onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`}
   ${e.start>now?`<button class="b sec sm" onclick="quickRemind(${e.eventId},this)">${remLabel(e.eventId)}</button>`:''}</td>`}
 async function quickRecord(id,btn){btn.disabled=true;
- try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=`<span class="tag ok">● ${L('ar.preview_planned')}</span>`;
+ try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=btn.dataset.ico?`<span class="tag ok" title="${L(
+  'ar.preview_planned')}">●</span>`:`<span class="tag ok">● ${L('ar.preview_planned')}</span>`;
   if(r.conflict)msg(conflictText(r)+'\n'+r.conflict.titles.join(
    ', '));else msg(L('ev.quick_planned'),true)}
  catch(e){btn.disabled=false;msg(e.message)}}
-async function quickRemind(id,btn){await toggleRemind(id);btn.textContent=remLabel(id)}
+async function quickRemind(id,btn){await toggleRemind(id);if(btn.dataset.ico){btn.textContent=remIco(id);btn.title=remLabel(id)}
+ else btn.textContent=remLabel(id)}
 // Getroffene Stichwörter sichtbar als Marken (in „Alle in …“ und in der Suche; ein einzelner Favorit liefert keine)
 // Staffel/Folge, soweit bekannt (EPG oder Trakt)
 const seTag=e=>e.se?` <span class="se">S${String(e.se[0]).padStart(2,'0')} E${String(e.se[1]).padStart(2,'0')}</span>`:

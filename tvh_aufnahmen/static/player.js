@@ -170,10 +170,21 @@ async function plEpg(uuid){const box=$('#plepg');if(!box)return;const seq=++PLEP
  box.innerHTML=`<p class="muted small">${L('live.loading')}</p>`;let r;
  try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if(seq===PLEPGSEQ&&$('#plepg'))$('#plepg').innerHTML='';return}
  if(seq!==PLEPGSEQ||!$('#plepg'))return;PLEPGR=r.events;
- $('#plepg').innerHTML=PLEPGR.length?evTable(PLEPGR.slice(0,30),{noch:true,player:true,thumbs:true})+(PLEPGR.length>30?
-  `<button class="b sec" onclick="this.outerHTML=evTable(PLEPGR.slice(30),{noch:true,player:true,thumbs:true})">${L(
-   'pl.more_events')}</button>`:''):`<p class="muted">${L('live.ch_none')}</p>`;
+ $('#plepg').innerHTML=PLEPGR.length?plRows(PLEPGR.slice(0,30))+(PLEPGR.length>30?
+  `<button class="b sec" onclick="this.outerHTML=plRows(PLEPGR.slice(30))">${L('pl.more_events')}</button>`:''):
+  `<p class="muted">${L('live.ch_none')}</p>`;
  const evs=PLEPGR;evPosters(evs,()=>seq===PLEPGSEQ&&!!$('#plepg')&&PLEPGR===evs)}
+// Kompakt (höchstens zwei Zeilen): Bild, Zeit und Titel, darunter klein der Untertitel; Aufnehmen und Erinnern nur als
+// Symbol. Kein Detailfenster (es würde den Player ersetzen).
+const remIco=id=>REM.some(r=>r.eventId==id)?'🔕':'🔔';
+function plRows(evs){const days={},now=Date.now()/1000;evs.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
+ return Object.values(days).map(d=>`<h3>${esc(wday(d[0].start))}</h3><table class="plc">${d.map(e=>`<tr${e.fav?' class="fav"':''}${favTip(
+  e)}><td class="evt th"${e.poster_key?` data-pk="${esc(e.poster_key)}"`:''}>${e.poster?evThumb(e.poster):''}<div class="l1"><b>${hm(
+  e.start)}</b> ${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(e.title)}${seTag(e)}</div>${
+  e.subtitle&&e.subtitle!=e.title?`<div class="l2">${esc(e.subtitle.split('\n')[0])}</div>`:''}</td><td class="acts">${e.planned?
+  `<span class="tag ok" title="${L('ar.preview_planned')}">●</span>`:`<button class="b sm ico" data-ico="1" title="${L(
+  'ev.record')}" onclick="quickRecord(${e.eventId},this)">⏺</button>`}${e.start>now?`<button class="b sec sm ico" data-ico="1" title="${esc(
+  remLabel(e.eventId))}" onclick="quickRemind(${e.eventId},this)">${remIco(e.eventId)}</button>`:''}</td></tr>`).join('')}</table>`).join('')}
 // Umschalten im Live-Player wie am Fernseher: Kanalnummer eintippen (nach 2 s oder mit Enter, Backspace löscht,
 // Escape bricht ab) oder + / − für den nächsten / vorherigen Sender der gewählten Senderliste. Danach 5 s unten im
 // Bild: Sender, laufende Sendung und wie weit sie ist.
