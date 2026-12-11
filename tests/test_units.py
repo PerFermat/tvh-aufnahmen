@@ -674,22 +674,24 @@ class Schnittmarken(unittest.TestCase):
                 marks.clean(bad, 3600)
 
     def test_schnitt_auf_rechtes_ibild(self):
-        """Geschnitten wird zwischen linkem und rechtem I-Bild: Teile beginnen/enden am rechten I-Bild."""
+        """Teile beginnen mit dem rechten I-Bild (Beginn, Werbung endet) und enden mit dem linken (Ende, Werbung
+        beginnt) – knapp dahinter; mitten in der Datei um SNAP_AFTER verschoben (ffmpeg zählt ab dem I-Bild)."""
         orig = marks.keyframes_around
         marks.keyframes_around = lambda fn, t: {'prev': t - 0.3, 'next': t + 0.2}
         try:
-            self.assertEqual(marks.snap_parts('x', [[0, 50], [80, 120]], 120), [[0, 50.22], [80.22, 120]])
+            self.assertEqual(marks.snap_parts('x', [[0, 50], [80, 100], [110, 120]], 120),
+                             [[0, 49.71], [80.22, 99.73], [110.22, 120]])
         finally:
             marks.keyframes_around = orig
 
     def test_wiedergabe_wie_schnitt(self):
         """Der Player springt dorthin, wo geschnitten wird: Beginn/Werbung-Ende aufs rechte I-Bild (knapp dahinter),
-        Ende/Werbung-Beginn vor das rechte I-Bild; Dateianfang und -ende bleiben."""
+        Ende/Werbung-Beginn knapp hinter das linke I-Bild; Dateianfang und -ende bleiben."""
         orig = marks.keyframes_around
         marks.keyframes_around = lambda fn, t: {'prev': t - 0.3, 'next': round(t + 0.64, 2)}
         try:
             got = marks.snap_marks('x', {'start': 363.96, 'end': 1242.28, 'ads': [[600, 900], [1000, 3599.8]]}, 3600)
-            self.assertEqual(got, {'start': 364.62, 'end': 1242.92, 'ads': [[600.64, 900.66], [1000.64, 3599.8]]})
+            self.assertEqual(got, {'start': 364.62, 'end': 1242.01, 'ads': [[599.73, 900.66], [999.73, 3599.8]]})
             self.assertEqual(marks.snap_marks('x', {'start': 0.2, 'end': None, 'ads': []}, 3600),
                              {'start': 0.2, 'end': None, 'ads': []})
         finally:

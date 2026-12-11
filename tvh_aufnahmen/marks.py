@@ -81,17 +81,19 @@ class Marks:
         self.app = app
 
     def all(self):
-        """Alle Marken; fehlt bei älteren die Lage auf den I-Bildern (snap, für den Player), wird sie einmal
-        nachgetragen."""
+        """Alle Marken; fehlt bei älteren die Lage auf den I-Bildern (snap, für den Player) oder ist sie nach einer
+        älteren Regel berechnet (SNAP_VERSION), wird sie einmal nachgetragen."""
         allm = dict(self.app.cfg.get('marks') or {})
-        missing = [u for u, m in allm.items() if 'snap' not in m]
+        missing = [u for u, m in allm.items() if 'snap' not in m or m.get('snap_v') != SNAP_VERSION]
         if missing:
             for u in missing:
                 try:
                     fn = rec_file(self.app, u)['filename']
-                    allm[u] = dict(allm[u], snap=snap_marks(fn, allm[u], probe(fn)[0]))
-                except (ValueError, OSError):
-                    pass  # Aufnahme weg oder TVHeadend nicht erreichbar – beim nächsten Mal
+                    allm[u] = dict(allm[u], snap=snap_marks(fn, allm[u], probe(fn)[0]), snap_v=SNAP_VERSION)
+                except ValueError:
+                    allm[u] = dict(allm[u], snap_v=SNAP_VERSION)  # Aufnahme weg – nicht bei jedem Aufruf neu
+                except OSError:
+                    pass  # TVHeadend nicht erreichbar – beim nächsten Mal
             self.app.change(marks=allm)
         return allm
 
@@ -108,7 +110,7 @@ class Marks:
         else:
             try:
                 fn = rec_file(self.app, uuid)['filename']
-                m['snap'] = snap_marks(fn, m, duration or probe(fn)[0])
+                m['snap'], m['snap_v'] = snap_marks(fn, m, duration or probe(fn)[0]), SNAP_VERSION
             except (ValueError, OSError):
                 pass
             allm[uuid] = m
@@ -158,6 +160,9 @@ def keyframes(fn, t, base, window=8):
 
 
 SNAP_AFTER = 0.02  # s hinter dem Schlüsselbild ansetzen (weniger als ein Bild) – sonst nähme ffmpeg das davor
+END_AFTER = 0.01   # Teil-Ende knapp hinter dem linken I-Bild: es bleibt, das nächste Bild (≥ 0,02 s später) nicht
+PLAY_END_AFTER = 0.03  # Player: so lange nach dem linken I-Bild noch zeigen, dann anhalten bzw. springen
+SNAP_VERSION = 2  # 2: Ende/Werbung-Beginn nach dem linken statt vor dem rechten I-Bild
 BASES = {}  # (Datei, Änderungszeit) → Zeitstempel des Dateianfangs – ffprobe nicht bei jedem Schritt
 
 
@@ -181,28 +186,34 @@ def keyframes_around(fn, t):
 def snap_marks(fn, m, duration):
     """Die Marken so, wie geschnitten wird (siehe snap_parts) – für den Player: Beginn und Werbung-Ende auf das
     rechte I-Bild (knapp dahinter, ffmpeg setzt am Schlüsselbild an/vor der Zeit an), Ende und Werbung-Beginn
-    vor das rechte I-Bild. So zeigt die Wiedergabe mit „Bearbeitung berücksichtigen“ dasselbe wie der Schnitt."""
-    def nxt(t, after):
+    knapp hinter das linke I-Bild (es ist das letzte, das bleibt). So zeigt die Wiedergabe mit „Bearbeitung
+    berücksichtigen“ dasselbe wie der Schnitt."""
+    def at(t, first):
         if t is None:
             return None
         if t <= 0.5 or t >= duration - 0.5:
             return t
-        return round(min(keyframes_around(fn, t)['next'] + (SNAP_AFTER if after else 0), duration), 2)
-    return {'start': nxt(m.get('start'), True), 'end': nxt(m.get('end'), False),
-            'ads': [[nxt(a, False), nxt(b, True)] for a, b in m.get('ads') or []]}
+        k = keyframes_around(fn, t)
+        return round(min(k['next'] + SNAP_AFTER if first else k['prev'] + PLAY_END_AFTER, duration), 2)
+    return {'start': at(m.get('start'), True), 'end': at(m.get('end'), False),
+            'ads': [[at(a, False), at(b, True)] for a, b in m.get('ads') or []]}
 
 
 def snap_parts(fn, parts, duration):
-    """Schnittstellen auf das Schlüsselbild nach der Marke legen – so wie der Dialog es zeigt: geschnitten wird
-    zwischen dem I-Bild an/vor der Marke (links) und dem nächsten (rechts). Ein Teil beginnt also mit dem rechten
-    Bild (ffmpeg setzt beim Kopieren an dem Schlüsselbild an/vor -ss an – deshalb knapp dahinter) und endet vor
-    dem rechten Bild der Ende-Marke. Dateianfang und -ende bleiben, wie sie sind."""
+    """Schnittstellen so, wie der Dialog es zeigt (links das I-Bild an/vor der Marke, rechts das nächste):
+    - Beginn und Werbung endet: das linke Bild fällt weg, der Teil beginnt mit dem rechten (ffmpeg setzt beim
+      Kopieren an dem Schlüsselbild an/vor -ss an – deshalb knapp dahinter);
+    - Ende und Werbung beginnt: das linke Bild ist das letzte, das bleibt, das rechte fällt weg – alles dazwischen
+      auch (dort kann schon Werbung sein; schneiden lässt sich nur an I-Bildern).
+    ffmpeg zählt -t ab dem I-Bild, an dem es ansetzt (SNAP_AFTER vor a) – das Ende verschiebt sich entsprechend.
+    Dateianfang und -ende bleiben, wie sie sind."""
     out = []
     for a, b in parts:
+        shift = 0.0
         if a > 0.5:
-            a = keyframes_around(fn, a)['next'] + SNAP_AFTER
+            a, shift = keyframes_around(fn, a)['next'] + SNAP_AFTER, SNAP_AFTER
         if b < duration - 0.5:
-            b = keyframes_around(fn, b)['next'] + SNAP_AFTER
+            b = keyframes_around(fn, b)['prev'] + END_AFTER + shift
         if b - a > 0.5:
             out.append([round(a, 3), round(min(b, duration), 3)])
     return out
