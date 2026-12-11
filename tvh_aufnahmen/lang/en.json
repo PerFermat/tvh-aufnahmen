@@ -1000,7 +1000,7 @@
   "srv.marks_ad": "Invalid ad block",
   "srv.marks_overlap": "Ad blocks overlap",
   "srv.cut_failed": "The cut version could not be created",
-  "mk.selected": "Selected: ad {a} – {b}. “Ad starts” and “Ad ends” now change this block. “Ad starts” after this block: it and all blocks up to there are dropped (wrongly detected), the end is taken from the next block. “Ad ends” before this block: it and all blocks from there are dropped, the start is taken from the previous block.",
+  "mk.selected": "Selected: ad {a} – {b}. The ad buttons change this block; set outside it, the blocks up to there are dropped.",
   "mk.unselect": "Clear selection",
   "mk.pick_hint": "Click an ad block's time to change it.",
   "mk.bad_ad": "The ad must end after it starts.",

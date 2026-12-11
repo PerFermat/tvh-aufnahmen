@@ -1000,7 +1000,7 @@
   "srv.marks_ad": "Ungültiger Werbeblock",
   "srv.marks_overlap": "Werbeblöcke überschneiden sich",
   "srv.cut_failed": "Die geschnittene Fassung ließ sich nicht erzeugen",
-  "mk.selected": "Ausgewählt: Werbung {a} – {b}. „Werbung beginnt“ bzw. „Werbung endet“ ändern jetzt diesen Block. „Werbung beginnt“ hinter diesem Block: er und alle Blöcke bis dorthin fallen weg (falsch erkannt), das Ende kommt vom nächsten Block. „Werbung endet“ vor diesem Block: er und alle Blöcke ab dort fallen weg, der Beginn kommt vom vorherigen Block.",
+  "mk.selected": "Ausgewählt: Werbung {a} – {b}. Die Werbe-Knöpfe ändern diesen Block; außerhalb gesetzt, fallen die Blöcke bis dorthin weg.",
   "mk.unselect": "Auswahl aufheben",
   "mk.pick_hint": "Zum Ändern eines Werbeblocks auf seine Zeit klicken.",
   "mk.bad_ad": "Die Werbung muss enden, nachdem sie beginnt.",
