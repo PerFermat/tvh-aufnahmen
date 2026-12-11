@@ -36,10 +36,11 @@ async function chProgramme(uuid,at){const main=$('#main');let view=$('#lchv');
  if(at){chScrollTo(at);CHV.at=[at,scrollY]}  // Uhrzeit merken, solange nicht selbst gescrollt wird
  evPosters(r.events,()=>$('#lchlist')===box&&CHV&&CHV.uuid===uuid)}
 const chHead=c=>`${c.icon?`<img class="lchlogo" src="${c.icon}" alt="">`:''}<b>${c.number?c.number+' ':''}${esc(c.name)}</b>`;
-const chBar=(uuid,c)=>`<button class="b sec" onclick="chBack()">‹ ${L('live.ch_back')}</button><button class="b sec ico"
- onclick="chStep(-1)" title="${L('live.ch_prev')}">◀</button><span id="lchhead">${chHead(c)}</span><button class="b sec ico"
- onclick="chStep(1)" title="${L('live.ch_next')}">▶</button><a class="b" style="text-decoration:none" href="${playHref(uuid)}"
- data-play="${uuid}" title="${L('live.play_tip')}">${L('common.play')}</a>`;
+// Kopfzeile: links „Zurück“, in der Mitte der Sender zwischen ◀ und ▶, rechts „Abspielen“
+const chBar=(uuid,c)=>`<button class="b sec" onclick="chBack()">‹ ${L('live.ch_back')}</button><span class="lchmid"><button
+ class="b sec ico" onclick="chStep(-1)" title="${L('live.ch_prev')}">◀</button><span id="lchhead">${chHead(c)}</span><button
+ class="b sec ico" onclick="chStep(1)" title="${L('live.ch_next')}">▶</button></span><a class="b" style="text-decoration:none"
+ href="${playHref(uuid)}" data-play="${uuid}" title="${L('live.play_tip')}">${L('common.play')}</a>`;
 // Höhe des festgehaltenen Kopfs (App-Leiste, Senderkopf, Datum) – darunter beginnt der sichtbare Teil der Liste
 const chTop=()=>{const h=$('#lchv .evday>h3');return ($('#top')?$('#top').offsetHeight:0)+$('#lchv .lchbar').offsetHeight+(h?h.offsetHeight:0)};
 // Beginn der obersten sichtbaren Sendung
