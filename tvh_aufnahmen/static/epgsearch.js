@@ -42,7 +42,7 @@ const favKw=e=>e.fav?`<span class="favkws">${e.fav.map(t=>`<span class="favkw">$
 // opt.noch: ohne Sender-Spalte (Programm eines einzelnen Senders); opt.player: unter dem Live-Bild – kein Detailfenster
 // (es würde den Player ersetzen) und kein „Abspielen“ (läuft ja schon)
 function evTable(events,opt={}){const days={};events.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
- return Object.values(days).map(evs=>`<h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?
+ return Object.values(days).map(evs=>`<section class="evday"><h3>${esc(wday(evs[0].start))}</h3><table>${evs.map(e=>`<tr class="hit${e.fav?
   ' fav':''}"${opt.player?'':` onclick="if(!event.target.closest('.acts'))showEvent(${evArgs(e)})"`}${favTip(e)}>
    <td style="white-space:nowrap;width:110px"><b>${hm(e.start)}</b>–${hm(e.stop)}</td>${opt.noch?'':`<td class="evch">${e.icon?`<img class="evlogo" src="${esc(e.icon)}" alt="" loading="lazy" title="${esc(
     e.channelName||'')}">`:''}<span>${esc(e.channelName||'')}</span></td>`}
@@ -50,7 +50,7 @@ function evTable(events,opt={}){const days={};events.forEach(e=>(days[dkey(e.sta
     evThumb(e.poster):''}<b>${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(
     e.title)}</b>${seTag(e)}${favKw(e)}${e.subtitle&&e.subtitle!=e.title?`<div class="muted">${esc(e.subtitle.split('\n')[0])}</div>`:
     ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e,opt.player)}</tr>`).join(
-    '')}</table>`).join('')}
+    '')}</table></section>`).join('')}
 const evThumb=p=>`<img class="evthumb" src="${esc(p.thumb)}" alt="" loading="lazy" onerror="this.remove()">`;
 // Noch unbekannte Bilder: nur für Zeilen, die gerade zu sehen sind (± eine Bildschirmhöhe), beim Server nachfragen –
 // er sucht sie dann vorrangig; gefundene direkt in die Zeilen setzen (ohne neu zu zeichnen, Scrollstelle bleibt).

@@ -16,6 +16,8 @@ async function liveChannel(uuid){LSCROLL=scrollY;const c=(LIVE&&LIVE.channels.fi
   ${c.icon?`<img class="lchlogo" src="${c.icon}" alt="">`:''}<b>${c.number?c.number+' ':''}${esc(c.name)}</b>
   <a class="b" style="text-decoration:none" href="${playHref(uuid)}" data-play="${uuid}" title="${L('live.play_tip')}">${L(
    'common.play')}</a></div><div id="lchlist"><p class="muted">${L('live.loading')}</p></div></div>`;scrollTo(0,0);
+ // Kopf und Datum bleiben beim Scrollen stehen: das Datum unter dem Kopf, bis der nächste Tag es ablöst
+ const bar=$('#lchv .lchbar');if(bar)$('#lchv').style.setProperty('--lchb',bar.offsetHeight+'px');
  let r;try{r=await api('/api/epg-channel?uuid='+uuid)}catch(e){if($('#lchlist'))$('#lchlist').innerHTML=`<p class="alert">${esc(
   e.message)}</p>`;return}
  const box=$('#lchlist');if(!box)return;
