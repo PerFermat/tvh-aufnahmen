@@ -300,6 +300,7 @@ table.reps td{padding:7px 8px;vertical-align:middle}
 @media (hover:none){.zaphint{display:none}}
 td.lchl{cursor:pointer}td.lchl:hover img{transform:scale(1.06)}td.lchl .nologo{display:block;width:60px;text-align:center;font-size:22px;opacity:.5}
 .lchbar{align-items:center}
+main:has(#lchv){overflow:visible}  /* sonst hält „sticky“ nur innerhalb von main (eigener Scrollbereich) */
 #lchv .lchbar{position:sticky;top:var(--toph,64px);z-index:6;background:var(--solid);margin:0 -14px;padding:8px 14px}
 #lchv .evday>h3{position:sticky;top:calc(var(--toph,64px) + var(--lchb,52px));z-index:5;background:var(--solid);margin:0 -14px;padding:6px 14px}.lchbar .lchlogo{width:54px;height:34px;object-fit:contain}.lchbar b{font-size:18px;margin-right:auto}
 td.evt.th{position:relative;padding-left:58px!important}
