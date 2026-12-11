@@ -1093,5 +1093,7 @@
   "pl.more_events": "More programmes",
   "live.ch_none": "No upcoming programmes",
   "mk.pip_prev": "Previous keyframe {t} – click to jump there",
-  "mk.pip_next": "Next keyframe {t} – click to jump there"
+  "mk.pip_next": "Next keyframe {t} – click to jump there",
+  "live.ch_prev": "Previous channel (or swipe right)",
+  "live.ch_next": "Next channel (or swipe left)"
 }

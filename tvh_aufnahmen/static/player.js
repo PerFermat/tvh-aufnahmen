@@ -179,7 +179,7 @@ async function plEpg(uuid){const box=$('#plepg');if(!box)return;const seq=++PLEP
 const remIco=id=>REM.some(r=>r.eventId==id)?'🔕':'🔔';
 // details: Klick auf die Sendung öffnet die Details (Senderansicht in Live-TV – nicht im Player)
 function plRows(evs,details){const days={},now=Date.now()/1000;evs.forEach(e=>(days[dkey(e.start)]??=[]).push(e));
- return Object.values(days).map(d=>`<section class="evday"><h3>${esc(wday(d[0].start))}</h3><table class="plc">${d.map(e=>`<tr${e.fav?' class="fav"':''}${favTip(
+ return Object.values(days).map(d=>`<section class="evday"><h3>${esc(wday(d[0].start))}</h3><table class="plc">${d.map(e=>`<tr data-s="${e.start}"${e.fav?' class="fav"':''}${favTip(
   e)}${details?` onclick="if(!event.target.closest('.acts'))showEvent(${evArgs(e)})" style="cursor:pointer"`:''}><td class="evt th"${e.poster_key?` data-pk="${esc(e.poster_key)}"`:''}>${e.poster?evThumb(e.poster):''}<div class="l1"><b>${hm(
   e.start)}</b> ${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(e.title)}${seTag(e)}</div>${
   e.subtitle&&e.subtitle!=e.title?`<div class="l2">${esc(e.subtitle.split('\n')[0])}</div>`:''}</td><td class="acts">${e.planned?

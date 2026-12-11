@@ -1093,5 +1093,7 @@
   "pl.more_events": "Weitere Sendungen",
   "live.ch_none": "Keine kommenden Sendungen",
   "mk.pip_prev": "Vorheriges I-Bild {t} – Klick springt dorthin",
-  "mk.pip_next": "Nächstes I-Bild {t} – Klick springt dorthin"
+  "mk.pip_next": "Nächstes I-Bild {t} – Klick springt dorthin",
+  "live.ch_prev": "Vorheriger Sender (auch nach rechts wischen)",
+  "live.ch_next": "Nächster Sender (auch nach links wischen)"
 }
