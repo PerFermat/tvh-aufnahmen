@@ -306,7 +306,8 @@ th.chth{cursor:pointer}th.chth:hover .chh img{transform:scale(1.06)}td.lchl{curs
 main:has(#lchv){overflow:visible}  /* sonst hält „sticky“ nur innerhalb von main (eigener Scrollbereich) */
 #lchv .lchbar{position:sticky;top:var(--toph,64px);z-index:6;background:var(--solid);margin:0 -20px;padding:8px 20px}
 #lchv .evday>h3{position:sticky;top:calc(var(--toph,64px) + var(--lchb,52px));z-index:5;background:var(--solid);margin:0 -20px;padding:6px 20px}
-@media (max-width:760px){#lchv .lchbar .lchlogo{display:none}#lchv .lchbar b{font-size:15px}}
+@media (max-width:760px){#lchv .lchbar .lchlogo,#lchv .lchtxt{display:none}#lchv .lchbar b{font-size:15px}#lchv .lchbar{gap:6px}}
+#lchv .lchbar .ico{font-size:20px;line-height:1;padding:4px 12px}
 @media (max-width:760px){#lchv .lchbar,#lchv .evday>h3{margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}}.lchbar .lchlogo{width:54px;height:34px;object-fit:contain}.lchbar b{font-size:18px}.lchbar .ico{padding:6px 10px;min-width:36px;justify-content:center}
 td.evt.th{position:relative;padding-left:58px!important}
 .evthumb{position:absolute;left:4px;top:7px;width:46px;height:calc(100% - 14px);max-height:70px;object-fit:cover;border-radius:6px;background:var(--line)}
