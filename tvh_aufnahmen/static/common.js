@@ -166,6 +166,8 @@ const WD=['',...[0,1,2,3,4,5,6].map(i=>new Date(1970,0,5+i).toLocaleDateString(L
 let QUALS=null;
 async function qualities(){return QUALS||(QUALS=(await api('/api/qualities').catch(()=>({qualities:[]}))).qualities)}
 const quality=()=>store('quality')||'pass';
+// Puffer vor dem Abspielen (Sekunden, je Gerät): mehr = später, aber ruhiger bei kurzen Aussetzern (WLAN, Dekodieren)
+const pbuf=()=>{const v=store('pbuf');return v==null||v===''?3:+v};
 const playHref=uuid=>`/api/channel-playlist?uuid=${uuid}`+(quality()!='pass'?'&profile='+encodeURIComponent(quality()):'');
 
 const days=w=>!w||!w.length||w.length==7?L('common.daily'):w.map(d=>WD[d]).join(', ');

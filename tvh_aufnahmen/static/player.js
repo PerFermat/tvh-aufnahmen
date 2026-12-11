@@ -25,15 +25,22 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[data-play],a[d
  if(!a||playerMode()!='intern'||!canPlayInline())return;
  e.preventDefault();a.dataset.play?playLive(a.dataset.play):playRec(a.dataset.playrec)});
 
-function stopPlayer(){clearInterval(PTIMER);clearTimeout(PSUBT);if(PLAYER){try{PLAYER.pause();PLAYER.unload();
+let PWAIT=null;
+function stopPlayer(){clearInterval(PTIMER);clearTimeout(PSUBT);clearTimeout(PWAIT);if(PLAYER){try{PLAYER.pause();PLAYER.unload();
  PLAYER.detachMediaElement();PLAYER.destroy()}catch(e){}PLAYER=null}}
 function startPlayer(url,restart){stopPlayer();const v=$('#pv');let sid=null;
  if(subsOn()){sid=Math.random().toString(36).slice(2,12);url+='&sid='+sid}
  subsTrack();url=new URL(url,location.href).href;  // der Worker braucht eine volle Adresse
  PLAYER=mpegts.createPlayer({type:'mpegts',isLive:true,url},{enableWorker:true,lazyLoad:false,liveBufferLatencyChasing:false});
- PLAYER.attachMediaElement(v);PLAYER.load();
+ v.autoplay=false;PLAYER.attachMediaElement(v);PLAYER.load();
  PLAYER.on(mpegts.Events.ERROR,(t,d)=>{$('#pmsg').textContent=L('pl.aborted',{err:t+(d?': '+d:'')})});
- v.play().catch(err=>{if(POPUP&&err&&err.name=='NotAllowedError'&&!v.muted)return popupMutedStart(v);$('#pmsg').textContent=L('pl.tap')});
+ // erst abspielen, wenn pbuf() Sekunden im Puffer sind (höchstens 10 s warten) – fängt kurze Aussetzer ab
+ const go=()=>v.play().catch(err=>{if(POPUP&&err&&err.name=='NotAllowedError'&&!v.muted)return popupMutedStart(v);
+  $('#pmsg').textContent=L('pl.tap')}),t0=Date.now();
+ const want=url.includes('/api/play-rec')?Math.min(pbuf(),1):pbuf();  // Aufnahmen: Datei stockt nicht, Spulen soll flott bleiben
+ const wait=()=>{if(PLAYER===null||$('#pv')!==v)return;const b=v.buffered,ahead=b.length?b.end(b.length-1)-v.currentTime:0;
+  if(ahead>=want||Date.now()-t0>10000)go();else PWAIT=setTimeout(wait,150)};
+ if(want>0)wait();else go();
  PLAYER._restart=restart;if(sid)PSUBT=setTimeout(()=>pollSubs(sid),3000)}
 // Qualität nur für diese Wiedergabe (PQ); beim Schließen gilt wieder die gemerkte aus den Einstellungen
 let PQ=null;

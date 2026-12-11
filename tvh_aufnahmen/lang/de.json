@@ -1099,5 +1099,9 @@
   "fav.exclude": "Ausschließen",
   "fav.exclude_ph": "z. B. Tatort, Polizeiruf",
   "fav.exclude_tip": "Sendungen mit einem dieser Begriffe zählen nicht (durch Komma getrennt, gesucht wie der Suchtext)",
-  "fav.excl_desc": "ohne: {t}"
+  "fav.excl_desc": "ohne: {t}",
+  "cfg.pbuf": "Puffer vor dem Abspielen",
+  "cfg.pbuf_hint": "Gilt für dieses Gerät. Mehr Puffer fängt kurze Aussetzer ab (Ruckeln), Live-TV läuft dann entsprechend später; bei Aufnahmen höchstens 1 s.",
+  "cfg.pbuf_off": "aus",
+  "cfg.pbuf_msg": "Puffer: {n} s"
 }

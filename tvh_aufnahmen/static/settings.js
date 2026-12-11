@@ -74,7 +74,10 @@ function authPw(u){const pw=prompt(L('auth.pw_prompt',{u}));if(pw)authDo({action
 function authDel(u){if(confirm(L('auth.del_confirm',{u})))authDo({action:'delete',name:u})}
 // Qualität beim Abspielen – gilt nur für dieses Gerät (Handy z. B. „Mobil“, PC „Home“)
 async function renderQuality(){const q=await qualities();if(cur!='config'||!$('#qualitycfg'))return;
- if(q.length<2){$('#qualitycfg').innerHTML='';return}
+ const buf=`<h3>${L('cfg.pbuf')}</h3><p class="muted">${L('cfg.pbuf_hint')}</p><div class="ed"><label>${L(
+  'cfg.pbuf')}<select onchange="store('pbuf',this.value);msg(L('cfg.pbuf_msg',{n:this.value}),true)">${[0,1,2,3,5,8].map(n=>
+  `<option value="${n}" ${n==pbuf()?'selected':''}>${n?n+' s':L('cfg.pbuf_off')}</option>`).join('')}</select></label></div>`;
+ if(q.length<2){$('#qualitycfg').innerHTML=buf;return}
  $('#qualitycfg').innerHTML=`<h3>${L('cfg.player')}</h3>
  <div class="ed" style="margin-bottom:12px">
   <label class="chk wide"><input type="radio" name="player" value="intern" ${playerMode()=='intern'?'checked':
@@ -89,7 +92,7 @@ async function renderQuality(){const q=await qualities();if(cur!='config'||!$('#
  <div class="ed">${q.map(x=>`<label class="chk wide"><input type="radio" name="quality" value="${esc(
   x.profile)}" ${x.profile==quality()?'checked':
   ''} onchange="store('quality',this.value);msg(L('cfg.quality_msg',{q:this.dataset.n}),true)" data-n="${esc(
-  x.name)}"> <b>${esc(x.name)}</b>&nbsp;<span class="muted">– ${esc(x.info)}</span></label>`).join('')}</div>`}
+  x.name)}"> <b>${esc(x.name)}</b>&nbsp;<span class="muted">– ${esc(x.info)}</span></label>`).join('')}</div>${buf}`}
 // Benachrichtigungen aufs Handy über ntfy (App „ntfy“, kostenlos, ohne Konto)
 async function renderNotify(){let j;try{j=await api('/api/jobs')}catch(e){return}if(cur!='config'||!$('#notifycfg'))return;const n=j.notify;
  $('#notifycfg').innerHTML=`<h3>${L('cfg.notify')}</h3>

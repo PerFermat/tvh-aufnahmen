@@ -1099,5 +1099,9 @@
   "fav.exclude": "Exclude",
   "fav.exclude_ph": "e.g. Tatort, Polizeiruf",
   "fav.exclude_tip": "Programmes containing one of these terms do not count (comma-separated, matched like the search text)",
-  "fav.excl_desc": "without: {t}"
+  "fav.excl_desc": "without: {t}",
+  "cfg.pbuf": "Buffer before playback",
+  "cfg.pbuf_hint": "Applies to this device. More buffer absorbs short hiccups (stuttering); live TV then runs correspondingly later; recordings use at most 1 s.",
+  "cfg.pbuf_off": "off",
+  "cfg.pbuf_msg": "Buffer: {n} s"
 }
