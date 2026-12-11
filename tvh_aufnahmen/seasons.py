@@ -15,7 +15,7 @@ import threading
 import time
 import urllib.error
 
-from .epg_archive import norm_title
+from .epg_archive import base_title, norm_title
 from .posters import TraktKeyError, trakt_get
 
 PATH = os.path.expanduser('~/.cache/tvh-aufnahmen/seasons.json')
@@ -30,18 +30,12 @@ CANDIDATES = 3            # so viele Suchtreffer bei Trakt probieren, bis die Ep
 EXPLICIT = (re.compile(r'\bS(\d{1,2})\s*/?\s*E(\d{1,3})\b', re.I),
             re.compile(r'\bStaffel\s*(\d{1,2}),?\s*(?:Folge|Episode)\s*(\d{1,3})\b', re.I),
             re.compile(r'\b(\d{1,2})\.\s*Staffel,?\s*(?:Folge|Episode)\s*(\d{1,3})\b', re.I))
-TITLE_EXTRA = re.compile(r'\s*\((?:S\d{1,2}\s*/?\s*E\d{1,3}|Wh\.?|\d{1,4})\)\s*$', re.I)
 GENRE_LINE = re.compile(r'^[^,]{2,40}, [^,]{1,30} (19|20)\d\d\b')  # „Komödie, USA 1962“ ist kein Episodentitel
 
 
 def series_title(title):
-    """Serientitel ohne Zusätze wie „(S02/E07)“, „(Wh.)“ oder „(1151)“ – normiert."""
-    t = title or ''
-    while True:
-        s = TITLE_EXTRA.sub('', t)
-        if s == t:
-            return norm_title(t)
-        t = s
+    """Serientitel ohne Zusätze wie „(S02/E07)“, „(9/13)“, „(Wh.)“ oder „(1151)“ – normiert."""
+    return norm_title(base_title(title))
 
 
 def episode_name(e):

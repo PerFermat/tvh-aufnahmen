@@ -23,6 +23,21 @@ FIELDS = ('eventId', 'channelUuid', 'channelName', 'title', 'subtitle', 'summary
           'hd', 'subtitled', 'widescreen', 'audiodesc', 'episodeOnscreen', 'genre', 'ageRating', 'starRating')
 
 
+# Zusätze am Ende des Titels, die nicht zum Namen der Sendung gehören: „(S02/E07)“, „(9/13)“ (Folge 9 von 13),
+# „(1151)“, „(Wh.)“
+TITLE_EXTRA = re.compile(r'\s*\((?:S\d{1,2}\s*/?\s*E\d{1,3}|\d{1,3}\s*/\s*\d{1,3}|Wh\.?|\d{1,4})\)\s*$', re.I)
+
+
+def base_title(title):
+    """Titel ohne Folgen-Zusätze (TITLE_EXTRA) – für Bild- und Episodensuche: alle Folgen teilen sich einen Eintrag."""
+    t = (title or '').strip()
+    while True:
+        s = TITLE_EXTRA.sub('', t)
+        if s == t:
+            return t
+        t = s
+
+
 def norm_title(s):
     """Titel vergleichbar machen: klein, Satzzeichen weg, Leerraum zusammengefasst (auch für epg und posters)."""
     return re.sub(r'\s+', ' ', re.sub(r'[^\w ]+', ' ', (s or '').lower())).strip()

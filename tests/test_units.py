@@ -1065,5 +1065,15 @@ class FavoritenSenderliste(unittest.TestCase):
         self.assertEqual([e['eventId'] for e in fav.matches(items[0])], [1, 2])
 
 
+class FolgeImTitel(unittest.TestCase):
+    """„Die Märchenbraut (9/13)“: Folgennummer im Titel – Bild- und Episodensuche nehmen den Serientitel."""
+    def test_serientitel(self):
+        self.assertEqual(seasons.series_title('Die Märchenbraut (9/13)'), 'die märchenbraut')
+        self.assertEqual(seasons.series_title('Hauptstadtrevier (S02/E07) (Wh.)'), 'hauptstadtrevier')
+        self.assertEqual(posters.poster_key({'title': 'Die Märchenbraut (10/13)'}),
+                         posters.poster_key({'title': 'Die Märchenbraut (9/13)'}))
+        self.assertEqual(posters.poster_key({'title': 'Die Märchenbraut (9/13)'}), 'Die Märchenbraut')
+
+
 if __name__ == '__main__':
     unittest.main()

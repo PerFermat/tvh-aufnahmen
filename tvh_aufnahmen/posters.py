@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .epg_archive import norm_title
+from .epg_archive import base_title, norm_title
 from . import __version__
 
 MIN_DURATION = 80 * 60  # in der Programmübersicht nur für lange Sendungen
@@ -316,7 +316,7 @@ class Posters:
 def poster_key(e):
     """Schlüssel für die Bildsuche: Titel, bei Filmen mit Jahr aus „Genre, Land Jahr“ im EPG."""
     m = EPG_YEAR.search((e.get('subtitle') or '') + '\n' + (e.get('description') or ''))
-    return e['title'] + ('|' + m.group(1) if m else '')
+    return base_title(e['title']) + ('|' + m.group(1) if m else '')  # „Serie (9/13)“ und „(10/13)“: ein Bild
 
 
 def attach(posters, events, min_duration=MIN_DURATION, urgent=False):
