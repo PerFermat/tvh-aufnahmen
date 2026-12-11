@@ -68,7 +68,17 @@ function pGestures(w){let g=null;
   if(e.cancelable)e.preventDefault();const d=-dy/(g.len*.8),v=$('#pv');
   if(g.vol){const x=Math.max(0,Math.min(1,g.start+d));v.volume=x;v.muted=x==0;pGest('🔊',x)}
   else{PBR=Math.max(.2,Math.min(2,g.start+d*1.5));v.style.filter=PBR==1?'':`brightness(${PBR})`;pGest('☀',PBR/2)}},{passive:false});
- w.addEventListener('touchend',()=>{if(g&&g.on)setTimeout(()=>{const o=$('#pgest');if(o)o.classList.remove('on')},700);g=null})}
+ w.addEventListener('touchend',e=>{if(g&&g.on){if(e.cancelable)e.preventDefault();  // kein Klick danach (sonst Pause)
+  setTimeout(()=>{const o=$('#pgest');if(o)o.classList.remove('on')},700)}g=null},{passive:false});
+ // Pause nur bei einem Tipp/Klick in die Bildmitte; sonst nur die Knöpfe zeigen. Die Leiste des Browsers unten
+ // (Abspielen, Zeitleiste) bleibt bedienbar. Doppelklick (Vollbild) löst keine Pause aus.
+ let tap=null;
+ w.addEventListener('click',e=>{const v=$('#pv');if(e.target!==v)return;const b=w.getBoundingClientRect();
+  if(v.controls&&e.clientY>b.bottom-56)return;
+  e.preventDefault();e.stopPropagation();clearTimeout(tap);pControls();
+  const cx=(e.clientX-b.left)/b.width,cy=(e.clientY-b.top)/b.height;
+  if(Math.abs(cx-.5)<.2&&Math.abs(cy-.5)<.2)tap=setTimeout(pPlay,250)},true);
+ w.addEventListener('dblclick',()=>clearTimeout(tap),true)}
 function pGest(icon,frac){const w=$('#pwrap');if(!w)return;let o=$('#pgest');
  if(!o){o=document.createElement('div');o.id='pgest';o.className='pgest';w.append(o)}
  const pct=icon=='☀'?Math.round(PBR*100):Math.round(frac*100);
