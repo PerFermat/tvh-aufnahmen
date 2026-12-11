@@ -310,7 +310,7 @@ td.evt.th{position:relative;padding-left:58px!important}
 .plc td.acts{width:84px;text-align:right;white-space:nowrap}.plc .b.ico{padding:4px 7px;min-width:34px;justify-content:center}
 .plc tr.fav td.evt{box-shadow:inset 3px 0 0 var(--fc,#f59e0b)}
 /* Handy hochkant: das Bild bleibt oben stehen, während man durch die Sendungen scrollt */
-@media (max-width:760px){dialog:has(.plepg) .pwrap:not(.isfs){position:sticky;top:0;z-index:5}}
+@media (max-width:760px){dialog:has(.plepg) .pwrap:not(.isfs){position:sticky;top:-18px;z-index:5}}
 .pgest{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);min-width:150px;padding:12px 16px;border-radius:12px;
  background:rgba(0,0,0,.7);color:#fff;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;z-index:4}
 .pgest.on{opacity:1}.pgest b{display:block;font-size:20px;margin-bottom:8px}
