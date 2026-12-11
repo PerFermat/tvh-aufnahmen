@@ -508,3 +508,6 @@ td.evch{width:190px}td.evch .evlogo{width:40px;height:24px;object-fit:contain;ve
 .posd:not(.on),.pgest:not(.on){visibility:hidden}
 .pwrap:not(:hover):not(.show) .pctl,.pwrap:not(:hover):not(.show) .pchl{visibility:hidden}
 @media (hover:none){.pwrap:not(.show) .pctl,.pwrap:not(.show) .pchl{visibility:visible}}
+/* ☰ bleibt über der offenen Senderliste stehen – ein Druck schließt sie ohne umzuschalten */
+.pchl{z-index:5}.pwrap:has(#pchp) .pchl{visibility:visible;opacity:1}
+.pchp{padding-top:46px}
