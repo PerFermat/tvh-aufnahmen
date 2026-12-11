@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 
+from . import keyindex
 from .ads import probe
 from .files import file_exists
 from .i18n import _
@@ -134,23 +135,12 @@ def part_cmd(fn, a, b, offset, nice=10):
             '-f', 'mpegts', 'pipe:1']
 
 
-def frame(fn, t, out, before=False):
-    """Standbild der Aufnahme bei Sekunde t (für das Setzen der Marken), 640 Pixel breit. before: das letzte Bild
-    vor t (ab einer halben Sekunde davor dekodiert, nur das letzte Bild bleibt)."""
-    if before and t > 0.05:
-        s = max(0.0, t - 0.5)
-        cmd = ['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % s, '-i', fn, '-t', '%.3f' % (t - s - 0.001),
-               '-vf', 'yadif,scale=640:-2', '-q:v', '4', '-update', '1', out]
-    else:
-        cmd = ['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % max(0.0, t), '-i', fn, '-frames:v', '1',
-               '-vf', 'yadif,scale=640:-2', '-q:v', '4', out]
-    r = subprocess.run(cmd, capture_output=True, timeout=30)
-    return out if r.returncode == 0 and os.path.getsize(out) else None
-
-
 def keyframes(fn, t, base, window=8):
     """Zeiten der Schlüsselbilder (I-Bilder) um t herum, Sekunden ab Dateianfang. base: Zeitstempel des
-    Dateianfangs (probe). Nur ein kurzes Stück der Datei wird gelesen."""
+    Dateianfangs (probe). Aus dem I-Bild-Verzeichnis (keyindex), sonst wird ein kurzes Stück der Datei gelesen."""
+    idx = keyindex.INDEX.load(fn) if keyindex.INDEX else None
+    if idx is not None:
+        return keyindex.window(idx, t, window)
     try:
         out = subprocess.run(['ffprobe', '-v', 'quiet', '-select_streams', 'v:0', '-read_intervals',
                               '%.3f%%+%d' % (max(0.0, base + t - window), 2 * window),
@@ -192,6 +182,7 @@ def first_key(keys, t):
 def keyframes_around(fn, t):
     """Schlüsselbild an/vor t, das nächste danach (für die Sprungknöpfe) und „cut“: das I-Bild, an dem bei einer
     Marke hier geschnitten wird (links im Dialog das Bild davor, rechts dieses)."""
+    keyindex.build_async(fn)  # fehlt das I-Bild-Verzeichnis noch (ältere Aufnahme), im Hintergrund anlegen
     keys = keyframes(fn, t, file_base(fn))
     prev = [k for k in keys if k <= t + 0.02]
     nxt = [k for k in keys if k > t + 0.02]

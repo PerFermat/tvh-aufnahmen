@@ -16,6 +16,7 @@ import subprocess
 import threading
 import time
 
+from . import keyindex
 from .ads import probe
 from .files import file_exists
 from .i18n import _
@@ -318,6 +319,7 @@ class Cutter:
             if dst != fn and os.path.exists(fn):
                 os.remove(fn)  # erst jetzt: der Eintrag zeigt auf die neue Datei, behalten ist per Link
             self.after(uuid)
+        keyindex.build_async(dst)  # I-Bild-Verzeichnis für die geschnittene Datei
         res = {'ok': True, 'saved': rec['size'] - os.path.getsize(dst), 'kept': rec['want']}
         if rec.get('new'):
             res['uuid'] = rec['new']

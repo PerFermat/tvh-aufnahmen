@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, auth, channels, cutter, epg, favorites, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -1108,6 +1108,44 @@ class FolgeImTitel(unittest.TestCase):
         neu = {'title': 'Pumuckl (3/26)', 'subtitle': 'Der Geburtstag'}
         self.assertIsNone(s.episode(neu, want=True, urgent=True))
         self.assertEqual((s.queue, s.urgent), ({}, []))  # aber nicht eigens suchen
+
+
+class StandbilderVoraus(unittest.TestCase):
+    """Schnittmarken-Dialog: I-Bild-Verzeichnis und Vorausberechnung der Bilder für die Knöpfe."""
+    KEYS = [round(i * 0.64, 2) for i in range(2000)]  # I-Bilder alle 0,64 s
+
+    def test_reihenfolge(self):
+        o = frames.order_steps('+60')
+        self.assertEqual(o[:5], [(60, 1), ('k', 1), ('k', -1), (1, 1), (1, -1)])
+        self.assertEqual(frames.order_steps('-5')[:3], [(5, -1), ('k', -1), ('k', 1)])
+        self.assertEqual(frames.order_steps('k+')[:2], [('k', 1), ('k', -1)])
+        self.assertEqual(len(frames.order_steps(None)), 2 * len(frames.STEPS))
+
+    def test_ziele_wie_im_browser(self):
+        k = self.KEYS
+        self.assertEqual(frames.snap_target(k, 64.0, 60), 124.16)   # nächstgelegenes I-Bild zu 124,0
+        self.assertEqual(frames.snap_target(k, 64.0, 1), 65.28)    # 65,0 → 65,28 (näher als 64,64)
+        wide = [0.0, 10.0, 20.0]                                    # großer Abstand: trotzdem weiter
+        self.assertEqual(frames.snap_target(wide, 10.0, 1), 20.0)
+        self.assertEqual(frames.snap_target(wide, 10.0, -1), 0.0)
+        t = frames.targets(k, 64.0, 'k+')
+        self.assertEqual(t[:3], [64.64, 63.36, 65.28])  # I-Bild vor, zurück, dann +1 s
+        self.assertEqual(frames.images_for(k, 64.64), [(64.64, True), (64.64, False), (64.0, False), (65.28, False)])
+
+    def test_verzeichnis(self):
+        with tempfile.TemporaryDirectory() as d:
+            fn = os.path.join(d, 'a.ts')
+            with open(fn, 'wb') as f:
+                f.write(b'x' * 100)
+            idx = keyindex.KeyIndex.__new__(keyindex.KeyIndex)
+            idx.folder, idx.lock, idx.mem, idx.busy, idx.queue = d, threading.Lock(), {}, set(), []
+            with open(idx.file(fn), 'w') as f:
+                json.dump({'stamp': keyindex.stamp(fn), 'keys': self.KEYS}, f)
+            keys = idx.load(fn)
+            self.assertEqual(keyindex.window(keys, 10.0, 1), [9.6, 10.24, 10.88])
+            with open(fn, 'ab') as f:  # Datei verändert (geschnitten/ersetzt): Verzeichnis gilt nicht mehr
+                f.write(b'y')
+            self.assertIsNone(idx.load(fn))
 
 
 if __name__ == '__main__':

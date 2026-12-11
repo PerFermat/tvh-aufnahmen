@@ -116,7 +116,9 @@ function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(
 // Sprünge, Schieber (beim Loslassen) und Anhalten landen auf dem nächstgelegenen I-Bild – nur dort lässt sich ohne
 // Neukodieren schneiden. how: 'slide' = Schieber wird gezogen (noch nicht einrasten), 'exact' = genau dorthin
 // (gesetzte Marken in der Liste, Öffnen)
-function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;
+// MK.last: letzte Eingabe (Sprung in Sekunden mit Vorzeichen bzw. „k+“/„k-“) – der Server berechnet danach die Bilder
+// für die nächsten Knöpfe voraus (frames.py)
+function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;if(!how)MK.last=String(Math.round(t-from));
  MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*100)/100));$('#mktime').textContent=hms(MK.t);
  if(how!='slide')$('#mkseek').value=MK.t;
  if(how)return mkFrame();
@@ -134,7 +136,7 @@ async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
  $('#mkseek').value=MK.t;mkFrame()}
 // Zum vorherigen/nächsten Schlüsselbild (I-Bild) – die kleinste sinnvolle Schrittweite: Der Download schneidet
 // ohne Neukodieren genau dort
-async function mkKey(dir){if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
+async function mkKey(dir){MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
 function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
@@ -143,7 +145,7 @@ function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact'
 const mkClock=t=>hms(t)+'.'+String(Math.round(t%1*100)).padStart(2,'0');
 async function mkFrame(){const a=$('#mkimgA'),b=$('#mkimgB');if(!a||!MK||MKIMG.busy||MKIMG.shown===MK.t+MK.uuid)return;
  MKIMG.busy=true;const want=MK.t+MK.uuid,t=MK.t;$('#mkload').textContent=L('common.loading');
- let k={cut:t};try{k=await api(`/api/rec-keyframes?uuid=${MK.uuid}&t=${t}`)}catch(e){}
+ let k={cut:t};try{k=await api(`/api/rec-keyframes?uuid=${MK.uuid}&t=${t}&last=${encodeURIComponent(MK.last||'')}`)}catch(e){}
  const c=k.cut??t,one=(img,q)=>new Promise(r=>{if(!img)return r();img.onload=img.onerror=r;img.src=`/api/rec-frame?uuid=${MK.uuid}&t=${c}${q}`});
  // Bild im Bild: ein I-Bild weiter links bzw. rechts – Klick springt dorthin
  const pip=(id,tt,key)=>{const p=$(id);if(!p)return Promise.resolve();p.hidden=tt==null;if(tt==null)return Promise.resolve();

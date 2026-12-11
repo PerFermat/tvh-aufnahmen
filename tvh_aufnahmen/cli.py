@@ -4,7 +4,7 @@ import os
 import socket
 from http.server import ThreadingHTTPServer
 
-from . import __version__, i18n
+from . import __version__, i18n, keyindex
 from .ads import Ads
 from .auth import Auth
 from .config import App, find_tvhconf, load_config
@@ -13,6 +13,7 @@ from .favorites import Favorites
 from .i18n import _
 from .jobs import Jobs
 from .cutter import Cutter
+from .frames import Frames
 from .marks import Marks
 from .posters import Posters
 from .seasons import Seasons
@@ -84,6 +85,8 @@ def main():
     app.reception = Reception()
     app.ads = Ads(app)
     app.marks = Marks(app)
+    keyindex.INDEX = keyindex.KeyIndex()  # I-Bild-Verzeichnisse (Schnittmarken-Dialog, Schneiden)
+    app.frames = Frames(app)  # Standbilder des Schnittmarken-Dialogs: Zwischenspeicher, Vorausberechnung
     app.events = TvhEvents(app)
     app.events.on_dvr_change(lambda: setattr(app.ads, 'idle_since', 0))  # Werbeerkennung: neue Arbeit?
     app.cutter = Cutter(app)

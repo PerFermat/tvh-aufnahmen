@@ -284,6 +284,8 @@ class Ads:
         with open(os.path.join(DIR, uuid + '.json'), 'w') as f:
             json.dump(res, f)
         shutil.rmtree(work, ignore_errors=True)
+        from . import keyindex  # zusammen mit der Werbesuche: I-Bild-Verzeichnis für den Schnittmarken-Dialog
+        keyindex.build_async(fn)
         with self.lock:
             self.results[uuid] = res
             if self.current == uuid:

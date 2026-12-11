@@ -3,7 +3,6 @@ import gzip
 import json
 import os
 import re
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -17,8 +16,7 @@ from .epg import check_uuid, epg_channel, epg_day, epg_marks, epg_search, event_
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import (download_names, frame, keyframes_around, marks_info, rec_file, safe_name,
-                    step_keyframe)
+from .marks import download_names, keyframes_around, marks_info, rec_file, safe_name, step_keyframe
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -99,8 +97,7 @@ def make_handler(app):
         '/api/cut-status': lambda h, q: app.cutter.status(),
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1'),
-        '/api/rec-keyframes': lambda h, q: keyframes_around(rec_file(app, q['uuid'])['filename'],
-                                                            float(q.get('t') or 0)),
+        '/api/rec-keyframes': lambda h, q: h.rec_keyframes(q['uuid'], float(q.get('t') or 0), q.get('last')),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
         '/api/playlist': lambda h, q: h.playlist(q['uuid']),
@@ -367,11 +364,27 @@ def make_handler(app):
             self.send_jpeg(thumbnail(entry_info(app.tvh, uuid).get('filename'), size), 604800)
 
         def rec_frame(self, uuid, t, before=False):
+            """Standbild für den Schnittmarken-Dialog – meist schon vorausberechnet (frames.py); für dieselbe Datei
+            und Zeit ändert es sich nicht, der Browser darf es behalten."""
             fn = entry_info(app.tvh, uuid).get('filename')
             if not file_exists(fn):
                 raise ValueError(_('srv.file_not_found'))
-            with tempfile.TemporaryDirectory() as d:
-                self.send_jpeg(frame(fn, t, os.path.join(d, 'f.jpg'), before), 0)
+            data = app.frames.get(fn, t, before)
+            if not data:
+                return self.send(404, {'error': _('srv.no_thumb')})
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'private, max-age=3600')
+            self.end_headers()
+            self.wfile.write(data)
+
+        def rec_keyframes(self, uuid, t, last):
+            """I-Bilder um die Position; danach die Bilder für die Knöpfe vorausberechnen (neu priorisiert)."""
+            fn = rec_file(app, uuid)['filename']
+            res = keyframes_around(fn, t)
+            app.frames.plan(fn, res.get('cut', t), last)
+            return res
 
         def snap(self, kind, uuid):
             self.send_jpeg(snapshot(app.tvh, kind, uuid), 0)
