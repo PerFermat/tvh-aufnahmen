@@ -33,7 +33,7 @@ FAV_KIND = 'tvh-aufnahmen-favorites'
 COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
 KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
 ITEM_KEYS = ('cat', 'term', 'regex', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
-             'maxduration', 'notify', 'season_from')
+             'maxduration', 'notify', 'season_from', 'exclude')
 
 
 def _text(value):
@@ -52,6 +52,22 @@ def compile_term(item):
     if item.get('regex'):
         return re.compile(term, re.I)
     return re.compile(r'(?<!\w)' + re.escape(term) + r'(?!\w)', re.I)
+
+
+def compile_excludes(item, strict=False):
+    """Ausschluss-Begriffe eines Favoriten (durch Komma getrennt), jeder wie der Suchtext: ganzes Wort oder – mit
+    „regex“ – regulärer Ausdruck. strict: ungültiger Ausdruck → re.error (beim Speichern), sonst übergangen."""
+    out = []
+    for part in str(item.get('exclude') or '').split(','):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            out.append(compile_term({'term': part, 'regex': item.get('regex')}))
+        except re.error:
+            if strict:
+                raise
+    return out
 
 
 class Favorites:
@@ -290,10 +306,12 @@ class Favorites:
             return lambda e: False
         ok = event_filter(item, chans)
         full = item.get('fulltext', True)
+        excl = compile_excludes(item)  # z. B. Schauspieler-Favorit ohne bestimmte Serien
 
         def match(e):
             t = (texts or {}).get(e.get('eventId')) or self.text_of(e)
-            return bool(rx.search(t[1] if full else t[0])) and ok(e)
+            text = t[1] if full else t[0]
+            return bool(rx.search(text)) and not any(x.search(text) for x in excl) and ok(e)
         return match
 
     @staticmethod
@@ -499,6 +517,8 @@ class Favorites:
             raise ValueError(_('srv.fav_cat_missing'))
         if 'fulltext' in f:
             out['fulltext'] = f['fulltext'] is not False
+        if 'exclude' in f:
+            out['exclude'] = ', '.join(p.strip() for p in str(f['exclude'] or '').split(',') if p.strip())[:500]
         if 'notify' in f:
             out['notify'] = bool(f['notify'])
         if 'season_from' in f:
@@ -524,11 +544,12 @@ class Favorites:
         item['regex'] = bool(item['regex'])
         if len(item['term']) < 2 or len(item['term']) > (200 if item['regex'] else 80):
             raise ValueError(_('srv.fav_term'))
+        item = self.clean_fields(item, d['cats'])
         try:
             compile_term(item)
+            compile_excludes(item, strict=True)
         except re.error as e:
             raise ValueError(_('srv.fav_regex', err=e)) from None
-        item = self.clean_fields(item, d['cats'])
         old = next((i for i in d['items'] if i['id'] == req.get('id')), None)
         if old:
             old.update(item)
@@ -549,6 +570,12 @@ class Favorites:
             f.setdefault('tag', '')
         f = self.clean_fields(f, d['cats'])
         ids = set(ids or [])
+        for it in d['items']:  # Ausschluss als Regex: je Favorit prüfen (Regex-Modus ist je Favorit verschieden)
+            if it['id'] in ids and 'exclude' in f:
+                try:
+                    compile_excludes(dict(it, exclude=f['exclude']), strict=True)
+                except re.error as e:
+                    raise ValueError(_('srv.fav_regex', err=e)) from None
         n = 0
         for it in d['items']:
             if it['id'] in ids:

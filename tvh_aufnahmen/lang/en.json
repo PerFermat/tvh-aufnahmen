@@ -1095,5 +1095,9 @@
   "mk.pip_prev": "Previous keyframe {t} – click to jump there",
   "mk.pip_next": "Next keyframe {t} – click to jump there",
   "live.ch_prev": "Previous channel (or swipe right)",
-  "live.ch_next": "Next channel (or swipe left)"
+  "live.ch_next": "Next channel (or swipe left)",
+  "fav.exclude": "Exclude",
+  "fav.exclude_ph": "e.g. Tatort, Polizeiruf",
+  "fav.exclude_tip": "Programmes containing one of these terms do not count (comma-separated, matched like the search text)",
+  "fav.excl_desc": "without: {t}"
 }

@@ -1159,5 +1159,27 @@ class StandbilderVoraus(unittest.TestCase):
             self.assertIsNone(idx.load(fn))
 
 
+class FavoritAusschluss(unittest.TestCase):
+    """Ausschluss-Begriffe: Sendungen mit einem davon zählen nicht (wie der Suchtext: Wort oder Regex)."""
+    def match(self, item, title, desc=''):
+        fav = favorites.Favorites.__new__(favorites.Favorites)
+        e = {'eventId': 1, 'title': title, 'description': desc, 'channelUuid': 'c', 'start': 0, 'stop': 3600}
+        return fav.matcher(dict({'fulltext': True}, **item), [])(e)
+
+    def test_ausschluss(self):
+        it = {'term': 'Tom Hanks', 'exclude': 'Forrest Gump, Cast Away'}
+        self.assertTrue(self.match(it, 'Philadelphia', 'Mit Tom Hanks'))
+        self.assertFalse(self.match(it, 'Forrest Gump', 'Mit Tom Hanks'))
+        self.assertFalse(self.match(it, 'Cast Away – Verschollen', 'Mit Tom Hanks'))
+        self.assertTrue(self.match({'term': 'Tom Hanks', 'exclude': ''}, 'Forrest Gump', 'Mit Tom Hanks'))
+
+    def test_regex(self):
+        it = {'term': 'Hanks', 'regex': True, 'exclude': '^Wiederholung'}
+        self.assertFalse(self.match(it, 'Wiederholung: Big', 'Tom Hanks'))
+        self.assertTrue(self.match(it, 'Big', 'Wiederholung mit Tom Hanks'))
+        with self.assertRaises(Exception):
+            favorites.compile_excludes({'regex': True, 'exclude': 'a, (kaputt'}, strict=True)
+
+
 if __name__ == '__main__':
     unittest.main()

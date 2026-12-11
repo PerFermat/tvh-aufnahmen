@@ -1095,5 +1095,9 @@
   "mk.pip_prev": "Vorheriges I-Bild {t} – Klick springt dorthin",
   "mk.pip_next": "Nächstes I-Bild {t} – Klick springt dorthin",
   "live.ch_prev": "Vorheriger Sender (auch nach rechts wischen)",
-  "live.ch_next": "Nächster Sender (auch nach links wischen)"
+  "live.ch_next": "Nächster Sender (auch nach links wischen)",
+  "fav.exclude": "Ausschließen",
+  "fav.exclude_ph": "z. B. Tatort, Polizeiruf",
+  "fav.exclude_tip": "Sendungen mit einem dieser Begriffe zählen nicht (durch Komma getrennt, gesucht wie der Suchtext)",
+  "fav.excl_desc": "ohne: {t}"
 }
