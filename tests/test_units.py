@@ -1074,6 +1074,15 @@ class FolgeImTitel(unittest.TestCase):
                          posters.poster_key({'title': 'Die Märchenbraut (9/13)'}))
         self.assertEqual(posters.poster_key({'title': 'Die Märchenbraut (9/13)'}), 'Die Märchenbraut')
 
+    def test_originaltitel_aus_wikidata(self):
+        entity = {'claims': {'P1476': [{'mainsnak': {'datavalue': {'value': {
+                      'text': 'Arthur et les enfants de la Table ronde', 'language': 'fr'}}}}]},
+                  'labels': {'de': {'value': 'Arthur und die Freunde der Tafelrunde'},
+                             'fr': {'value': 'Arthur et les enfants de la Table Ronde'},
+                             'en': {'value': 'Arthur and the Children of the Round Table'}}}
+        self.assertEqual(posters.titles_from_entity(entity, 'Arthur und die Freunde der Tafelrunde'),
+                         ['Arthur et les enfants de la Table ronde', 'Arthur and the Children of the Round Table'])
+
     def test_episode_nur_aus_bekanntem(self):
         s = seasons.Seasons.__new__(seasons.Seasons)  # ohne Hintergrund-Thread
         s.client_id, s.lock, s.queue, s.ov_words, s.urgent = (lambda: 'id'), threading.Lock(), {}, {}, []

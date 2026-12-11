@@ -24,8 +24,11 @@ from . import __version__
 
 MIN_DURATION = 80 * 60  # in der Programmübersicht nur für lange Sendungen
 DE, EN = 'de.wikipedia.org', 'en.wikipedia.org'
-# 2: Plakat aus der englischen Wikipedia, 3: Wikidata, Jahr, breitere Prüfung, 4: TVmaze, 5: Trakt deutsch
-CACHE_VERSION = 5
+# 2: Plakat aus der englischen Wikipedia, 3: Wikidata, Jahr, breitere Prüfung, 4: TVmaze, 5: Trakt deutsch,
+# 6: TVmaze auch mit dem Originaltitel aus Wikidata
+CACHE_VERSION = 6
+ALT_LANGS = ('en', 'fr', 'it', 'es', 'nl', 'sv', 'da', 'no', 'ja')  # Bezeichnungen in Wikidata, in dieser Reihenfolge
+ALT_MAX = 3
 USER_AGENT = 'tvh-aufnahmen/%s (https://github.com/PerFermat/tvh-aufnahmen)' % __version__  # Wikimedia verlangt Kontakt
 # Art der Sendung in der Kurzbeschreibung des Artikels („Filmdrama von …“, „deutsche Kochsendung“).
 # „Fernsehsender“ zählt nicht, Personen („Filmschauspieler“, „Regisseur“), Spiele, Bücher, Musik o. Ä. auch nicht.
@@ -72,6 +75,45 @@ def wikidata_image(item):
                        + urllib.parse.quote(name.replace(' ', '_')))
                 return {'thumbnail': {'source': url + '?width=400'}, 'original': {'source': url}, 'src': 'wikidata'}
     return {}
+
+
+def titles_from_entity(entity, title):
+    """Andere Titel einer Sendung aus Wikidata: Originaltitel (P1476), dann Bezeichnungen in ALT_LANGS – ohne den
+    deutschen (title) und ohne Doppelte, höchstens ALT_MAX."""
+    out, seen = [], {norm(title)}
+    texts = [((c.get('mainsnak') or {}).get('datavalue') or {}).get('value', {})
+             for c in (entity.get('claims') or {}).get('P1476', [])]
+    texts = [t.get('text') for t in texts if isinstance(t, dict)]
+    labels = entity.get('labels') or {}
+    texts += [(labels.get(lang) or {}).get('value') for lang in ALT_LANGS]
+    for t in texts:
+        if t and norm(t) not in seen:
+            seen.add(norm(t))
+            out.append(t)
+    return out[:ALT_MAX]
+
+
+def alt_titles(title, year=None):
+    """Originaltitel u. Ä. einer Sendung mit deutschem Wikipedia-Artikel (über Wikidata) – für TVmaze, das viele
+    Serien nur unter dem Originaltitel kennt („Arthur und die Freunde der Tafelrunde“ → „Arthur et les enfants de
+    la Table Ronde“)."""
+    pages = wiki_query(DE, generator='search', gsrsearch=title, gsrlimit=8, prop='description|pageprops',
+                       ppprop='wikibase_item')
+    want = norm(title)
+    cands = [p for p in pages if norm(p['title']) == want and is_programme(p.get('description'))]
+    if year:
+        cands.sort(key=lambda p: year not in (p.get('description') or '') + p['title'])
+    item = next(((p.get('pageprops') or {}).get('wikibase_item') for p in cands
+                 if (p.get('pageprops') or {}).get('wikibase_item')), None)
+    if not item:
+        return []
+    time.sleep(1)
+    req = urllib.request.Request('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode(
+        {'action': 'wbgetentities', 'ids': item, 'props': 'labels|claims', 'format': 'json'}),
+        headers={'User-Agent': USER_AGENT})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        entity = (json.load(r).get('entities') or {}).get(item) or {}
+    return titles_from_entity(entity, title)
 
 
 def wiki_lookup(title, year=None):
@@ -282,6 +324,14 @@ class Posters:
                 if is_logo(poster):
                     time.sleep(1)
                     poster = tvmaze_lookup(name, year or None) or poster
+                if is_logo(poster):  # TVmaze kennt viele Serien nur unter dem Originaltitel
+                    time.sleep(1)
+                    for alt in alt_titles(name, year or None):
+                        time.sleep(1)
+                        found = tvmaze_lookup(alt, year or None)
+                        if found:
+                            poster = found
+                            break
                 cid, trakt = self.client_id(), False
                 if is_logo(poster) and cid and cid != self.trakt_bad:
                     time.sleep(1)
