@@ -93,21 +93,10 @@ def titles_from_entity(entity, title):
     return out[:ALT_MAX]
 
 
-def alt_titles(title, year=None):
-    """Originaltitel u. Ä. einer Sendung mit deutschem Wikipedia-Artikel (über Wikidata) – für TVmaze, das viele
-    Serien nur unter dem Originaltitel kennt („Arthur und die Freunde der Tafelrunde“ → „Arthur et les enfants de
-    la Table Ronde“)."""
-    pages = wiki_query(DE, generator='search', gsrsearch=title, gsrlimit=8, prop='description|pageprops',
-                       ppprop='wikibase_item')
-    want = norm(title)
-    cands = [p for p in pages if norm(p['title']) == want and is_programme(p.get('description'))]
-    if year:
-        cands.sort(key=lambda p: year not in (p.get('description') or '') + p['title'])
-    item = next(((p.get('pageprops') or {}).get('wikibase_item') for p in cands
-                 if (p.get('pageprops') or {}).get('wikibase_item')), None)
-    if not item:
-        return []
-    time.sleep(1)
+def alt_titles(item, title):
+    """Originaltitel u. Ä. einer Sendung mit deutschem Wikipedia-Artikel (Wikidata-Objekt item, aus wiki_lookup) –
+    für TVmaze, das viele Serien nur unter dem Originaltitel kennt („Arthur und die Freunde der Tafelrunde“ →
+    „Arthur et les enfants de la Table Ronde“)."""
     req = urllib.request.Request('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode(
         {'action': 'wbgetentities', 'ids': item, 'props': 'labels|claims', 'format': 'json'}),
         headers={'User-Agent': USER_AGENT})
@@ -116,8 +105,9 @@ def alt_titles(title, year=None):
     return titles_from_entity(entity, title)
 
 
-def wiki_lookup(title, year=None):
-    """Bester passender Artikel mit Bild oder None. Nur Treffer, deren Titel genau passt und
+def wiki_lookup(title, year=None, found=None):
+    """Bester passender Artikel mit Bild oder None. found (dict): bekommt „item“, das Wikidata-Objekt des Artikels –
+    auch ohne Bild (für alt_titles, ohne erneut zu suchen). Nur Treffer, deren Titel genau passt und
     die laut Kurzbeschreibung ein Film, eine Serie o. Ä. sind – sonst lieber kein Bild.
     Das Bild kommt aus dem deutschen Artikel, sonst aus dem englischen (dort gibt es
     Filmplakate), sonst aus Wikidata (oft das Logo einer Sendung)."""
@@ -131,6 +121,8 @@ def wiki_lookup(title, year=None):
     if not cands:
         return None
     page = img = cands[0]
+    if found is not None:
+        found['item'] = (page.get('pageprops') or {}).get('wikibase_item')
     if not img.get('thumbnail') and page.get('langlinks'):
         time.sleep(1)  # Wikipedia nicht zu schnell befragen
         en = wiki_query(EN, titles=page['langlinks'][0]['*'], prop='pageimages', piprop='thumbnail|original',
@@ -290,10 +282,11 @@ class Posters:
         self.cache = {t: v for t, v in self.cache.items() if still_valid(v)}
         threading.Thread(target=self.worker, daemon=True).start()
 
-    def get(self, key, urgent=False):
-        """Bild-Angaben, None (keins gefunden) oder 'pending' (wird gesucht).
+    def get(self, key, urgent=False, lookup=True):
+        """Bild-Angaben, None (keins gefunden) oder 'pending' (wird gesucht bzw. ist noch unbekannt).
         key: Titel oder „Titel|Jahr“ (siehe poster_key).
-        urgent: gerade im Detailfenster geöffnet – vor allen anderen suchen."""
+        urgent: gerade im Detailfenster geöffnet bzw. sichtbar – vor allen anderen suchen.
+        lookup=False: nur nachsehen, nicht suchen (Senderansicht: gesucht wird erst, wenn die Zeile sichtbar ist)."""
         title = key
         with self.lock:
             hit = self.cache.get(title)
@@ -302,6 +295,8 @@ class Posters:
                 hit = None  # Trakt neu eingetragen – auch dort suchen
             if hit and (hit.get('poster') or time.time() - hit.get('ts', 0) < RETRY_NONE):
                 return hit.get('poster')
+            if not lookup:
+                return 'pending'
             if urgent and title in self.queue:
                 self.queue.remove(title)
             if title not in self.queue:
@@ -320,13 +315,14 @@ class Posters:
                 continue
             try:
                 name, _, year = title.partition('|')
-                poster = wiki_lookup(name, year or None)
+                article = {}
+                poster = wiki_lookup(name, year or None, article)
                 if is_logo(poster):
                     time.sleep(1)
                     poster = tvmaze_lookup(name, year or None) or poster
-                if is_logo(poster):  # TVmaze kennt viele Serien nur unter dem Originaltitel
+                if is_logo(poster) and article.get('item'):  # TVmaze kennt viele Serien nur unter dem Originaltitel
                     time.sleep(1)
-                    for alt in alt_titles(name, year or None):
+                    for alt in alt_titles(article['item'], name):
                         time.sleep(1)
                         found = tvmaze_lookup(alt, year or None)
                         if found:
@@ -369,13 +365,14 @@ def poster_key(e):
     return base_title(e['title']) + ('|' + m.group(1) if m else '')  # „Serie (9/13)“ und „(10/13)“: ein Bild
 
 
-def attach(posters, events, min_duration=MIN_DURATION, urgent=False):
-    """Hängt an Sendungen ab min_duration das Bild an; gibt die Zahl der noch gesuchten zurück."""
+def attach(posters, events, min_duration=MIN_DURATION, urgent=False, lookup=True):
+    """Hängt an Sendungen ab min_duration das Bild an; gibt die Zahl der noch gesuchten zurück.
+    lookup=False: nur Bekanntes – Unbekanntes bleibt „poster_pending“ und wird erst auf Nachfrage gesucht."""
     pending = 0
     for e in events:
         if e.get('stop', 0) - e.get('start', 0) >= min_duration and e.get('title'):
             e['poster_key'] = poster_key(e)
-            p = posters.get(e['poster_key'], urgent)
+            p = posters.get(e['poster_key'], urgent, lookup)
             if p == 'pending':
                 e['poster_pending'] = True
                 pending += 1

@@ -50,14 +50,17 @@ function evTable(events,opt={}){const days={};events.forEach(e=>(days[dkey(e.sta
     ''}${e.description?`<div class="muted ds2">${esc(e.description)}</div>`:''}</td>${evActs(e,opt.player)}</tr>`).join(
     '')}</table>`).join('')}
 const evThumb=p=>`<img class="evthumb" src="${esc(p.thumb)}" alt="" loading="lazy" onerror="this.remove()">`;
-// Noch gesuchte Bilder nachfragen und direkt in die Zeilen setzen (ohne neu zu zeichnen – Scrollstelle bleibt);
-// alive(): gilt die Liste noch (Sender gewechselt, Ansicht verlassen → aufhören)
-async function evPosters(events,alive,tries=0){if(!alive()||tries>100)return;
- const open=events.filter(e=>e.poster_pending),keys=[...new Set(open.map(e=>e.poster_key))].slice(0,500);if(!keys.length)return;
- let res;try{res=await api('/api/posters',{keys})}catch(e){return}
- if(!alive())return;
- open.forEach(e=>{const p=res[e.poster_key];if(p===undefined||p==='pending')return;delete e.poster_pending;if(p)e.poster=p});
- document.querySelectorAll('td.evt[data-pk]').forEach(td=>{const p=res[td.dataset.pk];
-  if(p&&p!=='pending'&&!td.querySelector('.evthumb'))td.insertAdjacentHTML('afterbegin',evThumb(p))});
- if(events.some(e=>e.poster_pending))setTimeout(()=>evPosters(events,alive,tries+1),6000)}
+// Noch unbekannte Bilder: nur für Zeilen, die gerade zu sehen sind (± eine Bildschirmhöhe), beim Server nachfragen –
+// er sucht sie dann vorrangig; gefundene direkt in die Zeilen setzen (ohne neu zu zeichnen, Scrollstelle bleibt).
+// Alle 3 s, solange alive() gilt (Sender gewechselt, Ansicht verlassen → aufhören), höchstens 20 Minuten.
+async function evPosters(events,alive,tries=0){if(!alive()||tries>400)return;
+ const near=new Set(),h=innerHeight;
+ document.querySelectorAll('td.evt[data-pk]').forEach(td=>{if(td.querySelector('.evthumb'))return;const r=td.getBoundingClientRect();
+  if(r.height&&r.bottom>-h&&r.top<2*h)near.add(td.dataset.pk)});
+ const keys=[...new Set(events.filter(e=>e.poster_pending&&near.has(e.poster_key)).map(e=>e.poster_key))].slice(0,40);
+ if(keys.length){let res;try{res=await api('/api/posters',{keys,urgent:true})}catch(e){res=null}
+  if(res&&alive()){events.forEach(e=>{const p=res[e.poster_key];if(p===undefined||p==='pending')return;delete e.poster_pending;if(p)e.poster=p});
+   document.querySelectorAll('td.evt[data-pk]').forEach(td=>{const p=res[td.dataset.pk];
+    if(p&&p!=='pending'&&!td.querySelector('.evthumb'))td.insertAdjacentHTML('afterbegin',evThumb(p))})}}
+ if(events.some(e=>e.poster_pending))setTimeout(()=>evPosters(events,alive,tries+1),3000)}
 let EPGR=null;

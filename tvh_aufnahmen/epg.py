@@ -191,7 +191,7 @@ def epg_channel(tvh, posters, uuid):
         raise ValueError(_('chn.unknown'))
     res = tvh.call('epg/events/grid', channel=uuid, limit=2000)
     events = [e for e in event_rows(tvh, res.get('entries', []), chans) if e.get('channelUuid') == uuid]
-    pending = attach(posters, events, min_duration=0)
+    pending = attach(posters, events, min_duration=0, lookup=False)  # gesucht wird, was ins Bild scrollt
     return {'channel': {'uuid': uuid, 'name': c.get('name') or '', 'number': c.get('number') or 0, 'icon': icon_url(c)},
             'events': events, 'posters_pending': pending}
 

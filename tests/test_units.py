@@ -1074,6 +1074,16 @@ class FolgeImTitel(unittest.TestCase):
                          posters.poster_key({'title': 'Die Märchenbraut (9/13)'}))
         self.assertEqual(posters.poster_key({'title': 'Die Märchenbraut (9/13)'}), 'Die Märchenbraut')
 
+    def test_senderansicht_sucht_nicht_von_selbst(self):
+        p = posters.Posters.__new__(posters.Posters)  # ohne Hintergrund-Thread
+        p.lock, p.queue, p.wake, p.client_id, p.trakt_bad = threading.Lock(), [], threading.Event(), (lambda: None), None
+        p.cache = {'Bekannt': {'poster': {'thumb': 'x.jpg', 'src': 'tvmaze'}, 'ts': time.time()}}
+        evs = [{'title': 'Bekannt', 'start': 0, 'stop': 600}, {'title': 'Neu (3/13)', 'start': 0, 'stop': 600}]
+        self.assertEqual(posters.attach(p, evs, min_duration=0, lookup=False), 1)
+        self.assertEqual((evs[0]['poster']['thumb'], evs[1]['poster_pending'], p.queue), ('x.jpg', True, []))
+        self.assertEqual(p.get('Neu', urgent=True), 'pending')  # erst die Nachfrage (Zeile sichtbar) sucht
+        self.assertEqual(p.queue, ['Neu'])
+
     def test_originaltitel_aus_wikidata(self):
         entity = {'claims': {'P1476': [{'mainsnak': {'datavalue': {'value': {
                       'text': 'Arthur et les enfants de la Table ronde', 'language': 'fr'}}}}]},
