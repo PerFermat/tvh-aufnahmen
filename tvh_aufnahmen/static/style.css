@@ -298,6 +298,10 @@ table.reps td{padding:7px 8px;vertical-align:middle}
 .pnum{position:absolute;top:12px;left:60px;font:700 42px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none;z-index:3}
 .pwrap.isfs .posd{font-size:24px;padding:48px 40px 28px}.pwrap.isfs .posdz{font-size:19px}.pwrap.isfs .posd .prog{height:8px}.pwrap.isfs .pnum{font-size:72px;top:28px;left:90px}
 @media (hover:none){.zaphint{display:none}}
+.pgest{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);min-width:150px;padding:12px 16px;border-radius:12px;
+ background:rgba(0,0,0,.7);color:#fff;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;z-index:4}
+.pgest.on{opacity:1}.pgest b{display:block;font-size:20px;margin-bottom:8px}
+.pgest>span{display:block;height:5px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden}.pgest>span span{display:block;height:100%;background:var(--acc)}
 .pchl[hidden]{display:none}.pchl{position:absolute;top:8px;left:8px;z-index:3;opacity:0;transition:opacity .2s;background:rgba(0,0,0,.55);color:#fff;
  border-color:rgba(255,255,255,.25);padding:5px 10px;font-size:15px;backdrop-filter:blur(4px)}
 .pwrap:hover .pchl,.pwrap.show .pchl{opacity:1}.pwrap.isfs:not(.show) .pchl{opacity:0}@media (hover:none){.pchl{opacity:1}}

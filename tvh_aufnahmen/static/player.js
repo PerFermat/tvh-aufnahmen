@@ -53,6 +53,26 @@ let PZ='fit',PZS=false,PZT=null;  // PZS: Regler sichtbar
 // Drehen (0/90/180/270°), falls die automatische Drehung des Handys nicht greift – je Gerät gemerkt. Gedreht wird das
 // Video-Element selbst (Breite und Höhe vertauscht); die Steuerleiste des Browsers ist dann aus wie beim Zoom.
 let PROT=+(localStorage.getItem('prot')||0)||0;
+// Wischen im Bild (Touch): rechte Hälfte hoch/runter = Lautstärke, linke = Helligkeit (Filter auf dem Video, nur für
+// diese Wiedergabe). Richtung und Hälfte gelten im gedrehten Bild (PROT). Erst ab 10 px in Längsrichtung wird es eine
+// Geste – sonst bleibt alles beim Alten (Tippen, Seite scrollen).
+let PBR=1;
+function pGestures(w){let g=null;
+ const vec=(dx,dy)=>{const r=PROT*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return [dx*c+dy*s,-dx*s+dy*c]};  // Bildschirm → Bild
+ w.addEventListener('touchstart',e=>{const t=e.touches[0];g=null;
+  if(e.touches.length!=1||e.target.closest('.pctl,.pchl,.pchp,button,input'))return;
+  const b=w.getBoundingClientRect(),[cx]=vec(t.clientX-b.left-b.width/2,t.clientY-b.top-b.height/2),v=$('#pv');
+  g={x:t.clientX,y:t.clientY,vol:cx>0,start:cx>0?(v.muted?0:v.volume):PBR,on:false,len:PROT%180?b.width:b.height}},{passive:true});
+ w.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],[dx,dy]=vec(t.clientX-g.x,t.clientY-g.y);
+  if(!g.on){if(Math.abs(dy)<10)return;if(Math.abs(dx)>Math.abs(dy)){g=null;return}g.on=true}
+  if(e.cancelable)e.preventDefault();const d=-dy/(g.len*.8),v=$('#pv');
+  if(g.vol){const x=Math.max(0,Math.min(1,g.start+d));v.volume=x;v.muted=x==0;pGest('🔊',x)}
+  else{PBR=Math.max(.2,Math.min(2,g.start+d*1.5));v.style.filter=PBR==1?'':`brightness(${PBR})`;pGest('☀',PBR/2)}},{passive:false});
+ w.addEventListener('touchend',()=>{if(g&&g.on)setTimeout(()=>{const o=$('#pgest');if(o)o.classList.remove('on')},700);g=null})}
+function pGest(icon,frac){const w=$('#pwrap');if(!w)return;let o=$('#pgest');
+ if(!o){o=document.createElement('div');o.id='pgest';o.className='pgest';w.append(o)}
+ const pct=icon=='☀'?Math.round(PBR*100):Math.round(frac*100);
+ o.innerHTML=`<b>${icon} ${pct} %</b><span><span style="width:${Math.min(100,frac*100).toFixed(0)}%"></span></span>`;o.classList.add('on')}
 function pRotate(){PROT=(PROT+90)%360;localStorage.setItem('prot',PROT);pZoomState();pControls()}
 // Faktor, um den das eingepasste Bild wachsen muss, bis es die ganze Fläche füllt
 function zFill(){const w=$('#pwrap'),v=$('#pv');if(!w||!v||!v.videoWidth)return 1.33;
@@ -98,6 +118,7 @@ function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">$
     'pl.z_slider')}"><span id="pzv"></span></div></div></div>${extra||''}
  <p class="muted small" id="pmsg">${L('pl.loading')}</p>`);pZoomState();
  ['play','pause','volumechange','loadedmetadata'].forEach(ev=>$('#pv').addEventListener(ev,pZoomState));
+ PBR=1;pGestures($('#pwrap'));
  $('#dlg').addEventListener('close',()=>{stopPlayer();PQ=null;PZ='fit';PZS=false;if(POPUP)window.close();else PCUR=null},{once:true});
  if(POPUP)document.title=title}
 // In eigenem Browserfenster weiterschauen: das Hauptfenster bleibt bedienbar. Aufnahmen laufen an derselben
