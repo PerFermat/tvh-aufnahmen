@@ -84,7 +84,7 @@ class Favorites:
         self.lock = threading.Lock()
         self.events, self.chans, self.loaded = [], [], 0  # loaded: letzter kompletter Abruf (0 = steht an)
         self.ev = {}  # eventId → Sendung (dieselben Objekte wie in events)
-        self.texts = {}  # eventId → (Titel, Volltext) – einmal je Sendung gebaut
+        self.texts = {}  # eventId → (Titel, Volltext-Felder) – einmal je Sendung gebaut
         self.hit_sets = {}  # Favorit (Schlüssel) → eventIds der Treffer; schrittweise nachgeführt
         self.hit_items = {}  # Favorit (Schlüssel) → Favorit, für die Prüffunktion beim Nachführen
         self.by_id, self.by_id_src = {}, None  # eventId → Sendung zur Liste aus epg()
@@ -301,8 +301,9 @@ class Favorites:
     def text_of(e):
         """Suchtexte einer Sendung: nur Titel und Volltext (Untertitel, Beschreibung, Mitwirkende, Schlagwörter)."""
         title = e.get('title') or ''
-        full = ' '.join([title] + [e.get(k) or '' for k in TEXT_FIELDS]
-                        + [_text(e.get('credits')), _text(e.get('keyword'))])
+        # einzeln (nicht zusammengehängt): ^ und $ gelten dann je Feld – „Serie$“ trifft auch im Volltext den Titel
+        full = tuple(x for x in [title] + [e.get(k) or '' for k in TEXT_FIELDS]
+                     + [_text(e.get('credits')), _text(e.get('keyword'))] if x)
         return title, full
 
     # ---------- Treffer ----------
@@ -318,8 +319,9 @@ class Favorites:
 
         def match(e):
             t = (texts or {}).get(e.get('eventId')) or self.text_of(e)
-            text = t[1] if full else t[0]
-            return bool(rx.search(text)) and not any(x.search(text) for x in excl) and ok(e)
+            fields = t[1] if full else (t[0],)
+            return (any(rx.search(x) for x in fields) and not any(x.search(f) for x in excl for f in fields)
+                    and ok(e))
         return match
 
     @staticmethod

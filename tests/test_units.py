@@ -1173,10 +1173,17 @@ class FavoritAusschluss(unittest.TestCase):
         self.assertFalse(self.match(it, 'Cast Away – Verschollen', 'Mit Tom Hanks'))
         self.assertTrue(self.match({'term': 'Tom Hanks', 'exclude': ''}, 'Forrest Gump', 'Mit Tom Hanks'))
 
+    def test_felder_einzeln(self):
+        """Volltext: Felder einzeln – $ meint das Ende des Titels (bzw. jedes Feldes), nicht des ganzen Textes."""
+        it = {'term': 'Show name$', 'regex': True}
+        self.assertTrue(self.match(it, 'Die Show name', 'Eine Beschreibung'))
+        self.assertFalse(self.match(it, 'Show name extra', 'Beschreibung'))
+
     def test_regex(self):
         it = {'term': 'Hanks', 'regex': True, 'exclude': '^Wiederholung'}
         self.assertFalse(self.match(it, 'Wiederholung: Big', 'Tom Hanks'))
-        self.assertTrue(self.match(it, 'Big', 'Wiederholung mit Tom Hanks'))
+        self.assertTrue(self.match(it, 'Big', 'Mit Tom Hanks, Wiederholung'))  # ^ gilt je Feld: hier nicht am Anfang
+        self.assertFalse(self.match(it, 'Big', 'Wiederholung mit Tom Hanks'))  # Beschreibung beginnt damit
         with self.assertRaises(Exception):
             favorites.compile_excludes({'regex': True, 'exclude': ['a', '(kaputt']}, strict=True)
         # als Liste gespeichert: ein Komma im Ausdruck stört nicht
