@@ -1167,7 +1167,7 @@ class FavoritAusschluss(unittest.TestCase):
         return fav.matcher(dict({'fulltext': True}, **item), [])(e)
 
     def test_ausschluss(self):
-        it = {'term': 'Tom Hanks', 'exclude': 'Forrest Gump, Cast Away'}
+        it = {'term': 'Tom Hanks', 'exclude': ['Forrest Gump', 'Cast Away']}
         self.assertTrue(self.match(it, 'Philadelphia', 'Mit Tom Hanks'))
         self.assertFalse(self.match(it, 'Forrest Gump', 'Mit Tom Hanks'))
         self.assertFalse(self.match(it, 'Cast Away – Verschollen', 'Mit Tom Hanks'))
@@ -1178,7 +1178,11 @@ class FavoritAusschluss(unittest.TestCase):
         self.assertFalse(self.match(it, 'Wiederholung: Big', 'Tom Hanks'))
         self.assertTrue(self.match(it, 'Big', 'Wiederholung mit Tom Hanks'))
         with self.assertRaises(Exception):
-            favorites.compile_excludes({'regex': True, 'exclude': 'a, (kaputt'}, strict=True)
+            favorites.compile_excludes({'regex': True, 'exclude': ['a', '(kaputt']}, strict=True)
+        # als Liste gespeichert: ein Komma im Ausdruck stört nicht
+        it = {'term': 'Hanks', 'regex': True, 'exclude': [r'^Folge \d{1,3}$', 'Wiederholung']}
+        self.assertFalse(self.match(dict(it, fulltext=False), 'Folge 12'))
+        self.assertEqual(favorites.exclude_list('a{1,3}'), ['a{1,3}'])  # ein Text = ein Begriff, Komma trennt nicht
 
 
 if __name__ == '__main__':

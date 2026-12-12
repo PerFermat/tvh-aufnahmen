@@ -55,6 +55,19 @@ async function favHits(){const box=$('#favright');if(!box)return;
    'common.edit')}</button><button class="b bad sm" onclick="favDel('${it.id}')">${L('common.delete')}</button></div>
   <p class="muted">${L('fav.hits',{n:r.events.length})}</p>${r.events.length?evTable(r.events):''}`}
 // Kurzbeschreibung der Filter
+// Ausschluss-Begriffe: einzeln hinzufügen, oben als Liste mit ✕ zum Entfernen (gespeichert als Liste) – so stört ein
+// Komma in einem regulären Ausdruck nicht
+let FEX=[];
+const exList=v=>Array.isArray(v)?v.filter(Boolean):(String(v||'').trim()?[String(v).trim()]:[]);
+function exHtml(v){FEX=exList(v);return `<div class="wide exbox" title="${L('fav.exclude_tip')}"><span>${L('fav.exclude')}</span>
+ <div class="exl" id="exl">${exChips()}</div><div class="exadd"><input id="exin" maxlength="200" placeholder="${L('fav.exclude_ph')}"
+ onkeydown="if(event.key=='Enter'){event.preventDefault();exAdd()}"><button type="button" class="b sec" onclick="exAdd()">＋ ${L(
+ 'fav.exclude_add')}</button></div></div>`}
+const exChips=()=>FEX.map((x,i)=>`<span class="exchip">${esc(x)}<button type="button" title="${L('fav.exclude_del')}"
+ onclick="exDel(${i})">✕</button></span>`).join('');
+function exDirty(){$('#exl').innerHTML=exChips();const g=$('#exl').closest('.favbf');if(g)g.querySelector('.bk').checked=true}
+function exAdd(){const i=$('#exin'),v=i.value.trim();if(v&&!FEX.includes(v))FEX.push(v);i.value='';i.focus();exDirty()}
+function exDel(i){FEX.splice(i,1);exDirty()}
 function favDesc(it){const p=[L(it.fulltext?'fav.scope_full':'fav.scope_title')];
  if(it.tag){const t=TAGS.find(x=>x.uuid==it.tag);p.push(t?t.name:L('fav.list'))}
  if(it.channels&&it.channels.length)p.push(L('fav.n_channels',{n:it.channels.length}));
@@ -63,7 +76,7 @@ function favDesc(it){const p=[L(it.fulltext?'fav.scope_full':'fav.scope_title')]
  if(it.minduration)p.push('≥ '+Math.round(it.minduration/60)+' min');
  if(it.maxduration)p.push('≤ '+Math.round(it.maxduration/60)+' min');
  if(it.season_from)p.push(L('fav.season_tip',{s:it.season_from}));
- if(it.exclude)p.push(L('fav.excl_desc',{t:it.exclude}));
+ if(exList(it.exclude).length)p.push(L('fav.excl_desc',{t:exList(it.exclude).join(', ')}));
  return esc(p.join(' · '))}
 // ---------- Kategorien ----------
 async function favCatName(id){const c=FAV.cats.find(x=>x.id==id),name=prompt(L(c?'fav.cat_rename':'fav.cat_ask'),c?c.name:'');if(!name)return null;
@@ -86,8 +99,7 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
    '')}" placeholder="${L('fav.term_ph')}"></label>
   <label class="chk wide" title="${L('fav.regex_hint')}"><input type="checkbox" name="regex" ${it.regex?'checked':''}> ${L(
    'fav.regex')}</label>
-  <label class="wide" title="${L('fav.exclude_tip')}">${L('fav.exclude')}<input name="exclude" maxlength="500" value="${esc(
-   it.exclude||'')}" placeholder="${L('fav.exclude_ph')}"></label>
+  ${exHtml(it.exclude)}
   <label class="wide">${L(
    'fav.cat')}<select name="cat" onchange="if(this.value=='+')favNewCatInForm(this)">${FAV.cats.map(c=>
    `<option value="${c.id}" ${c.id==it.cat?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="+">＋ ${L(
@@ -147,9 +159,9 @@ async function favNewCatInForm(sel){const id=await favCatName();if(!id){sel.valu
 const favChanVal=f=>({channels:f.chmode.value=='sel'?[...f.querySelectorAll('[name=ch]:checked')].map(x=>x.value):[],
  tag:f.chmode.value=='tag'?f.tag.value:''});
 const favDaysVal=f=>[...f.querySelectorAll('[name=wd]:checked')].map(x=>+x.value);
-async function favSave(f,id){
+async function favSave(f,id){if($('#exin')&&$('#exin').value.trim())exAdd();  // noch nicht hinzugefügt: mitnehmen
  const req={id:id||undefined,cat:f.cat.value,term:f.term.value,regex:f.regex.checked,fulltext:f.fulltext.value=='1',
-  exclude:f.exclude.value,
+  exclude:FEX.slice(),
   ...favChanVal(f),weekdays:favDaysVal(f),start:f.start.value,start_window:f.start_window.value,
   minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60,notify:f.notify.checked,
   season_from:+f.season_from.value||0};
@@ -196,8 +208,7 @@ async function favBulkEdit(){if(!FCHANS)try{FCHANS=(await api('/api/channels')).
   ${grp('scope',L('fav.scope').replace(/:$/,''),`<div class="wide"><label class="chk"><input type="radio" name="fulltext" value="0"
    ${it.fulltext?'':'checked'}> ${L('fav.scope_title')}</label><label class="chk"><input type="radio" name="fulltext" value="1"
    ${it.fulltext?'checked':''}> ${L('fav.scope_full')}</label></div>`)}
-  ${grp('excl',L('fav.exclude'),`<label class="wide" title="${L('fav.exclude_tip')}">${L('fav.exclude')}<input name="exclude"
-   maxlength="500" value="${esc(it.exclude||'')}" placeholder="${L('fav.exclude_ph')}"></label>`)}
+  ${grp('excl',L('fav.exclude'),exHtml(it.exclude))}
   ${grp('notify','🔔 '+L('fav.notify'),`<label class="chk wide"><input type="checkbox" name="notify" ${it.notify?'checked':
    ''}> ${L('fav.bulk_notify_on')}</label>`)}
   ${grp('season',L('fav.season'),`<label>${L('fav.season')}<input type="number" name="season_from" min="0" max="99"
@@ -205,13 +216,13 @@ async function favBulkEdit(){if(!FCHANS)try{FCHANS=(await api('/api/channels')).
   ${grp('cat',L('fav.bulk_move'),`<label class="wide">${L('fav.cat')}<select name="cat">${FAV.cats.map(c=>
    `<option value="${c.id}" ${c.id==it.cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`)}
   <div class="wide bar" style="margin:0"><button class="b">${L('fav.bulk_apply',{n:sel.length})}</button></div></form>`)}
-async function favBulkSave(f){const on=g=>f['bk_'+g].checked,fields={};
+async function favBulkSave(f){if($('#exin')&&$('#exin').value.trim())exAdd();const on=g=>f['bk_'+g].checked,fields={};
  if(on('ch'))Object.assign(fields,favChanVal(f));
  if(on('wd'))fields.weekdays=favDaysVal(f);
  if(on('time'))Object.assign(fields,{start:f.start.value,start_window:f.start_window.value});
  if(on('dur'))Object.assign(fields,{minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60});
  if(on('scope'))fields.fulltext=f.fulltext.value=='1';
- if(on('excl'))fields.exclude=f.exclude.value;
+ if(on('excl'))fields.exclude=FEX.slice();
  if(on('notify'))fields.notify=f.notify.checked;
  if(on('season'))fields.season_from=+f.season_from.value||0;
  if(on('cat'))fields.cat=f.cat.value;

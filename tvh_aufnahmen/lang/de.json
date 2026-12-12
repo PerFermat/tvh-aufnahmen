@@ -1097,8 +1097,8 @@
   "live.ch_prev": "Vorheriger Sender (auch nach rechts wischen)",
   "live.ch_next": "Nächster Sender (auch nach links wischen)",
   "fav.exclude": "Ausschließen",
-  "fav.exclude_ph": "z. B. Tatort, Polizeiruf",
-  "fav.exclude_tip": "Sendungen mit einem dieser Begriffe zählen nicht (durch Komma getrennt, gesucht wie der Suchtext)",
+  "fav.exclude_ph": "z. B. Tatort",
+  "fav.exclude_tip": "Sendungen mit einem dieser Begriffe zählen nicht – einzeln hinzufügen, gesucht wie der Suchtext (Wort oder Regex)",
   "fav.excl_desc": "ohne: {t}",
   "cfg.pbuf": "Puffer vor dem Abspielen",
   "cfg.pbuf_hint": "Gilt für dieses Gerät. Mehr Puffer fängt kurze Aussetzer ab (Ruckeln), Live-TV läuft dann entsprechend später; bei Aufnahmen höchstens 1 s.",
@@ -1106,5 +1106,7 @@
   "cfg.pbuf_msg": "Puffer: {n} s",
   "quality.WLAN-Intern": "WLAN intern",
   "quality.WLAN-Intern.info": "Originalgröße umgerechnet, ca. 10 Mbit/s – beste Qualität, falls das Original ruckelt (z. B. Firefox)",
-  "st.software": "Programme"
+  "st.software": "Programme",
+  "fav.exclude_add": "Hinzufügen",
+  "fav.exclude_del": "Entfernen"
 }

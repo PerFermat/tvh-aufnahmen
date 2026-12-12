@@ -1097,8 +1097,8 @@
   "live.ch_prev": "Previous channel (or swipe right)",
   "live.ch_next": "Next channel (or swipe left)",
   "fav.exclude": "Exclude",
-  "fav.exclude_ph": "e.g. Tatort, Polizeiruf",
-  "fav.exclude_tip": "Programmes containing one of these terms do not count (comma-separated, matched like the search text)",
+  "fav.exclude_ph": "e.g. Tatort",
+  "fav.exclude_tip": "Programmes containing one of these terms do not count – add them one by one, matched like the search text (word or regex)",
   "fav.excl_desc": "without: {t}",
   "cfg.pbuf": "Buffer before playback",
   "cfg.pbuf_hint": "Applies to this device. More buffer absorbs short hiccups (stuttering); live TV then runs correspondingly later; recordings use at most 1 s.",
@@ -1106,5 +1106,7 @@
   "cfg.pbuf_msg": "Buffer: {n} s",
   "quality.WLAN-Intern": "Wi-Fi internal",
   "quality.WLAN-Intern.info": "original size transcoded, approx. 10 Mbit/s – best quality if the original stutters (e.g. Firefox)",
-  "st.software": "Software"
+  "st.software": "Software",
+  "fav.exclude_add": "Add",
+  "fav.exclude_del": "Remove"
 }

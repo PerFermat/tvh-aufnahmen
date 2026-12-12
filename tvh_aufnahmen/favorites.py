@@ -54,11 +54,19 @@ def compile_term(item):
     return re.compile(r'(?<!\w)' + re.escape(term) + r'(?!\w)', re.I)
 
 
+def exclude_list(value):
+    """Ausschluss-Begriffe als Liste (so gespeichert); ein einzelner Text gilt als ein Begriff – Kommas darin trennen
+    nicht (sie können zu einem regulären Ausdruck gehören)."""
+    if isinstance(value, list):
+        return [str(p).strip() for p in value if str(p).strip()]
+    return [str(value).strip()] if str(value or '').strip() else []
+
+
 def compile_excludes(item, strict=False):
-    """Ausschluss-Begriffe eines Favoriten (durch Komma getrennt), jeder wie der Suchtext: ganzes Wort oder – mit
-    „regex“ – regulärer Ausdruck. strict: ungültiger Ausdruck → re.error (beim Speichern), sonst übergangen."""
+    """Ausschluss-Begriffe eines Favoriten, jeder wie der Suchtext: ganzes Wort oder – mit „regex“ – regulärer
+    Ausdruck. strict: ungültiger Ausdruck → re.error (beim Speichern), sonst übergangen."""
     out = []
-    for part in str(item.get('exclude') or '').split(','):
+    for part in exclude_list(item.get('exclude')):
         part = part.strip()
         if not part:
             continue
@@ -517,8 +525,8 @@ class Favorites:
             raise ValueError(_('srv.fav_cat_missing'))
         if 'fulltext' in f:
             out['fulltext'] = f['fulltext'] is not False
-        if 'exclude' in f:
-            out['exclude'] = ', '.join(p.strip() for p in str(f['exclude'] or '').split(',') if p.strip())[:500]
+        if 'exclude' in f:  # einzeln eingegeben, als Liste gespeichert (Kommas im Ausdruck sind kein Problem)
+            out['exclude'] = list(dict.fromkeys(p[:200] for p in exclude_list(f['exclude'])))[:30]
         if 'notify' in f:
             out['notify'] = bool(f['notify'])
         if 'season_from' in f:
