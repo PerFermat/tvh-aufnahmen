@@ -118,8 +118,8 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
   <div class="wide muted small" id="favse" style="margin:-4px 0 0">${L('fav.season_hint')}</div>
   <label class="chk wide"><input type="checkbox" name="notify" ${it.notify?'checked':''}> 🔔 ${L('fav.notify')}</label>
   <p class="muted small wide" style="margin:0">${L('fav.notify_hint')}</p>
-  <label class="chk"><input type="checkbox" name="record" ${it.record?'checked':''}> ⏺ ${L('fav.record')}</label>
-  <label class="chk"><input type="checkbox" name="record_dedup" ${it.record_dedup?'checked':''}> ${L('fav.record_dedup')}</label>
+  <div class="wide"><label class="chk"><input type="checkbox" name="record" ${it.record?'checked':''}> ⏺ ${L('fav.record')}</label>
+   <label class="chk"><input type="checkbox" name="record_dedup" ${it.record_dedup?'checked':''}> ${L('fav.record_dedup')}</label></div>
   <p class="muted small wide" style="margin:0">${L('fav.record_hint')}</p>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button></div></form>`);
  const f=$('#dlg form');['term','regex','fulltext'].forEach(n=>f.querySelectorAll(`[name=${n}]`).forEach(x=>
