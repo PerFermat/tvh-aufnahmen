@@ -221,17 +221,23 @@ def event_detail(tvh, posters, archive, event_id, channel=None, start=None):
     return ev
 
 
+def episode_key(title, subtitle):
+    """(Titel, Episode) normalisiert – Episode ist der Untertitel, wenn er ein Folgenname ist, sonst ''.
+    „Komödie, USA 1962“ ist kein Episodenname, sondern Genre/Land/Jahr – dann zählt nur der Titel."""
+    t = _norm(title)
+    first = (subtitle or '').split('\n')[0]
+    sub = _norm(first)
+    genre_line = re.match(r'^[^,]{2,40}, [^,]{1,30} (19|20)\d\d\b', first)
+    return t, (sub if sub and sub != t and not genre_line else '')
+
+
 def repeats(tvh, archive, event_id, channel=None, start=None):
     """Weitere Ausstrahlungen einer Sendung in den kommenden Tagen und frühere aus dem Archiv. Hat sie
     einen eigenen Untertitel (Episode), müssen Titel und Untertitel passen, sonst genügt der gleiche Titel."""
     ev = load_event(tvh, archive, event_id, channel, start)
     if not ev:
         raise ValueError(_('srv.event_not_found'))
-    title, sub = _norm(ev.get('title')), _norm((ev.get('subtitle') or '').split('\n')[0])
-    first = (ev.get('subtitle') or '').split('\n')[0]
-    # „Komödie, USA 1962“ ist kein Episodenname, sondern Genre/Land/Jahr – dann zählt nur der Titel
-    genre_line = re.match(r'^[^,]{2,40}, [^,]{1,30} (19|20)\d\d\b', first)
-    episode = sub if sub and sub != title and not genre_line else ''
+    title, episode = episode_key(ev.get('title'), ev.get('subtitle'))
     now = time.time()
     is_planned = planned_check(tvh)
     hits = []

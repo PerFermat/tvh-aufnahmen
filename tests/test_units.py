@@ -240,6 +240,70 @@ class FavoritenTakt(unittest.TestCase):
         self.assertEqual([e['eventId'] for e in fav.matches({'term': 'Tatort', 'fulltext': False})], [2])
 
 
+class FavoritenAufnehmen(unittest.TestCase):
+    """Favoriten mit „automatisch aufnehmen“: einmal je Sendung, schon Geplantes und Wiederholungen nicht doppelt."""
+    def make(self, events, planned=(), finished=(), dedup=False):
+        now = time.time()
+        evs = [dict(e, channelUuid=e.get('channelUuid', 'c'), start=now + 600 * e['eventId'],
+                    stop=now + 600 * e['eventId'] + 300) for e in events]
+
+        class FakeTvh:
+            created = []
+
+            def call(self, path, **kw):
+                if path == 'dvr/entry/grid_upcoming':
+                    return {'entries': list(planned)}
+                if path == 'dvr/entry/grid_finished':
+                    return {'entries': list(finished)}
+                if path == 'dvr/entry/create_by_event':
+                    self.created.append(kw['event_id'])
+                    return {'uuid': ['u%d' % kw['event_id']]}
+                return {}
+
+        class FakeApp:
+            cfg = {'favorites': {'cats': [], 'items': [{'id': 'f1', 'term': 'Tatort', 'fulltext': False,
+                                                        'record': True, 'record_dedup': dedup}]}}
+            tvh = FakeTvh()
+
+        class FakeJobs:
+            state, sent = {}, []
+
+            def notify(self, title, *a, **kw):
+                self.sent.append(title)
+
+            def save_state(self):
+                pass
+        fav = favorites.Favorites(FakeApp())
+        fav.epg = lambda: (evs, [])
+        return fav, FakeJobs(), evs
+
+    def test_einmal_je_sendung(self):
+        fav, jobs, evs = self.make([{'eventId': 1, 'title': 'Tatort'}, {'eventId': 2, 'title': 'Tatort'},
+                                    {'eventId': 3, 'title': 'Polizeiruf'}],
+                                   planned=[{'broadcast': 2, 'channel': 'c'}])
+        fav.auto_record(jobs)
+        self.assertEqual(fav.app.tvh.created, [1])  # 2 ist schon geplant, 3 trifft nicht
+        self.assertEqual(len(jobs.sent), 1)
+        fav.app.tvh.created.clear()
+        fav.auto_record(jobs)  # gelöscht oder nicht: nicht noch einmal
+        self.assertEqual(fav.app.tvh.created, [])
+
+    def test_ohne_wiederholungen(self):
+        fav, jobs, evs = self.make([{'eventId': 1, 'title': 'Tatort', 'subtitle': 'Der Fall'},
+                                    {'eventId': 2, 'title': 'Tatort', 'subtitle': 'Der Fall'},
+                                    {'eventId': 3, 'title': 'Tatort', 'subtitle': 'Alt'},
+                                    {'eventId': 4, 'title': 'Tatort', 'subtitle': 'Neu'}],
+                                   finished=[{'disp_title': 'Tatort', 'disp_subtitle': 'Alt'}], dedup=True)
+        fav.auto_record(jobs)
+        self.assertEqual(fav.app.tvh.created, [1, 4])
+
+    def test_zu_viele(self):
+        fav, jobs, evs = self.make([{'eventId': i, 'title': 'Tatort'} for i in range(1, favorites.AUTO_MAX + 2)])
+        fav.auto_record(jobs)
+        fav.auto_record(jobs)
+        self.assertEqual((fav.app.tvh.created, len(jobs.sent)), ([], 1))  # nur einmal gemeldet
+
+
 class WerbungWarteschlange(unittest.TestCase):
     """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
     def test_laufende_bleibt_bis_zum_ergebnis(self):

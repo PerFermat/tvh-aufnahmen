@@ -13,7 +13,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from .epg import EVENT_FIELDS, event_filter, planned_check, shorten
+from .epg import EVENT_FIELDS, episode_key, event_filter, planned_check, shorten, upcoming_entries
 from . import __version__
 from .i18n import _
 from .seasons import episode_name, series_title
@@ -33,7 +33,9 @@ FAV_KIND = 'tvh-aufnahmen-favorites'
 COLOR = '#f59e0b'  # Kategorie ohne eigene Farbe
 KEEP_FIELDS = EVENT_FIELDS + ('channelName', 'genre')
 ITEM_KEYS = ('cat', 'term', 'regex', 'fulltext', 'channels', 'tag', 'weekdays', 'start', 'start_window', 'minduration',
-             'maxduration', 'notify', 'season_from', 'exclude')
+             'maxduration', 'notify', 'season_from', 'exclude', 'record', 'record_dedup')
+NO_MATCH_KEYS = ('season_from', 'notify', 'record', 'record_dedup')  # ändern die Treffer nicht
+AUTO_MAX = 30  # mehr neue Treffer auf einmal: nicht automatisch aufnehmen (Favorit zu weit gefasst?), nur melden
 
 
 def _text(value):
@@ -93,6 +95,7 @@ class Favorites:
         self.pending_changed, self.pending_deleted = set(), set()
         self.last_change, self.changed_n, self.pruned = 0, 0, time.time()
         self.chans_dirty = False  # Sender/Senderlisten in TVHeadend geändert (Meldung) – im nächsten Takt nachführen
+        self.rec_due = False  # Favorit mit „automatisch aufnehmen“ gespeichert – im nächsten Takt planen
 
     # ---------- Daten ----------
     @property
@@ -107,6 +110,7 @@ class Favorites:
         return {i['id']: cats.get(i.get('cat'), COLOR) for i in d['items']}
 
     def store(self, data):
+        self.rec_due = self.rec_due or any(i.get('record') for i in data.get('items', []))
         self.app.change(favorites=data)
 
     @property
@@ -211,7 +215,7 @@ class Favorites:
                 hits -= gone
                 for i, e in fresh.items():
                     if m(self.ev[i]):
-                        notify = notify or (i not in hits and bool(it.get('notify')))
+                        notify = notify or (i not in hits and bool(it.get('notify') or it.get('record')))
                         hits.add(i)
                     else:
                         hits.discard(i)
@@ -326,7 +330,7 @@ class Favorites:
 
     @staticmethod
     def item_key(item):
-        return tuple((k, str(item.get(k))) for k in ITEM_KEYS if k != 'season_from')
+        return tuple((k, str(item.get(k))) for k in ITEM_KEYS if k not in NO_MATCH_KEYS)
 
     def matches(self, item):
         """Künftige Sendungen, die ein Favorit trifft – einmal über alle Sendungen ermittelt (kostet gut 0,3 s je
@@ -529,8 +533,9 @@ class Favorites:
             out['fulltext'] = f['fulltext'] is not False
         if 'exclude' in f:  # einzeln eingegeben, als Liste gespeichert (Kommas im Ausdruck sind kein Problem)
             out['exclude'] = list(dict.fromkeys(p[:200] for p in exclude_list(f['exclude'])))[:30]
-        if 'notify' in f:
-            out['notify'] = bool(f['notify'])
+        for k in ('notify', 'record', 'record_dedup'):
+            if k in f:
+                out[k] = bool(f[k])
         if 'season_from' in f:
             out['season_from'] = min(99, max(0, int(f['season_from'] or 0)))
         if 'channels' in f:
@@ -737,5 +742,95 @@ class Favorites:
             if k not in {self.seen_id(i) for i in items}:
                 del seen[k]
                 changed = True
+        if changed:
+            jobs.save_state()
+
+    # ---------- automatisch aufnehmen ----------
+    @staticmethod
+    def rec_key(e):
+        """Sendung unabhängig von der eventId (die vergibt TVHeadend nach einem Neustart neu): Sender und Start."""
+        return '%s@%d' % (e.get('channelUuid') or e.get('channel'), int(e.get('start') or 0))
+
+    def auto_record(self, jobs):
+        """Treffer der Favoriten mit „record“ zur Aufnahme planen – wie eine Serienaufnahme, aber mit den Filtern der
+        Favoriten (Ausschluss, regulärer Ausdruck je Feld …). Jede Sendung wird einmal behandelt (Job-Zustand
+        „fav_rec“): löscht man eine so geplante Aufnahme, kommt sie nicht wieder. „record_dedup“: keine
+        Wiederholungen – Titel und Folge (Untertitel) schon geplant oder aufgenommen, bzw. ohne Folge der Titel."""
+        self.rec_due = False
+        items = [i for i in self.data['items'] if i.get('record')]
+        done = jobs.state.setdefault('fav_rec', {})
+        now = time.time()
+        changed = False
+        for k in list(done):  # gelöschte Favoriten bzw. „aufnehmen“ aus; Vergangenes vergessen
+            keep = [x for x in done[k] if int(x.rsplit('@', 1)[1]) > now - 86400]
+            if k not in {i['id'] for i in items}:
+                del done[k]
+                changed = True
+            elif len(keep) != len(done[k]):
+                done[k] = keep
+                changed = True
+        warned = jobs.state.setdefault('fav_rec_warn', {})
+        if not items:
+            if changed:
+                jobs.save_state()
+            return
+        tvh = self.app.tvh
+        planned = upcoming_entries(tvh)  # auch übersprungene: die hat jemand bewusst abgeschaltet
+        by_event = {p.get('broadcast') for p in planned if p.get('broadcast')}
+        by_time = {self.rec_key(p) for p in planned}
+        eps = None
+        for it in items:
+            handled = set(done.get(it['id'], []))
+            new = [e for e in self.matches(it) if e.get('start', 0) > now and self.rec_key(e) not in handled]
+            todo, skip = [], []
+            if it.get('record_dedup') and eps is None:
+                eps = {episode_key(p.get('disp_title'), p.get('disp_subtitle')) for p in planned}
+                eps |= {episode_key(p.get('disp_title'), p.get('disp_subtitle'))
+                        for p in tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', [])}
+            for e in new:
+                ep = episode_key(e.get('title'), e.get('subtitle'))
+                if e['eventId'] in by_event or self.rec_key(e) in by_time or (it.get('record_dedup') and ep in eps):
+                    skip.append(e)
+                else:
+                    todo.append(e)
+                    if it.get('record_dedup'):
+                        eps.add(ep)
+            if len(todo) > AUTO_MAX:
+                if warned.get(it['id']) != len(todo):
+                    warned[it['id']] = len(todo)
+                    changed = True
+                    print('Favoriten: %s – %d Treffer, zu viele zum automatischen Aufnehmen' % (it['term'], len(todo)),
+                          flush=True)
+                    jobs.notify(_('srv.fav_rec_many', term=it['term'], n=len(todo)), _('srv.fav_rec_many_text'),
+                                'warning', 3, click='#fav')
+                continue
+            if warned.pop(it['id'], None) is not None:
+                changed = True
+            ok = []
+            for e in todo:
+                try:
+                    res = tvh.call('dvr/entry/create_by_event', event_id=int(e['eventId']), config_uuid='')
+                    uuid = res.get('uuid') or []
+                    uuid = uuid[0] if isinstance(uuid, list) and uuid else uuid
+                    if uuid:
+                        tvh.call('idnode/save', node=json.dumps({'uuid': uuid,
+                                                                 'comment': _('srv.fav_rec_comment', term=it['term'])}))
+                        ok.append(e)
+                except (OSError, ValueError) as err:
+                    print('Favoriten: Aufnahme %s nicht angelegt: %s' % (e.get('title'), err), flush=True)
+                    continue
+                handled.add(self.rec_key(e))
+            handled.update(self.rec_key(e) for e in skip)
+            if handled != set(done.get(it['id'], [])):
+                done[it['id']] = sorted(handled)
+                changed = True
+            if ok:
+                print('Favoriten: %s – %d Aufnahmen geplant' % (it['term'], len(ok)), flush=True)
+                lines = ['%s %s · %s' % (time.strftime('%d.%m. %H:%M', time.localtime(e['start'])), e.get('title') or '',
+                                         e.get('channelName') or '') for e in ok[:5]]
+                if len(ok) > 5:
+                    lines.append(_('srv.fav_n_more', n=len(ok) - 5))
+                jobs.notify(_('srv.fav_rec_title', term=it['term'], n=len(ok)), '\n'.join(lines), 'red_circle', 3,
+                            click='#rec')
         if changed:
             jobs.save_state()

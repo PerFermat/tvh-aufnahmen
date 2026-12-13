@@ -24,7 +24,7 @@ function favLeft(){const items=c=>FAV.items.filter(i=>i.cat==c.id).sort((a,b)=>a
    `<li class="${i.id==FSEL&&!FBULK?'on':''}${FBULK&&FBULK.has(i.id)?' sel':''}" onclick="${FBULK?`favBulkPick('${i.id}')`:
     `favPick('${i.id}')`}">${FBULK?`<input type="checkbox" tabindex="-1" ${FBULK.has(i.id)?'checked':''}>`:''}<span${i.regex?
    ` class="favrx" title="${L('fav.regex')}"`:''}>${esc(i.term)}</span>${i.notify?' <span title="'+
-   L('fav.notify_on')+'">🔔</span>':''}${i.season_from?` <span class="tag se" title="${esc(L('fav.season_tip',{s:i.season_from}))}">${
+   L('fav.notify_on')+'">🔔</span>':''}${i.record?' <span title="'+L('fav.record_on')+'">⏺</span>':''}${i.season_from?` <span class="tag se" title="${esc(L('fav.season_tip',{s:i.season_from}))}">${
    L('fav.season_short',{s:i.season_from})}</span>`:''}<span class="muted">${i.count}</span></li>`).join('')}</ul>
   <div class="bar" style="margin:4px 0 0"><button class="b sec sm" onclick="favEdit(null,{cat:'${c.id}'})">＋ ${L('fav.new')}</button>
    <button class="b sec sm" onclick="favCatName('${c.id}')">${L(
@@ -91,7 +91,7 @@ async function favCatDel(id){const c=FAV.cats.find(x=>x.id==id),n=FAV.items.filt
 // ---------- Favorit bearbeiten ----------
 async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}catch(e){return msg(e.message)}
  if(!FCHANS)try{FCHANS=(await api('/api/channels')).channels}catch(e){FCHANS=[]}
- const it=Object.assign({fulltext:true,channels:[],tag:'',weekdays:[1,2,3,4,5,6,7],start:'',start_window:'',minduration:0,maxduration:0,notify:false},
+ const it=Object.assign({fulltext:true,channels:[],tag:'',weekdays:[1,2,3,4,5,6,7],start:'',start_window:'',minduration:0,maxduration:0,notify:false,record:false,record_dedup:true},
   FAV.items.find(x=>x.id==id)||{},preset||{});
  dialog(`<h2 style="margin:0 90px 12px 0">${id?L('fav.edit'):L(
   'fav.new')}</h2><form class="ed" onsubmit="event.preventDefault();favSave(this,'${id||''}')">
@@ -118,6 +118,9 @@ async function favEdit(id,preset){if(!FAV)try{FAV=await api('/api/favorites')}ca
   <div class="wide muted small" id="favse" style="margin:-4px 0 0">${L('fav.season_hint')}</div>
   <label class="chk wide"><input type="checkbox" name="notify" ${it.notify?'checked':''}> 🔔 ${L('fav.notify')}</label>
   <p class="muted small wide" style="margin:0">${L('fav.notify_hint')}</p>
+  <label class="chk"><input type="checkbox" name="record" ${it.record?'checked':''}> ⏺ ${L('fav.record')}</label>
+  <label class="chk"><input type="checkbox" name="record_dedup" ${it.record_dedup?'checked':''}> ${L('fav.record_dedup')}</label>
+  <p class="muted small wide" style="margin:0">${L('fav.record_hint')}</p>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button></div></form>`);
  const f=$('#dlg form');['term','regex','fulltext'].forEach(n=>f.querySelectorAll(`[name=${n}]`).forEach(x=>
   x.addEventListener('change',()=>favSeasons(f))));favSeasons(f);
@@ -164,7 +167,7 @@ async function favSave(f,id){if($('#exin')&&$('#exin').value.trim())exAdd();  //
   exclude:FEX.slice(),
   ...favChanVal(f),weekdays:favDaysVal(f),start:f.start.value,start_window:f.start_window.value,
   minduration:(+f.mind.value||0)*60,maxduration:(+f.maxd.value||0)*60,notify:f.notify.checked,
-  season_from:+f.season_from.value||0};
+  record:f.record.checked,record_dedup:f.record_dedup.checked,season_from:+f.season_from.value||0};
  if(req.cat=='+'||!req.cat)return msg(L('fav.cat_missing'));
  try{FAV=await api('/api/fav-item',req);$('#dlg').close();FSEL=FAV.saved;store('favsel',FSEL);FOPEN.add(req.cat);store(
   'favopen',[...FOPEN].join(','));
@@ -184,11 +187,11 @@ function favBulkPick(x){const ids=x=='all'?FAV.items.map(i=>i.id):x=='none'?[]:x
  favLeft()}
 // Gruppen des Formulars: Schlüssel, die zusammen übernommen werden
 const FBGROUPS={ch:['channels','tag'],wd:['weekdays'],time:['start','start_window'],dur:['minduration','maxduration'],
- scope:['fulltext'],excl:['exclude'],notify:['notify'],season:['season_from'],cat:['cat']};
+ scope:['fulltext'],excl:['exclude'],notify:['notify'],record:['record','record_dedup'],season:['season_from'],cat:['cat']};
 async function favBulkEdit(){if(!FCHANS)try{FCHANS=(await api('/api/channels')).channels}catch(e){FCHANS=[]}
  const sel=FAV.items.filter(i=>FBULK.has(i.id));if(!sel.length)return;
  const def={fulltext:true,channels:[],tag:'',weekdays:[1,2,3,4,5,6,7],start:'',start_window:'',minduration:0,maxduration:0,
-  notify:false,season_from:0,exclude:'',cat:sel[0].cat},val=(i,k)=>JSON.stringify(i[k]??def[k]);
+  notify:false,record:false,record_dedup:true,season_from:0,exclude:'',cat:sel[0].cat},val=(i,k)=>JSON.stringify(i[k]??def[k]);
  const same=g=>FBGROUPS[g].every(k=>sel.every(i=>val(i,k)==val(sel[0],k)));
  const it={};Object.keys(def).forEach(k=>{const g=Object.keys(FBGROUPS).find(g=>FBGROUPS[g].includes(k));
   it[k]=same(g)?(sel[0][k]??def[k]):def[k]});
@@ -211,6 +214,9 @@ async function favBulkEdit(){if(!FCHANS)try{FCHANS=(await api('/api/channels')).
   ${grp('excl',L('fav.exclude'),exHtml(it.exclude))}
   ${grp('notify','🔔 '+L('fav.notify'),`<label class="chk wide"><input type="checkbox" name="notify" ${it.notify?'checked':
    ''}> ${L('fav.bulk_notify_on')}</label>`)}
+  ${grp('record','⏺ '+L('fav.record'),`<label class="chk"><input type="checkbox" name="record" ${it.record?'checked':
+   ''}> ${L('fav.record')}</label><label class="chk"><input type="checkbox" name="record_dedup" ${it.record_dedup?
+   'checked':''}> ${L('fav.record_dedup')}</label>`)}
   ${grp('season',L('fav.season'),`<label>${L('fav.season')}<input type="number" name="season_from" min="0" max="99"
    value="${it.season_from||''}" placeholder="${L('fav.season_all')}"></label>`)}
   ${grp('cat',L('fav.bulk_move'),`<label class="wide">${L('fav.cat')}<select name="cat">${FAV.cats.map(c=>
@@ -224,6 +230,7 @@ async function favBulkSave(f){if($('#exin')&&$('#exin').value.trim())exAdd();con
  if(on('scope'))fields.fulltext=f.fulltext.value=='1';
  if(on('excl'))fields.exclude=FEX.slice();
  if(on('notify'))fields.notify=f.notify.checked;
+ if(on('record'))Object.assign(fields,{record:f.record.checked,record_dedup:f.record_dedup.checked});
  if(on('season'))fields.season_from=+f.season_from.value||0;
  if(on('cat'))fields.cat=f.cat.value;
  if(!Object.keys(fields).length)return msg(L('fav.bulk_nothing'));
