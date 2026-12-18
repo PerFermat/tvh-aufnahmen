@@ -12,7 +12,7 @@ const adBusyTag=u=>{if(ADS&&ADS.running==u)return `<br><span class="tag idle">�
  const w=ADS&&ADS.wanted?ADS.wanted.filter(x=>x!=ADS.running).indexOf(u):-1;
  return w>=0?`<br><span class="tag idle" title="${L('ads.waiting_tip')}">⏳ ${L('ads.waiting',{n:w+1})}</span>`:''};
 const adTag=r=>{const a=adOf(r.uuid),busy=adBusyTag(r.uuid);if(busy)return busy;
- if(!a||a.error)return '';
+ if(!a)return '';if(a.error)return `<br><span class="tag" style="color:var(--bad)" title="${esc(a.error)}">📺 ${L('ads.failed')}</span>`;
   return a.ads.length?`<br><span class="tag" title="${L('ads.tip')}">📺 ${L('ads.found',{n:a.ads.length,m:Math.round(
    adSecs(a)/60)})}</span>`:`<br><span class="tag idle">${L('ads.none')}</span>`};
 async function adScan(u){try{ADS=await api('/api/ads-scan',{uuid:u});msg(L('ads.queued'),true);$('#dlg').close();

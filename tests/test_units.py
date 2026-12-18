@@ -335,6 +335,37 @@ class WerbungWarteschlange(unittest.TestCase):
             finally:
                 ads.DIR = old_dir
 
+    def test_geschnittene_nicht_unter_fertigen(self):
+        """Beim Schneiden neu angelegter Eintrag fehlt in grid_finished: auf Wunsch trotzdem untersuchen."""
+        with tempfile.TemporaryDirectory() as d:
+            old_dir = ads.DIR
+            ads.DIR = d
+            try:
+                rec = os.path.join(d, 'neu.ts')
+                open(rec, 'w').close()
+
+                class FakeTvh:
+                    @staticmethod
+                    def call(path, **kw):
+                        if path == 'idnode/load':
+                            return {'entries': [{'params': [{'id': 'filename', 'value': rec}]}]
+                                    if kw.get('uuid') == 'neu' else []}
+                        return {'entries': []}
+
+                class FakeApp:
+                    cfg = {'ads_mode': 'manual'}
+                    tvh = FakeTvh()
+                a = ads.Ads(FakeApp())
+                a.cut_done('neu', 3000)
+                a.request('neu')
+                self.assertEqual(a.next(), ('neu', rec, True))
+                a.request('weg')
+                a.current = None
+                self.assertEqual(a.next(), (None, None, False))
+                self.assertEqual(a.summary()['results']['weg']['error'], 'file')  # nicht still verschwunden
+            finally:
+                ads.DIR = old_dir
+
 
 class FavoritenMeldungen(unittest.TestCase):
     """Programmänderungen von TVHeadend: nur Geändertes abgleichen, komplett nur im Rückfall."""

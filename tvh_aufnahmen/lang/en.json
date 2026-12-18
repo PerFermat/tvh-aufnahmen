@@ -785,6 +785,7 @@
   "ads.tip": "Ad breaks detected by comskip – red on the timeline in the internal player",
   "ads.found": "Ads: {n} breaks, {m} min",
   "ads.none": "no ads detected",
+  "ads.failed": "Ad detection failed",
   "ads.queued": "Ad search queued – it runs in the background",
   "ads.scan": "Find ads",
   "ads.rescan": "Find ads again",

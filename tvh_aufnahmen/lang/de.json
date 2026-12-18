@@ -785,6 +785,7 @@
   "ads.tip": "Von comskip erkannte Werbeblöcke – im internen Player rot auf der Zeitleiste",
   "ads.found": "Werbung: {n} Blöcke, {m} min",
   "ads.none": "keine Werbung erkannt",
+  "ads.failed": "Werbesuche fehlgeschlagen",
   "ads.queued": "Werbesuche eingereiht – sie läuft im Hintergrund",
   "ads.scan": "Werbung suchen",
   "ads.rescan": "Werbung neu suchen",

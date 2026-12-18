@@ -19,6 +19,7 @@ import threading
 import time
 
 from .i18n import _
+from .tvh import entry_info
 
 DIR = os.path.expanduser('~/.cache/tvh-aufnahmen/werbung')
 AUTO_DAYS = 30  # Standard: so viele Tage zurück automatisch untersuchen (einstellbar, ads_days)
@@ -136,7 +137,8 @@ class Ads:
             return dict(s, comskip=self.available(), available=self.available() and s['mode'] != 'off',
                         running=running, wanted=list(self.wanted), pending=self.pending,
                         results={} if s['mode'] == 'off' else
-                        {u: {'ads': self.blocks(r), 'error': r.get('error')} for u, r in self.results.items()})
+                        {u: {'ads': self.blocks(r), 'error': r.get('error'), 'cut': r.get('cut')}
+                                  for u, r in self.results.items()})
 
     def active(self):
         """Für die Status-Seite: die gerade untersuchte Aufnahme ({uuid, since, wanted}) oder None."""
@@ -253,10 +255,22 @@ class Ads:
         entries = self.app.tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', [])
         by_uuid = {e['uuid']: e for e in entries}
         with self.lock:
+            wanted = list(self.wanted)
+        for u in wanted:
+            if u not in by_uuid:
+                # Nicht unter den fertigen – etwa ein beim Schneiden mit neuer Länge neu angelegter Eintrag, den
+                # TVHeadend anders einordnet. Auf Wunsch trotzdem untersuchen: den Eintrag direkt laden.
+                try:
+                    by_uuid[u] = entry_info(self.app.tvh, u)
+                except (OSError, ValueError, KeyError, IndexError):  # Eintrag weg
+                    pass
+        with self.lock:
             while self.wanted:
                 u = self.wanted.pop(0)
                 e = by_uuid.get(u)
                 ok = e and os.path.isfile(e.get('filename') or '')
+                if not ok:
+                    self.results[u] = {'at': int(time.time()), 'ads': [], 'error': 'file'}
                 self.current = u if ok else None
                 self.save_wanted()
                 if ok:

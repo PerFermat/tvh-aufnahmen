@@ -57,9 +57,12 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.suggest')}${MK.detected.length?' ('+L(
    'mk.suggest_ads',{n:MK.detected.length})+')':''}</button>`:''}
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
-   `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}
+   `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>${mkAdNote(uuid)}`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
  mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
+// Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
+function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
+ return a.error?` <span class="small" style="color:var(--bad)">${L('ads.failed')}</span>`:` <span class="muted small">${L('ads.none')}</span>`}
 function recTab(t){if(!$('#rt-'+t))return;if(t!='marks')mkStop(true);if(t=='file')$('#rt-file').innerHTML=recFileHtml(MK.uuid);
  ['marks','meta','file'].forEach(x=>{$('#rt-'+x).hidden=x!=t;$('#et-'+x).classList.toggle('on',x==t)})}
 // Reiter „Metadaten“: Titel, Untertitel, Beschreibung ändern (legt den Eintrag in TVHeadend neu an, siehe do_edit)
