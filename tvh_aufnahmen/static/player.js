@@ -282,10 +282,12 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=recDur(r
   ${adBlocks(uuid).length?`<label class="chk" title="${L(recMarks(uuid)?'mk.play_tip':adOf(uuid)&&adOf(uuid).ads.length?'ads.skip_pad_tip':'pad.skip_tip')}"><input type="checkbox" ${store(
    'adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L(recMarks(uuid)?'mk.play':
    adOf(uuid)&&adOf(uuid).ads.length?'ads.skip_pad':'pad.skip')}</label>`:''}</div>`);
-  $('#pseek').addEventListener('change',e=>playRec(uuid,+e.target.value));
+  // Nur während des Ziehens nicht nachführen – der Fokus bleibt danach am Regler, die Anzeige muss trotzdem weiterlaufen
+  $('#pseek').addEventListener('change',e=>{e.target.dataset.drag='';playRec(uuid,+e.target.value)});
   PLAST={uuid,t:POFF,saved:r.pos};
    $('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
-  $('#pseek').addEventListener('input',e=>$('#ptime').textContent=hms(+e.target.value));PCUR={rec:uuid}}
+  $('#pseek').addEventListener('input',e=>{e.target.dataset.drag='1';$('#ptime').textContent=hms(+e.target.value)});
+  ['pointerup','pointercancel','blur'].forEach(n=>$('#pseek').addEventListener(n,e=>e.target.dataset.drag=''));PCUR={rec:uuid}}
  $('#pmsg').textContent=L('pl.loading_from',{t:hms(POFF)});
  if(resume)$('#pmsg').innerHTML=`${L('pl.resume',{t:hms(
   resume)})} <button class="b sec sm" onclick="playRec('${uuid}',0)">${L('pl.from_start')}</button>`;
@@ -300,7 +302,7 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=recDur(r
   if(store('adskip')!='off'&&v.currentTime>2){const b=adBlocks(uuid).find(([x,y])=>t>=x&&t<x+3&&y-t>5);if(
    b&&b[1]>=dur-2){clearInterval(PTIMER);v.pause();msg(L('mk.end_reached'),true);return recSavePos(uuid,dur,true)}  // Ende-Marke
    if(b){clearInterval(PTIMER);msg(L('ads.skipped',{m:Math.round((b[1]-b[0])/60)}),true);return playRec(uuid,b[1])}}
-  if(document.activeElement!==s){s.value=t;$('#ptime').textContent=hms(t)}},500)}
+  if(!s.dataset.drag){s.value=t;$('#ptime').textContent=hms(t)}},500)}
 function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,recDur(r)-5)))}
 // Direktlink #play/<Sender> (Erinnerung per ntfy): gleich abspielen
 // Ein neues Fenster hatte noch keinen Klick – Browser lassen Video mit Ton dort nicht von selbst starten.
