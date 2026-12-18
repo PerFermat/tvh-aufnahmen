@@ -60,6 +60,9 @@ def build_state(tvh, recdir):
                            'description': e.get('disp_description') or '',
                            'channel': e.get('channelname') or '', 'start': e.get('start', 0),
                            'stop': e.get('stop', 0), 'status': e.get('status') or '',
+                           # mit Vor- und Nachlauf – der Player überspringt beides (player.js recPad)
+                           'start_real': e.get('start_real') or e.get('start', 0),
+                           'stop_real': e.get('stop_real') or e.get('stop', 0),
                            'rel': rel, 'size': os.path.getsize(fn),
                            'played': e.get('playcount') or 0, 'pos': e.get('playposition') or 0,
                            'errors': (e.get('errors') or 0) + (e.get('data_errors') or 0)})

@@ -249,17 +249,28 @@ let PLAST={uuid:null,t:0,saved:0};
 // Schnittmarken (marks.js), gelten nur diese: übersprungen wird dann auch alles vor dem Beginn und nach dem Ende.
 // Marken für die Wiedergabe: so, wie geschnitten wird (auf den I-Bildern, vom Server als snap berechnet)
 const recMarks=u=>typeof MARKS=='object'&&MARKS[u]&&(MARKS[u].snap||MARKS[u]);
-const adBlocks=u=>{const m=recMarks(u),r=R(u);if(m&&r)return markSkips(m,Math.max(60,r.stop-r.start));
- return (typeof adOf=='function'&&adOf(u)&&adOf(u).ads)||[]};
+// Länge der Datei: aus der Werbesuche, sonst geschätzt – Aufnahmezeit samt Vor-/Nachlauf minus ~30 s Aufwärmzeit
+const recDur=r=>{const a=typeof adOf=='function'&&adOf(r.uuid),span=(r.stop_real||r.stop)-(r.start_real||r.start);
+ return Math.max(60,a&&a.duration?a.duration:span>r.stop-r.start+60?span-30:r.stop-r.start)};
+// Beginn und Ende der Sendung in der Datei aus Vor- und Nachlauf – wie padding_marks in marks.py
+function recPad(r){const dur=recDur(r),span=(r.stop_real||r.stop)-(r.start_real||r.start);let warm=span-dur;
+ if(!(warm>=0&&warm<=120))warm=30;const a=(r.start-(r.start_real||r.start))-warm,b=a+(r.stop-r.start);
+ return {start:a>45?a:null,end:a+60<b&&b<dur-45?b:null}}
+// Angesehen: 95 % der Sendung – mit Nachlauf gemessen bis zu dessen Beginn, nicht bis zum Dateiende
+const recSeen=(r,t)=>{const p=recPad(r);return t>=(p.end!=null?p.end-(r.stop-r.start)*.05:recDur(r)*.95)};
+// Ohne Schnittmarken: Vor- und Nachlauf sowie die erkannte Werbung überspringen (wie Marken behandelt)
+const adBlocks=u=>{const m=recMarks(u),r=R(u);if(!r)return [];if(m)return markSkips(m,recDur(r));
+ const p=recPad(r),ads=(typeof adOf=='function'&&adOf(u)&&adOf(u).ads)||[];
+ return p.start==null&&p.end==null?ads:markSkips({start:p.start,end:p.end,ads},recDur(r))};
 const adMarks=(u,dur)=>adBlocks(u).map(([x,y])=>`<i class="admark" style="left:${(x/dur*100).toFixed(
  2)}%;width:${Math.max(.3,(y-x)/dur*100).toFixed(2)}%" title="${L('ads.block',{a:hms(x),b:hms(y)})}"></i>`).join('');
 async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor(t);
- if(done===undefined)done=t>=(r.stop-r.start)*.95;
+ if(done===undefined)done=recSeen(r,t);
  if(!done&&Math.abs(t-PLAST.saved)<5&&PLAST.uuid==uuid)return;PLAST.saved=t;
  try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
-async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max(60,r.stop-r.start);
+async function playRec(uuid,from){await qualities();const r=R(uuid),dur=recDur(r);
  const resume=from===undefined&&r.pos>30&&!watched(r)?r.pos:0;POFF=from??resume;
- const mk=recMarks(uuid);if(mk&&mk.start&&store('adskip')!='off'&&!resume&&!from)POFF=mk.start;  // ab dem markierten Beginn
+ const mk=recMarks(uuid)||recPad(r);if(mk.start&&store('adskip')!='off'&&!resume&&!from)POFF=mk.start;  // ab dem Beginn der Sendung
  if(!($('#dlg').open&&$('#pseek')&&$('#pseek').dataset.uuid==uuid)){playerDialog(r.title,(r.subtitle?r.subtitle.split(
   '\n')[0]+' · ':'')+r.channel+' · '+fmt(r.start),
   `<div class="pbar"><span id="ptime">0:00</span><span class="pseekw">${adMarks(uuid,
@@ -268,9 +279,9 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
    )}<button class="b sec" onclick="recJump('${uuid}',-300)">−5 min</button><button class="b sec" onclick="recJump('${uuid}',-30)">−30 s</button>
   <button class="b sec" onclick="recJump('${uuid}',30)">+30 s</button><button class="b sec" onclick="recJump('${uuid}',300)">+5 min</button>
   <a class="b sec" style="text-decoration:none" href="/api/playlist?uuid=${uuid}" onclick="pToVlc(event,this)">${L('pl.vlc')}</a>${subsBtn()}
-  ${adBlocks(uuid).length?`<label class="chk" title="${L(recMarks(uuid)?'mk.play_tip':'ads.skip_tip')}"><input type="checkbox" ${store(
+  ${adBlocks(uuid).length?`<label class="chk" title="${L(recMarks(uuid)?'mk.play_tip':adOf(uuid)&&adOf(uuid).ads.length?'ads.skip_pad_tip':'pad.skip_tip')}"><input type="checkbox" ${store(
    'adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L(recMarks(uuid)?'mk.play':
-   'ads.skip')}</label>`:''}</div>`);
+   adOf(uuid)&&adOf(uuid).ads.length?'ads.skip_pad':'pad.skip')}</label>`:''}</div>`);
   $('#pseek').addEventListener('change',e=>playRec(uuid,+e.target.value));
   PLAST={uuid,t:POFF,saved:r.pos};
    $('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
@@ -290,7 +301,7 @@ async function playRec(uuid,from){await qualities();const r=R(uuid),dur=Math.max
    b&&b[1]>=dur-2){clearInterval(PTIMER);v.pause();msg(L('mk.end_reached'),true);return recSavePos(uuid,dur,true)}  // Ende-Marke
    if(b){clearInterval(PTIMER);msg(L('ads.skipped',{m:Math.round((b[1]-b[0])/60)}),true);return playRec(uuid,b[1])}}
   if(document.activeElement!==s){s.value=t;$('#ptime').textContent=hms(t)}},500)}
-function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,r.stop-r.start-5)))}
+function recJump(uuid,d){const v=$('#pv'),t=POFF+(v?v.currentTime:0)+d,r=R(uuid);playRec(uuid,Math.max(0,Math.min(t,recDur(r)-5)))}
 // Direktlink #play/<Sender> (Erinnerung per ntfy): gleich abspielen
 // Ein neues Fenster hatte noch keinen Klick – Browser lassen Video mit Ton dort nicht von selbst starten.
 // Stumm ist immer erlaubt: so weiterspielen, und beim ersten Klick oder Tastendruck den Ton wieder einschalten.
@@ -313,5 +324,5 @@ if(HASH[0]=='playrec'&&HASH[1])addEventListener('load',async()=>{await READY;if(
  HASH[1],+HASH[2]||0);popupAfter(true)}else msg(L('srv.rec_not_found'))});
 // Player-Fenster wird geschlossen (auch über das X des Browsers): Stand der Aufnahme noch sicher speichern
 if(POPUP)addEventListener('pagehide',()=>{if(!PCUR||!PCUR.rec||PLAST.uuid!=PCUR.rec||PLAST.t<=30)return;const r=R(PCUR.rec);if(!r)return;
- const done=PLAST.t>=(r.stop-r.start)*.95;
+ const done=recSeen(r,PLAST.t);
  fetch('/api/playpos',{method:'POST',keepalive:true,body:JSON.stringify({uuid:PCUR.rec,pos:done?0:Math.floor(PLAST.t),done})}).catch(()=>{})});

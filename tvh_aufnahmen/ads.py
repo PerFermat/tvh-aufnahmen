@@ -166,7 +166,8 @@ class Ads:
             return dict(s, comskip=self.available(), available=self.available() and s['mode'] != 'off',
                         running=running, wanted=list(self.wanted), pending=self.pending,
                         results={} if s['mode'] == 'off' else
-                        {u: {'ads': self.blocks(r), 'error': r.get('error'), 'cut': r.get('cut')}
+                        {u: {'ads': self.blocks(r), 'error': r.get('error'), 'cut': r.get('cut'),
+                                      'duration': r.get('duration')}
                                   for u, r in self.results.items()})
 
     def active(self):
