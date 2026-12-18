@@ -362,7 +362,7 @@ class WerbungWarteschlange(unittest.TestCase):
                 a.request('weg')
                 a.current = None
                 self.assertEqual(a.next(), (None, None, False))
-                self.assertEqual(a.summary()['results']['weg']['error'], 'file')  # nicht still verschwunden
+                self.assertIn('weg', a.summary()['results']['weg']['error'])  # nicht still verschwunden
             finally:
                 ads.DIR = old_dir
 

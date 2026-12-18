@@ -759,6 +759,8 @@
   "srv.n_remind": "{t} beginnt um {time}",
   "srv.ads_shift": "Der Zeitversatz darf höchstens {n} Sekunden betragen",
   "srv.ads_none": "Für diese Aufnahme gibt es noch kein Ergebnis der Werbesuche",
+  "srv.ads_no_entry": "Aufnahme {u} in TVHeadend nicht gefunden",
+  "srv.ads_no_file": "Datei nicht gefunden: {f}",
   "srv.ads_off": "Die Werbeerkennung ist in den Einstellungen ausgeschaltet",
   "srv.fav_not_found": "Favorit nicht gefunden",
   "srv.fav_cat_name": "Bitte einen Namen für die Kategorie eingeben (höchstens 40 Zeichen)",

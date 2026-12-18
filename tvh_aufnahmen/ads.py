@@ -247,8 +247,8 @@ class Ads:
         cmd = ['nice', '-n', '19', 'ionice', '-c', '3', 'comskip', '--ini=' + os.path.join(DIR, 'comskip.ini'),
                '--output=' + work, fn]
         with self.lock:
-            self.proc = (uuid, subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), work, fn,
-                         wanted)
+            with open(os.path.join(work, 'comskip.log'), 'w') as log:  # Grund, falls comskip scheitert
+                self.proc = (uuid, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT), work, fn, wanted)
             self.started = time.time()
 
     def next(self):
@@ -270,7 +270,10 @@ class Ads:
                 e = by_uuid.get(u)
                 ok = e and os.path.isfile(e.get('filename') or '')
                 if not ok:
-                    self.results[u] = {'at': int(time.time()), 'ads': [], 'error': 'file'}
+                    err = (_('srv.ads_no_entry', u=u) if not e else
+                           _('srv.ads_no_file', f=e.get('filename') or '?'))
+                    print('Werbesuche: %s' % err, flush=True)
+                    self.results[u] = {'at': int(time.time()), 'ads': [], 'error': err}
                 self.current = u if ok else None
                 self.save_wanted()
                 if ok:
@@ -295,6 +298,14 @@ class Ads:
         res = {'at': int(time.time()), 'duration': duration, 'offset': offset, 'ads': ads}
         if code not in (0, 1) and not edl:  # comskip endet mit 1, wenn es keine Werbung findet
             res['error'] = 'comskip %s' % code
+            try:
+                with open(os.path.join(work, 'comskip.log'), errors='replace') as f:
+                    tail = [x.strip() for x in f.read().splitlines() if x.strip()][-3:]
+            except OSError:
+                tail = []
+            if tail:
+                res['error'] += ': ' + ' / '.join(tail)[:300]
+            print('Werbesuche %s: %s' % (fn, res['error']), flush=True)
         with open(os.path.join(DIR, uuid + '.json'), 'w') as f:
             json.dump(res, f)
         shutil.rmtree(work, ignore_errors=True)

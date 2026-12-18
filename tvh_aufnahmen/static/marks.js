@@ -62,7 +62,7 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
  mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
- return a.error?` <span class="small" style="color:var(--bad)">${L('ads.failed')}</span>`:` <span class="muted small">${L('ads.none')}</span>`}
+ return a.error?` <span class="small" style="color:var(--bad)">${L('ads.failed')}: ${esc(a.error)}</span>`:` <span class="muted small">${L('ads.none')}</span>`}
 function recTab(t){if(!$('#rt-'+t))return;if(t!='marks')mkStop(true);if(t=='file')$('#rt-file').innerHTML=recFileHtml(MK.uuid);
  ['marks','meta','file'].forEach(x=>{$('#rt-'+x).hidden=x!=t;$('#et-'+x).classList.toggle('on',x==t)})}
 // Reiter „Metadaten“: Titel, Untertitel, Beschreibung ändern (legt den Eintrag in TVHeadend neu an, siehe do_edit)
