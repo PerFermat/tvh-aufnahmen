@@ -761,6 +761,8 @@
   "srv.ads_none": "There is no ad search result for this recording yet",
   "srv.ads_no_entry": "Recording {u} not found in TVHeadend",
   "srv.ads_no_file": "File not found: {f}",
+  "srv.ads_no_room": "comskip crashed, and there is not enough space in the cache for a second attempt without AC3 audio",
+  "srv.ads_retried": "(also in the second attempt without AC3 audio)",
   "srv.ads_off": "Ad detection is switched off in the settings",
   "srv.fav_not_found": "Favourite not found",
   "srv.fav_cat_name": "Please enter a name for the category (at most 40 characters)",

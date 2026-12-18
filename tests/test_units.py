@@ -366,6 +366,39 @@ class WerbungWarteschlange(unittest.TestCase):
             finally:
                 ads.DIR = old_dir
 
+    def test_absturz_zweiter_versuch_ohne_ac3(self):
+        """comskip stürzt ab (Signal 11): Kopie nur mit Bild und Nicht-AC3-Ton, darauf zweiter Versuch."""
+        with tempfile.TemporaryDirectory() as d:
+            old_dir, old_run, old_fa = ads.DIR, ads.Ads.run, ads.fallback_audio
+            ads.DIR = d
+            try:
+                rec = os.path.join(d, 'film.ts')
+                with open(rec, 'w') as f:
+                    f.write('x')
+                work = os.path.join(d, 'arbeit')
+                os.makedirs(work)
+                runs = []
+
+                class FakeApp:
+                    cfg = {'ads_mode': 'manual'}
+                a = ads.Ads(FakeApp())
+                ads.Ads.run = lambda self, uuid, cmd, w, fn, wanted, stage: runs.append((cmd, stage))
+                ads.fallback_audio = lambda fn: 1
+                a.after_run('u', -11, work, rec, True, None)
+                self.assertEqual(runs[-1][1], 'remux')
+                self.assertIn('0:1', runs[-1][0])  # MP2-Spur statt AC3
+                a.after_run('u', 0, work, rec, True, 'remux')
+                self.assertEqual(runs[-1][1], 'retry')
+                self.assertEqual(runs[-1][0][-1], os.path.join(work, 'kopie.ts'))
+                with open(os.path.join(work, 'x.edl'), 'w') as f:
+                    f.write('10.0 200.0 0\n')
+                a.after_run('u', 0, work, rec, True, 'retry')
+                self.assertEqual(a.results['u']['ads'], [[10.0, 200.0]])
+                self.assertNotIn('error', a.results['u'])
+                self.assertEqual(len(runs), 2)
+            finally:
+                ads.DIR, ads.Ads.run, ads.fallback_audio = old_dir, old_run, old_fa
+
 
 class FavoritenMeldungen(unittest.TestCase):
     """Programmänderungen von TVHeadend: nur Geändertes abgleichen, komplett nur im Rückfall."""

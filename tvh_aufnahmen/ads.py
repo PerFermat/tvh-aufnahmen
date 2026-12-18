@@ -65,6 +65,35 @@ def shifted(ads, duration, start, end):
     return out
 
 
+def comskip_cmd(fn, work):
+    return ['nice', '-n', '19', 'ionice', '-c', '3', 'comskip', '--ini=' + os.path.join(DIR, 'comskip.ini'),
+            '--output=' + work, fn]
+
+
+def crashed(code):
+    """comskip durch ein Signal beendet (z. B. -11 = Speicherzugriffsfehler) – nicht „keine Werbung“ (1)."""
+    return code is not None and (code < 0 or code >= 128)
+
+
+def find_edl(work):
+    if not os.path.isdir(work):
+        return None
+    return next((os.path.join(work, n) for n in sorted(os.listdir(work)) if n.endswith('.edl')), None)
+
+
+def fallback_audio(fn):
+    """Index der ersten Tonspur, die nicht AC3/E-AC3 ist (darüber stürzt comskip ab), sonst None = nur Bild."""
+    try:
+        out = subprocess.run(['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_entries',
+                              'stream=index,codec_type,codec_name', fn],
+                             capture_output=True, text=True, timeout=120).stdout
+        streams = json.loads(out or '{}').get('streams', [])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return next((st['index'] for st in streams if st.get('codec_type') == 'audio'
+                 and st.get('codec_name') not in ('ac3', 'eac3')), None)
+
+
 def read_edl(path):
     """comskip-EDL: je Zeile „Anfang Ende 0“ in Sekunden."""
     blocks = []
@@ -85,7 +114,7 @@ class Ads:
     def __init__(self, app):
         self.app = app
         self.lock = threading.Lock()
-        self.proc = None  # (uuid, Popen, Arbeitsordner, Dateiname, auf Wunsch?)
+        self.proc = None  # (uuid, Popen, Arbeitsordner, Dateiname, auf Wunsch?, Stufe: None/'remux'/'retry')
         self.wanted = []  # auf Wunsch vorgezogene Aufnahmen (übersteht einen Neustart, siehe save_wanted)
         self.current = None  # die gewünschte, die comskip gerade untersucht – bleibt bis zum Ergebnis in wanted.json
         os.makedirs(DIR, exist_ok=True)
@@ -217,7 +246,7 @@ class Ads:
             return
         with self.lock:
             if self.proc:
-                uuid, p, work, fn, wanted = self.proc
+                uuid, p, work, fn, wanted, stage = self.proc
                 if p.poll() is None:
                     if not (self.wanted and not wanted):
                         return
@@ -229,7 +258,7 @@ class Ads:
             else:
                 uuid = None
         if uuid:
-            self.finish(uuid, p.returncode, work, fn)
+            self.after_run(uuid, p.returncode, work, fn, wanted, stage)
             return
         # Nichts mehr zu tun gewesen und nichts gewünscht: nicht jede Minute die ganze Aufnahmeliste holen
         events = getattr(self.app, 'events', None)
@@ -244,12 +273,39 @@ class Ads:
         work = os.path.join(DIR, 'arbeit')
         shutil.rmtree(work, ignore_errors=True)
         os.makedirs(work)
-        cmd = ['nice', '-n', '19', 'ionice', '-c', '3', 'comskip', '--ini=' + os.path.join(DIR, 'comskip.ini'),
-               '--output=' + work, fn]
+        self.run(uuid, comskip_cmd(fn, work), work, fn, wanted, None)
+        self.started = time.time()
+
+    def run(self, uuid, cmd, work, fn, wanted, stage):
         with self.lock:
-            with open(os.path.join(work, 'comskip.log'), 'w') as log:  # Grund, falls comskip scheitert
-                self.proc = (uuid, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT), work, fn, wanted)
-            self.started = time.time()
+            with open(os.path.join(work, 'comskip.log'), 'a') as log:  # Grund, falls comskip scheitert
+                self.proc = (uuid, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT), work, fn, wanted,
+                             stage)
+
+    def after_run(self, uuid, code, work, fn, wanted, stage):
+        """comskip 0.82 stürzt bei manchen Dateien ab (Speicherzugriffsfehler), etwa mit AC3-5.1-Ton aus einer
+        von ffmpeg geschriebenen (geschnittenen) Datei. Dann ein zweiter Versuch mit einer Kopie nur aus Bild und
+        der ersten anderen Tonspur – gleich lang, die Zeiten der Werbeblöcke passen also auch zur Aufnahme."""
+        copy = os.path.join(work, 'kopie.ts')
+        if stage is None and crashed(code) and not find_edl(work):
+            audio = fallback_audio(fn)
+            try:
+                room = shutil.disk_usage(work).free > os.path.getsize(fn) * 1.1 + 200e6
+            except OSError:
+                room = False
+            if room:
+                print('Werbesuche %s: comskip abgestürzt (%s), zweiter Versuch ohne AC3-Ton' % (fn, code), flush=True)
+                self.run(uuid, ['nice', '-n', '19', 'ionice', '-c', '3', 'ffmpeg', '-v', 'error', '-nostdin', '-y',
+                                '-i', fn, '-map', '0:v:0'] + (['-map', '0:%d' % audio] if audio is not None else [])
+                         + ['-c', 'copy', '-f', 'mpegts', copy], work, fn, wanted, 'remux')
+                return
+            code = 'crash-noroom'
+        elif stage == 'remux':
+            if code == 0:
+                self.run(uuid, comskip_cmd(copy, work), work, fn, wanted, 'retry')
+                return
+            code = 'ffmpeg %s' % code
+        self.finish(uuid, code, work, fn, retried=stage == 'retry')
 
     def next(self):
         entries = self.app.tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', [])
@@ -290,14 +346,16 @@ class Ads:
             return todo[0]['uuid'], todo[0]['filename'], False
         return None, None, False
 
-    def finish(self, uuid, code, work, fn):
-        edl = (next((os.path.join(work, n) for n in os.listdir(work) if n.endswith('.edl')), None)
-               if os.path.isdir(work) else None)
+    def finish(self, uuid, code, work, fn, retried=False):
+        edl = find_edl(work)
         duration, offset = probe(fn)[:2]
         ads = read_edl(edl) if edl else []
         res = {'at': int(time.time()), 'duration': duration, 'offset': offset, 'ads': ads}
         if code not in (0, 1) and not edl:  # comskip endet mit 1, wenn es keine Werbung findet
-            res['error'] = 'comskip %s' % code
+            res['error'] = (_('srv.ads_no_room') if code == 'crash-noroom' else
+                            code if isinstance(code, str) else 'comskip %s' % code)
+            if retried:
+                res['error'] += ' ' + _('srv.ads_retried')
             try:
                 with open(os.path.join(work, 'comskip.log'), errors='replace') as f:
                     tail = [x.strip() for x in f.read().splitlines() if x.strip()][-3:]
