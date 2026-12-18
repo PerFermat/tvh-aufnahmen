@@ -42,12 +42,14 @@ async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}
   <label>${L('cfg.ads_start')}<input type="number" name="start" step="1" min="-120" max="120" value="${a.start}"></label>
   <label>${L('cfg.ads_end')}<input type="number" name="end" step="1" min="-120" max="120" value="${a.end}"></label>
   <p class="muted small wide" style="margin:0">${L('cfg.ads_shift_hint')}</p>
+  <label class="wide">${L('cfg.ads_gap')}<input type="number" name="gap" step="1" min="0" max="600" value="${a.gap||0}"></label>
+  <p class="muted small wide" style="margin:0">${L('cfg.ads_gap_hint')}</p>
   <div class="wide bar" style="margin:0"><button class="b">${L(
    'common.save')}</button><span class="muted small">${a.mode=='off'?'':L('cfg.ads_state',{n})+(a.running?' · '+L(
    'ads.running'):'')+(a.mode=='auto'&&a.pending?' · '+L('cfg.ads_pending',{n:a.pending}):'')}</span></div></form>`
   :`<p class="alert">${L('cfg.ads_missing')}</p>`}`}
 async function saveAdsCfg(f){try{await api('/api/ads-config',{mode:f.mode.value,start:+f.start.value,end:+f.end.value,
- days:+f.days.value});ADS=null;
+ gap:+f.gap.value,days:+f.days.value});ADS=null;
  msg(L('cfg.saved'),true);renderAdsCfg()}catch(e){msg(e.message)}}
 // Anmeldung für den Zugriff von außen: wann nötig, Benutzer anlegen/ändern/löschen
 async function renderAuth(a){if(!a)try{a=await api('/api/users')}catch(e){return}if(cur!='config'||!$('#authcfg'))return;

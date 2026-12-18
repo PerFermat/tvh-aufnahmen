@@ -27,6 +27,7 @@ IDLE_CHECK = 900  # nichts zu tun: erst nach so vielen Sekunden wieder nach neue
 IDLE_CHECK_EVENTS = 3600  # … bzw. so selten, wenn TVHeadend Änderungen an Aufnahmen selbst meldet (tvh_events)
 MODES = ('auto', 'manual', 'off')
 MAX_SHIFT = 120  # Sekunden Zeitversatz höchstens
+MAX_GAP = 600  # Sekunden Mindestabstand höchstens
 INI = """detect_method=111
 verbose=0
 output_edl=1
@@ -94,6 +95,18 @@ def fallback_audio(fn):
                  and st.get('codec_name') not in ('ac3', 'eac3')), None)
 
 
+def merged(ads, gap):
+    """Werbeblöcke mit weniger als gap Sekunden dazwischen zusammenfassen – etwa eine kurze Programmvorschau mit
+    Senderlogo mitten in der Werbung, die comskip für die Sendung hält."""
+    out = []
+    for a, b in sorted(ads):
+        if out and a - out[-1][1] < gap:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
 def read_edl(path):
     """comskip-EDL: je Zeile „Anfang Ende 0“ in Sekunden."""
     blocks = []
@@ -151,11 +164,11 @@ class Ads:
         mode = cfg.get('ads_mode') if cfg.get('ads_mode') in MODES else ('auto' if cfg.get('ads', True) else 'manual')
         days = cfg.get('ads_days')
         return {'mode': mode, 'start': float(cfg.get('ads_start') or 0), 'end': float(cfg.get('ads_end') or 0),
-                'days': int(days) if days is not None else AUTO_DAYS}
+                'gap': float(cfg.get('ads_gap') or 0), 'days': int(days) if days is not None else AUTO_DAYS}
 
     def blocks(self, r):
         s = self.settings()
-        return shifted(r.get('ads', []), r.get('duration', 0), s['start'], s['end'])
+        return merged(shifted(r.get('ads', []), r.get('duration', 0), s['start'], s['end']), s['gap'])
 
     def summary(self):
         """Für die Oberfläche: je Aufnahme Werbeblöcke (mit Zeitversatz), dazu was gerade läuft und was wartet.
@@ -191,8 +204,14 @@ class Ads:
             raise ValueError(_('srv.ads_shift', n=MAX_SHIFT))
         if abs(start) > MAX_SHIFT or abs(end) > MAX_SHIFT:
             raise ValueError(_('srv.ads_shift', n=MAX_SHIFT))
+        try:
+            gap = float(req.get('gap') if req.get('gap') is not None else self.settings()['gap'])
+        except (TypeError, ValueError):
+            gap = -1
+        if not 0 <= gap <= MAX_GAP:
+            raise ValueError(_('srv.ads_gap', n=MAX_GAP))
         days = max(1, min(365, int(req.get('days') if req.get('days') is not None else self.settings()['days'])))
-        self.app.change(ads_mode=mode, ads_start=start, ads_end=end, ads_days=days)
+        self.app.change(ads_mode=mode, ads_start=start, ads_end=end, ads_gap=gap, ads_days=days)
         self.idle_since = 0  # mit den neuen Einstellungen gleich wieder nachsehen
         if mode == 'off':
             self.stop()

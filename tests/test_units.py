@@ -23,6 +23,12 @@ class Werbung(unittest.TestCase):
         self.assertEqual(ads.shifted(blocks, 8821.0, 5, 20),
                          [[0.0, 314.6], [2533.96, 3103.36], [8805.0, 8821.0]])
 
+    def test_mindestabstand(self):
+        # 40 s Vorschau mit Logo mitten in der Werbung: bei 60 s Mindestabstand ein Block, 0 = aus
+        blocks = [[1000.0, 1300.0], [1340.0, 1500.0], [3000.0, 3200.0]]
+        self.assertEqual(ads.merged(blocks, 60), [[1000.0, 1500.0], [3000.0, 3200.0]])
+        self.assertEqual(ads.merged(blocks, 0), blocks)
+
     def test_zu_kurz_faellt_weg(self):
         self.assertEqual(ads.shifted([[100.0, 101.5]], 1000.0, 1, 0), [])
 
