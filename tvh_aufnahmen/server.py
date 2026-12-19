@@ -22,8 +22,9 @@ from .player import live_check, live_source, recording_source, stream as player_
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
                    scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start, scan_status, stale_muxes)
-from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_cancel,
-                       upcoming_enable, upcoming_load, upcoming_save)
+from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_bulk_cancel,
+                       upcoming_bulk_enable, upcoming_bulk_save, upcoming_cancel, upcoming_enable, upcoming_load,
+                       upcoming_save)
 from .state import build_state
 from .status import status
 from .snapshot import snapshot
@@ -223,6 +224,9 @@ def make_handler(app):
         '/api/upcoming-save': lambda h, req: upcoming_save(app.tvh, req),
         '/api/upcoming-cancel': lambda h, req: upcoming_cancel(app.tvh, req['uuid']),
         '/api/upcoming-enable': lambda h, req: upcoming_enable(app.tvh, req['uuid']),
+        '/api/upcoming-bulk-cancel': lambda h, req: upcoming_bulk_cancel(app.tvh, req.get('uuids')),
+        '/api/upcoming-bulk-enable': lambda h, req: upcoming_bulk_enable(app.tvh, req.get('uuids')),
+        '/api/upcoming-bulk-save': lambda h, req: upcoming_bulk_save(app.tvh, req.get('uuids'), req.get('fields')),
         '/api/jobs': lambda h, req: app.jobs.update(req),
         '/api/remind': lambda h, req: app.jobs.remind(req['event'], bool(req.get('on'))),
         '/api/archive-restore': lambda h, req: app.jobs.restore_archive(),

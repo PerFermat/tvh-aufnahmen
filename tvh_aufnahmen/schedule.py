@@ -159,12 +159,60 @@ def upcoming_cancel(tvh, uuid):
     if entry.get('sched_status') == 'recording':
         tvh.call('dvr/entry/stop', uuid=uuid)
         return {'stopped': uuid}
+    return {_cancel(tvh, entry): uuid}
+
+
+def _cancel(tvh, entry):
+    """Geplanten (noch nicht laufenden) Termin entfernen: einzeln geplant → löschen; Termin einer Serienaufnahme →
+    abschalten – gelöscht würde die Serienaufnahme ihn gleich wieder anlegen, abgeschaltet bleibt er übersprungen."""
     if entry.get('autorec'):
-        # Gelöscht würde die Serienaufnahme den Termin gleich wieder anlegen – abgeschaltet bleibt er übersprungen.
-        tvh.call('idnode/save', node=json.dumps({'uuid': uuid, 'enabled': False}))
-        return {'disabled': uuid}
-    tvh.call('idnode/delete', uuid=uuid)  # geplant, noch keine Datei
-    return {'deleted': uuid}
+        tvh.call('idnode/save', node=json.dumps({'uuid': entry['uuid'], 'enabled': False}))
+        return 'disabled'
+    tvh.call('idnode/delete', uuid=entry['uuid'])  # geplant, noch keine Datei
+    return 'deleted'
+
+
+def _selected(tvh, uuids):
+    want = {check_uuid(u) for u in uuids or []}
+    if not want:
+        raise ValueError(_('srv.not_scheduled'))
+    return [e for e in upcoming_entries(tvh) if e['uuid'] in want]
+
+
+def upcoming_bulk_cancel(tvh, uuids):
+    """Mehrere Termine auf einmal: Einzelaufnahmen löschen, Termine von Serienaufnahmen abschalten. Laufende
+    Aufnahmen bleiben (stoppen nur einzeln)."""
+    out = {'deleted': 0, 'disabled': 0, 'running': 0}
+    for e in _selected(tvh, uuids):
+        if e.get('sched_status') == 'recording':
+            out['running'] += 1
+        elif e.get('autorec') and e.get('enabled', True) is False:
+            continue  # schon übersprungen
+        else:
+            out[_cancel(tvh, e)] += 1
+    return out
+
+
+def upcoming_bulk_enable(tvh, uuids):
+    """Übersprungene Termine wieder aufnehmen."""
+    n = 0
+    for e in _selected(tvh, uuids):
+        if e.get('enabled', True) is False:
+            tvh.call('idnode/save', node=json.dumps({'uuid': e['uuid'], 'enabled': True}))
+            n += 1
+    return {'enabled': n}
+
+
+def upcoming_bulk_save(tvh, uuids, fields):
+    """Dieselben Werte (aus UPCOMING_EDIT, z. B. Nachlauf, Profil, Ordner) in mehrere Termine schreiben."""
+    node = {k: v for k, v in (fields or {}).items() if k in UPCOMING_EDIT}
+    if not node:
+        raise ValueError(_('srv.nothing_selected'))
+    n = 0
+    for e in _selected(tvh, uuids):
+        tvh.call('idnode/save', node=json.dumps(dict(node, uuid=e['uuid'])))
+        n += 1
+    return {'saved': n}
 
 
 # Was sich an einem geplanten Termin ändern lässt (Titel und Zeiten nicht – die kommen aus dem Programm)

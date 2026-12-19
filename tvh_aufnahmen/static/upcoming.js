@@ -1,10 +1,10 @@
 // Reiter „Geplante Aufnahmen“: alle zukünftigen Termine, auch die einzelnen Termine von Serienaufnahmen
-let UPQ='',UP=[];
+let UPQ='',UP=[],UPSEL=new Set();  // UPSEL: angehakte Termine (Mehrfachbearbeitung)
 async function renderUpcoming(){let d;
  try{[d]=await Promise.all([api('/api/upcoming'),loadReminders()])}catch(e){$('#main').innerHTML='<p class="muted">'+esc(e.message)+'</p>';return}
- if(cur!='upcoming')return;UP=d.upcoming;
+ if(cur!='upcoming')return;UP=d.upcoming;UPSEL=new Set(UP.filter(e=>UPSEL.has(e.uuid)).map(e=>e.uuid));
  $('#main').innerHTML=`<div class="bar tools"><input type="search" placeholder="${L('up.search')}" value="${esc(
-  UPQ)}" oninput="UPQ=this.value;fillUpcoming()" style="flex:1;min-width:220px"></div>
+  UPQ)}" oninput="UPQ=this.value;fillUpcoming()" style="flex:1;min-width:220px"><span id="upsel" class="bar" style="margin:0"></span></div>
  ${d.conflicts.length?`<div class="alert">⚠ <b>${L('up.conflicts',{n:d.conflicts.length})}</b> ${L('up.conflicts_hint',
   {n:d.tuners})}<ul>${d.conflicts.map(g=>`<li>${esc(wday(g.start))} ${L('ar.from',{t:hm(g.start)})}${g.network?' – '+esc(L('up.conflict_iptv_g',{net:g.network,limit:g.limit})):''}: ${g.uuids.map(u=>
   UP.find(e=>e.uuid==u)).filter(Boolean).map(e=>
@@ -15,13 +15,15 @@ async function renderUpcoming(){let d;
   r.start)} · ${esc(r.channel)} · <a onclick="showEvent(${r.eventId})"><b>${esc(
   r.title)}</b></a> <button class="b sec sm" onclick="toggleRemind(${r.eventId})">${L(
   'common.delete')}</button></li>`).join('')}</ul>`:''}
- <p class="muted" id="upcount"></p><table><thead><tr><th>${L('ar.th_when')}</th><th>${L('common.channel')}</th><th>${L(
+ <p class="muted" id="upcount"></p><table><thead><tr><th><input type="checkbox" id="upall" title="${L('rec.all_visible')}"
+  onchange="document.querySelectorAll('.cu').forEach(c=>{c.checked=this.checked;upPick(c)})"></th><th>${L('ar.th_when')}</th><th>${L('common.channel')}</th><th>${L(
   'common.title')}</th><th>${L('up.series')}</th><th></th></tr></thead><tbody id="upbody"></tbody></table>`;
   fillUpcoming()}
 function fillUpcoming(){const words=UPQ.toLowerCase().split(/\s+/).filter(Boolean);
  const list=UP.filter(e=>words.every(w=>[e.disp_title,e.disp_subtitle,e.channelname,e.autorec_caption].join(' ').toLowerCase().includes(w)));
  $('#upcount').textContent=L('up.count',{n:list.length,total:UP.length});
- $('#upbody').innerHTML=list.map(e=>`<tr><td style="white-space:nowrap">${esc(wday(
+ $('#upbody').innerHTML=list.map(e=>`<tr><td><input type="checkbox" class="cu" value="${e.uuid}" ${UPSEL.has(
+  e.uuid)?'checked':''} onchange="upPick(this)"></td><td style="white-space:nowrap">${esc(wday(
   e.start))}<br><span class="muted">${hm(e.start)}–${hm(e.stop)}</span></td>
  <td>${esc(e.channelname)}</td><td><b>${esc(e.disp_title)}</b>${e.disp_subtitle?'<br><span class="muted">'+esc(
   e.disp_subtitle.split('\n')[0])+'</span>':''}${e.sched_status=='recording'?
@@ -32,7 +34,40 @@ function fillUpcoming(){const words=UPQ.toLowerCase().split(/\s+/).filter(Boolea
  <td style="white-space:nowrap"><button class="b sec" onclick="editUpcoming('${e.uuid}')">${L(
   'common.edit')}</button> ${e.enabled===false?`<button class="b sec" onclick="enableUpcoming('${e.uuid}')">${L('up.reenable')}</button>`
   :`<button class="b bad" onclick="cancelUpcoming('${e.uuid}')">${e.sched_status=='recording'?L('up.stop'):e.autorec?L(
-   'up.skip'):L('common.delete')}</button>`}</td></tr>`).join('')}
+   'up.skip'):L('common.delete')}</button>`}</td></tr>`).join('')
+ upSelBar()}
+// ---------- Mehrfachbearbeitung ----------
+function upPick(c){c.checked?UPSEL.add(c.value):UPSEL.delete(c.value);upSelBar()}
+const upSelList=()=>UP.filter(e=>UPSEL.has(e.uuid));
+function upSelBar(){const sel=upSelList(),el=$('#upsel');if(!el)return;
+ el.innerHTML=sel.length?`<b>${L('up.sel',{n:sel.length})}</b>
+  <button class="b bad" onclick="upBulkCancel()">${L('up.bulk_cancel')}</button>
+  ${sel.some(e=>e.enabled===false)?`<button class="b sec" onclick="upBulkEnable()">${L('up.reenable')}</button>`:''}
+  <button class="b sec" onclick="upBulkEdit()">${L('common.edit')}</button>
+  <button class="b sec" onclick="UPSEL.clear();fillUpcoming()">✕</button>`:''}
+async function upBulkDone(text){UPSEL.clear();msg(text,true);renderUpcoming()}
+// Einzelaufnahmen werden gelöscht, Termine von Serienaufnahmen abgeschaltet (sonst plant die Serie sie neu)
+async function upBulkCancel(){const sel=upSelList(),run=sel.filter(e=>e.sched_status=='recording'),
+  rest=sel.filter(e=>!run.includes(e)&&!(e.autorec&&e.enabled===false));
+ const d=rest.filter(e=>!e.autorec).length,k=rest.length-d;
+ if(!rest.length)return msg(L('up.bulk_none'));
+ if(!confirm(L('up.bulk_confirm',{d,s:k})+(run.length?'\n'+L('up.bulk_running',{n:run.length}):'')))return;
+ try{const r=await api('/api/upcoming-bulk-cancel',{uuids:sel.map(e=>e.uuid)});
+  upBulkDone(L('up.bulk_done',{d:r.deleted,s:r.disabled}))}catch(e){msg(e.message)}}
+async function upBulkEnable(){try{const r=await api('/api/upcoming-bulk-enable',{uuids:upSelList().map(e=>e.uuid)});
+  upBulkDone(L('up.bulk_enabled',{n:r.enabled}))}catch(e){msg(e.message)}}
+async function upBulkEdit(){const sel=upSelList();let schema;try{schema=await upEditSchema()}catch(e){return msg(e.message)}
+ dialog(`<h2 style="margin:0 90px 6px 0">${L('up.bulk_title',{n:sel.length})}</h2><p class="muted small">${L('up.bulk_hint')}</p>
+ <form class="ed" onsubmit="event.preventDefault();upBulkSave(this)"
+  onchange="const g=event.target.closest('.favbf');if(g&&!event.target.classList.contains('bk'))g.querySelector('.bk').checked=true">
+ ${schema.props.map(p=>`<fieldset class="favbf wide" data-id="${p.id}"><legend><label class="chk"><input type="checkbox"
+  class="bk"> ${esc(p.caption)}</label></legend><div class="ed">${idnodeField(p)}</div></fieldset>`).join('')}
+ <div class="wide bar" style="margin:0"><button class="b">${L('up.bulk_apply',{n:sel.length})}</button></div></form>`)}
+async function upBulkSave(f){const schema=await upEditSchema(),all=readIdnodeForm(f,schema),fields={};
+ f.querySelectorAll('.favbf').forEach(g=>{if(g.querySelector('.bk').checked)fields[g.dataset.id]=all[g.dataset.id]});
+ if(!Object.keys(fields).length)return msg(L('fav.bulk_nothing'));
+ try{const r=await api('/api/upcoming-bulk-save',{uuids:upSelList().map(e=>e.uuid),fields});$('#dlg').close();
+  upBulkDone(L('up.bulk_saved',{n:r.saved}))}catch(e){msg(e.message)}}
 // Konflikt lösen: andere Ausstrahlungen derselben Sendung, je mit „frei“ oder dem, womit sie kollidieren würden
 async function altDialog(uuid){const e=UP.find(x=>x.uuid==uuid);
  dialog(`<h2 style="margin:0 90px 6px 0">${L('up.alt_title',{t:esc(e.disp_title)})}</h2><p class="muted">${esc(wday(

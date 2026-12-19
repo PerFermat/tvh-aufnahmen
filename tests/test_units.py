@@ -310,6 +310,35 @@ class FavoritenAufnehmen(unittest.TestCase):
         self.assertEqual((fav.app.tvh.created, len(jobs.sent)), ([], 1))  # nur einmal gemeldet
 
 
+class GeplanteMehrfach(unittest.TestCase):
+    """Geplante Aufnahmen mehrfach: Einzelaufnahmen löschen, Serientermine abschalten, laufende bleiben."""
+    def test_loeschen_und_ueberspringen(self):
+        u = lambda c: c * 32  # noqa: E731
+        entries = [{'uuid': u('a')}, {'uuid': u('b'), 'autorec': 'x'}, {'uuid': u('c'), 'sched_status': 'recording'},
+                   {'uuid': u('d'), 'autorec': 'x', 'enabled': False}, {'uuid': u('e')}]
+
+        class FakeTvh:
+            calls = []
+
+            def call(self, path, **kw):
+                if path == 'dvr/entry/grid_upcoming':
+                    return {'entries': entries}
+                self.calls.append((path, kw.get('uuid') or json.loads(kw['node'])))
+                return {}
+        tvh = FakeTvh()
+        r = schedule.upcoming_bulk_cancel(tvh, [u(c) for c in 'abcd'])
+        self.assertEqual(r, {'deleted': 1, 'disabled': 1, 'running': 1})
+        self.assertEqual(tvh.calls, [('idnode/delete', u('a')),
+                                     ('idnode/save', {'uuid': u('b'), 'enabled': False})])
+        tvh.calls.clear()
+        self.assertEqual(schedule.upcoming_bulk_enable(tvh, [u('a'), u('d')]), {'enabled': 1})
+        tvh.calls.clear()
+        r = schedule.upcoming_bulk_save(tvh, [u('a'), u('e')], {'stop_extra': 10, 'title': 'nein'})
+        self.assertEqual((r, tvh.calls[1][1]), ({'saved': 2}, {'stop_extra': 10, 'uuid': u('e')}))
+        with self.assertRaises(ValueError):
+            schedule.upcoming_bulk_cancel(tvh, ['../x'])
+
+
 class WerbungWarteschlange(unittest.TestCase):
     """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
     def test_laufende_bleibt_bis_zum_ergebnis(self):
