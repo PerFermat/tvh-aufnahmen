@@ -1,10 +1,14 @@
-// Reiter „Programm“: Fernsehzeitschrift für einen ganzen Tag – Sender als Spalten, sechs Zeilen zu je 4 Stunden.
+// Reiter „Programm“: Fernsehzeitschrift für einen ganzen Tag – Sender als Spalten, sechs Zeilen zu je 4 Stunden
+// und die Nacht bis 4 Uhr des Folgetags.
 // In einer Zeile stehen alle Sendungen, die in diesem Zeitraum beginnen; die Schnellauswahl springt nur dorthin.
 let EPG=null,EPGS=0,EPGQ='',EPGSEQ=0,EPGPT=null;  // EPGPT: Sprungziel, das noch aussteht
 const BLOCKS=[0,4,8,12,16,20],CELLMAX=10,EPGX=new Set();  // EPGX: aufgeklappte Zellen
+// Zeilen der Zeitschrift: dazu „24“ = 0–4 Uhr des Folgetags (die Nacht gehört zum Abend; am Folgetag steht sie oben)
+const ROWS=[...BLOCKS,24],LAST=24;
 const dkey=t=>{const d=new Date(t*1000);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const wday=t=>new Date(t*1000).toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'});
 const blockOf=t=>Math.floor(new Date(t*1000).getHours()/4)*4;
+const rowOf=t=>dkey(t)==dkey(EPGS)?blockOf(t):LAST;  // Zeile einer Sendung im angezeigten Tag
 async function renderEpg(start,jump){
  if(start!==undefined)EPGS=start;
  const now=Date.now()/1000,fresh=!$('#epgwrap');
@@ -80,10 +84,10 @@ const blkTop=h=>{const b=$('#bb'+h);return b&&b.offsetHeight?b.offsetTop:$('#blk
 function epgJump(h){const w=$('#epgwrap'),r=$('#blk'+h);if(!r)return;
  w.scrollTop=blkTop(h)-w.querySelector('thead').offsetHeight;w.scrollIntoView({block:'nearest'});epgMark()}
 function epgMark(){const w=$('#epgwrap'),th=w&&w.querySelector('thead');if(!th)return;  // sichtbaren Block in der Schnellauswahl markieren
- const top=w.scrollTop+th.offsetHeight+5,h=BLOCKS.filter(b=>blkTop(b)<=top).pop()??0;
+ const top=w.scrollTop+th.offsetHeight+5,h=ROWS.filter(b=>blkTop(b)<=top).pop()??0;
  BLOCKS.forEach(b=>$('#jb'+b)&&($('#jb'+b).className=b==h?'on':''));
  // Handy: Die Blockleisten sind durchsichtig – oben angeheftet soll nur die des aktuellen Blocks zu sehen sein
- BLOCKS.forEach(b=>{const bb=$('#bb'+b);if(bb)bb.classList.toggle('gone',b<h)})}
+ ROWS.forEach(b=>{const bb=$('#bb'+b);if(bb)bb.classList.toggle('gone',b<h)})}
 // Höhe der Senderzeile als CSS-Variable: darunter bleiben Uhrzeit (breit) bzw. Blockzeile (Handy) stehen
 function epgHead(){const t=$('#epgwrap thead');if(t)$('#epgwrap').style.setProperty('--eh',t.offsetHeight+'px')}
 window.addEventListener('resize',()=>{if(cur=='epg')epgHead()});
@@ -191,21 +195,22 @@ function cellCut(all,k){if(EPGX.has(k)||all.length<=CELLMAX)return 0;const now=D
  return i<CELLMAX?0:Math.min(i,all.length-CELLMAX)}
 function fillEpg(){if(EPGQ.trim().length>=2)return epgSearch(EPGFULL);  // Suchtext da: Ergebnisliste statt Zeitschrift
  const chans=chFilter(EPG.channels).filter(c=>c.epg);
- const evs=EPG.events,cell={};evs.forEach(e=>{(cell[blockOf(e.start)+'|'+e.channelUuid]??=[]).push(e)});EPGCELLS=cell;
+ const evs=EPG.events,cell={};evs.forEach(e=>{(cell[rowOf(e.start)+'|'+e.channelUuid]??=[]).push(e)});EPGCELLS=cell;
  // Fortsetzungen: was vor Blockbeginn anfängt und danach noch läuft, steht oben im nächsten Block (Block 0 aus dem Vortag)
  const cont={},all=[...(EPG.carry||[]),...evs];
- for(const h of BLOCKS){const B=blockAt(h);for(const e of all)if(e.start<B&&e.stop>B)cont[h+'|'+e.channelUuid]??=e}
+ for(const h of ROWS){const B=blockAt(h);for(const e of all)if(e.start<B&&e.stop>B)cont[h+'|'+e.channelUuid]??=e}
  if(!chans.length||!evs.length){$('#epgwrap').innerHTML=`<p class="muted">${L('epg.empty')}</p>`;return}
- const rows=BLOCKS.map(h=>{
+ const nd=new Date(blockAt(LAST)*1000).toLocaleDateString(LOCALE,{weekday:'short'});
+ const rows=ROWS.map(h=>{const a=h%24;
   const cells=chans.map(c=>{const k=EPGS+'|'+h+'|'+c.uuid,all=cell[h+'|'+c.uuid]||[];const from=cellCut(all,
    k);return {k,all,from,cont:from?null:cont[h+'|'+c.uuid],list:EPGX.has(k)?all:all.slice(from,from+CELLMAX)}});
-  return `<tr class="blkbar" id="bb${h}"><th colspan="${chans.length+1}"><div><span>${L('epg.block',{a:h,b:h+
-   4})}</span></div></th></tr><tr id="blk${h}"><th class="tm"><div>${h}–${h+4}<br><span class="muted">${L(
-   'epg.oclock')}</span></div></th>${cells.map(x=>{const after=x.all.length-x.from-
+  return `<tr class="blkbar" id="bb${h}"><th colspan="${chans.length+1}"><div><span>${L('epg.block',{a,b:a+
+   4})}${h==LAST?' · '+esc(nd):''}</span></div></th></tr><tr id="blk${h}"><th class="tm"><div>${a}–${a+4}<br><span class="muted">${
+   h==LAST?esc(nd):L('epg.oclock')}</span></div></th>${cells.map(x=>{const after=x.all.length-x.from-
    x.list.length;return `<td><div class="cell">${x.from?
    `<button class="b sec more first" onclick="epgMore('${x.k}')">+ ${L('epg.earlier',{n:x.from})}</button>`:''}${x.cont?
-   evHtml(x.cont,h?'blank':'title',h<20&&!x.list.length&&x.cont.stop>blockAt(h+4)):''}${x.list.map((e,i)=>evHtml(e,false,
-   h<20&&!after&&i==x.list.length-1&&e.stop>blockAt(h+4))).join('')}${after>0?
+   evHtml(x.cont,h?'blank':'title',h<LAST&&!x.list.length&&x.cont.stop>blockAt(h+4)):''}${x.list.map((e,i)=>evHtml(e,false,
+   h<LAST&&!after&&i==x.list.length-1&&e.stop>blockAt(h+4))).join('')}${after>0?
    `<button class="b sec more" onclick="epgMore('${x.k}')">+ ${L('epg.more',{n:after})}</button>`:''}</div></td>`}).join('')}</tr>`});
  $('#epgwrap').innerHTML=`<table class="epg"><thead><tr><th class="tm"></th>${chans.map(c=>
   `<th class="chth" onclick="chProgramme('${c.uuid}')" title="${L('live.ch_epg_tip')}"><div class="chh">${c.number?`<span class="chnr">${c.number}</span>`:''}${c.icon?

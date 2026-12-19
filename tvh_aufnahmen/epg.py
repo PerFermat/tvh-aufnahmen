@@ -67,20 +67,25 @@ def grid(tvh, path, **params):
     return res['entries']
 
 
+NIGHT_HOURS = 4  # so viele Stunden des Folgetags zeigt ein Tag im Programm noch mit
+
+
 def epg_day(tvh, posters, archive, start=None):
     start = day_start(int(start) if start else time.time())
     end = day_end(start)
+    # Die Nacht bis 4 Uhr gehört noch zum Abend: hinten angehängt (am Folgetag steht sie zusätzlich oben)
+    ext = int(datetime.fromtimestamp(end).replace(hour=NIGHT_HOURS).timestamp())
     # Zwei Bedingungen auf dasselbe Feld wertet TVHeadend nicht zuverlässig aus.
     flt = [{'field': 'stop', 'type': 'numeric', 'value': start, 'comparison': 'gt'},
-           {'field': 'start', 'type': 'numeric', 'value': end, 'comparison': 'lt'}]
+           {'field': 'start', 'type': 'numeric', 'value': ext, 'comparison': 'lt'}]
     raw = grid(tvh, 'epg/events/grid', filter=json.dumps(flt), limit=100000)
     # Was bald läuft, gleich archivieren – TVHeadend löscht Sendungen, sobald sie vorbei sind
     archive.store([e for e in raw if e.get('start', 0) < time.time() + 3 * 3600])
-    events = [{k: e.get(k) for k in EVENT_FIELDS} for e in raw if start <= e.get('start', 0) < end]
+    events = [{k: e.get(k) for k in EVENT_FIELDS} for e in raw if start <= e.get('start', 0) < ext]
     # Über Sender und Startzeit abgleichen – nach einem Neustart vergibt TVHeadend neue Kennungen
     known = {(e['channelUuid'], e['start']) for e in events}
     seen = set()
-    for e in sorted(archive.day(start, end), key=lambda e: -int(e['eventId'])):  # neueste Angaben zuerst
+    for e in sorted(archive.day(start, ext), key=lambda e: -int(e['eventId'])):  # neueste Angaben zuerst
         key = (e.get('channelUuid'), e['start'])
         if key not in known and key not in seen:
             seen.add(key)
