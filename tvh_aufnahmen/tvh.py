@@ -93,6 +93,12 @@ class Tvh:
         chans = [{'uuid': c['uuid'], 'name': c.get('name', '')} for c in res.get('entries', [])]
         return sorted(chans, key=lambda c: c['name'].lower())
 
+def skipped(e):
+    """Abgeschalteter (übersprungener) Termin, z. B. einer Serienaufnahme: TVHeadend legt ihn zur Sendezeit unter
+    „fehlgeschlagen“ ab („No service enabled“) – das ist kein Fehlschlag und keine fehlende Aufnahme."""
+    return e.get('enabled') is False and not e.get('filename')
+
+
 def entry_info(tvh, uuid):
     res = tvh.call('idnode/load', uuid=uuid)
     if not res.get('entries'):

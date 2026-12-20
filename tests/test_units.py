@@ -339,6 +339,15 @@ class GeplanteMehrfach(unittest.TestCase):
             schedule.upcoming_bulk_cancel(tvh, ['../x'])
 
 
+class Uebersprungen(unittest.TestCase):
+    """Abgeschaltete Termine (TVHeadend: „No service enabled“ unter fehlgeschlagen) sind kein Fehlschlag."""
+    def test_skipped(self):
+        from tvh_aufnahmen.tvh import skipped
+        self.assertTrue(skipped({'enabled': False, 'status': 'No service enabled', 'errorcode': 204}))
+        self.assertFalse(skipped({'enabled': True, 'status': 'No free adapter'}))
+        self.assertFalse(skipped({'enabled': False, 'filename': '/rec/a.ts'}))  # abgeschaltet, aber aufgenommen
+
+
 class WerbungWarteschlange(unittest.TestCase):
     """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
     def test_laufende_bleibt_bis_zum_ergebnis(self):

@@ -14,6 +14,7 @@ from .epg_archive import archive_upcoming
 from .i18n import _
 from .state import disk_info
 from .transfer import export_all
+from .tvh import skipped
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/jobs.json')
 ARCHIVE_COPY = 'epg-archiv.sqlite'  # Kopie des EPG-Archivs im Sicherungsordner, jede Nacht ersetzt
@@ -198,6 +199,8 @@ class Jobs:
                 if (e.get('stop') or 0) < recent or e['uuid'] in seen:
                     continue
                 seen.add(e['uuid'])
+                if skipped(e):  # bewusst übersprungen – nicht als „fehlgeschlagen“ melden
+                    continue
                 ok_real = ok and not e.get('errorcode')
                 if not first and ((ok_real and n['done']) or (not ok_real and n['failed'])):
                     fresh.append((e, ok_real))

@@ -4,6 +4,7 @@ import shutil
 import time
 
 from .files import file_exists, scan, suggest
+from .tvh import skipped
 
 
 def build_state(tvh, recdir):
@@ -36,8 +37,8 @@ def build_state(tvh, recdir):
     missing = []
     for e in entries:
         # Geplante und laufende Aufnahmen haben noch keine Datei – nicht anfassen.
-        if e.get('stop', 0) > now or e.get('sched_status') in ('scheduled', 'recording'):
-            continue
+        if e.get('stop', 0) > now or e.get('sched_status') in ('scheduled', 'recording') or skipped(e):
+            continue  # übersprungene Termine haben nie eine Datei gehabt
         fn = e.get('filename') or ''
         if file_exists(fn):
             continue
