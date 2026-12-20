@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, power, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -363,6 +363,48 @@ class Restzeit(unittest.TestCase):
         self.assertEqual(ads.remaining(100, 80), 25)
         self.assertIsNone(ads.remaining(30, 1))
         self.assertIsNone(ads.remaining(30, None))
+
+
+class Strom(unittest.TestCase):
+    """Stromverbrauch: geschätzte Leistung und Summen je Tag/Monat/Jahr."""
+    def test_pmic(self):
+        text = ('   3V3_SYS_A current(1)=0.10000000A\n VDD_CORE_A current(7)=4.00000000A\n'
+                '   3V3_SYS_V volt(9)=3.30000000V\n VDD_CORE_V volt(15)=0.80000000V\n EXT5V_V volt(24)=5.1V\n')
+        self.assertAlmostEqual(power.pmic_watts(text), 0.33 + 3.2)
+
+    def test_schaetzung(self):
+        before = {'sda': (True, 100)}
+        w = power.estimate(3.53, {'sda': (True, 150)}, before, (2, 1))
+        pi = 3.53 * power.PI_FACTOR + power.PI_EXTRA
+        self.assertEqual(w['disks'], power.HDD[0])  # Zugriffe seit der letzten Messung
+        self.assertEqual(w['tuners'], power.TUNER[0] + power.TUNER[1])
+        self.assertAlmostEqual(w['total'], round((pi + power.HDD[0] + power.TUNER[0] + power.TUNER[1]) / power.PSU, 1))
+        self.assertEqual(power.estimate(None, {'sda': (True, 100)}, before, (0, 0))['disks'], power.HDD[1])
+
+    def test_summen(self):
+        now = datetime(2026, 12, 20, 15, 0).timestamp()
+        days = {'2026-11-29': 100.0, '2026-11-30': 600.0, '2026-12-19': 700.0, '2026-12-20': 300.0}
+        r = power.summarize(days, now)
+        self.assertEqual((r['today'], r['yesterday'], r['month'], r['year']), (0.3, 0.7, 1.0, 1.7))
+        self.assertEqual(r['avg_day'], 0.65)  # ohne den angebrochenen ersten Tag und ohne heute
+        self.assertEqual((r['per_year'], r['since']), (237.2, '2026-11-29'))
+
+    def test_zaehlen(self):
+        class FakeTvh:
+            def call(self, path, **kw):
+                return {'entries': []}
+
+        class FakeApp:
+            tvh = FakeTvh()
+        with tempfile.TemporaryDirectory() as d:
+            p = power.Power(FakeApp(), os.path.join(d, 'strom.json'))
+            t = datetime(2026, 12, 20, 12, 0).timestamp()
+            p.sample(t)
+            p.sample(t + 3600)  # Lücke: zählt nur MAX_GAP Sekunden
+            wh = p.days['2026-12-20']
+            self.assertAlmostEqual(wh, p.now['total'] * power.MAX_GAP / 3600)
+            p.save()
+            self.assertAlmostEqual(power.Power(FakeApp(), os.path.join(d, 'strom.json')).days['2026-12-20'], wh, 1)
 
 
 class WerbungWarteschlange(unittest.TestCase):

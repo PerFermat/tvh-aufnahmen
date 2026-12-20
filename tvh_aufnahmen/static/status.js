@@ -2,6 +2,19 @@
 let statusTimer=null;
 const dur=s=>{s=Math.floor(s);const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
  return (d?d+' '+L('st.days')+' ':'')+(d||h?h+' h ':'')+m+' min'};
+// Stromverbrauch (geschätzt, siehe power.py): jetzt in W, dann kWh je Tag/Monat/Jahr
+const kwh=(x,n=2)=>x==null?'–':x.toLocaleString(LOCALE,{minimumFractionDigits:n,maximumFractionDigits:n})+' kWh';
+function powerCard(p){if(!p||!p.now)return '';const w=x=>x.toLocaleString(LOCALE,{maximumFractionDigits:1})+' W';
+ return `<div class="card"><div class="card-h"><b>${L('st.power')}</b><span class="muted small" title="${L('st.power_tip')}">${L(
+  'st.power_est')} ⓘ</span></div>
+  <div class="kv"><span>${L('st.power_now')}</span><b>${w(p.now.total)}</b></div>
+  <div class="muted small">Pi ${w(p.now.pi)} · ${L('st.power_disks')} ${w(p.now.disks)} · ${L('st.power_tuners')} ${w(p.now.tuners)}</div>
+  <div class="kv"><span>${L('st.power_today')}</span><b>${kwh(p.today)}</b></div>
+  <div class="kv"><span>${L('st.power_yesterday')}</span><b>${kwh(p.yesterday)}</b></div>
+  <div class="kv"><span>${L('st.power_month')}</span><b>${kwh(p.month,1)}</b></div>
+  <div class="kv"><span>${L('st.power_year')}</span><b>${kwh(p.year,1)}</b></div>
+  ${p.per_year!=null?`<div class="kv"><span>${L('st.power_avg')}</span><b>${kwh(p.avg_day)} · ${L('st.power_per_year',{n:kwh(p.per_year,0)})}</b></div>`:''}
+  ${p.since?`<div class="muted small">${L('st.power_since',{d:new Date(p.since+'T12:00').toLocaleDateString(LOCALE)})}</div>`:''}</div>`}
 const pct1=x=>x.toLocaleString(LOCALE,{maximumFractionDigits:1})+' %';
 const meter=(pct,lvl)=>`<div class="meter ${lvl||''}"><div style="width:${Math.max(0,Math.min(100,pct)).toFixed(0)}%"></div></div>`;
 // Signal: relative Angaben direkt in %, SNR in dB auf eine grobe Skala (DVB-S2 gut ab ~10 dB)
@@ -43,7 +56,8 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
   ${s.archive?`<div class="kv"><span>${L('st.archive')}</span><b>${L('st.archive_n',{n:nfmt(
    s.archive.events)})}${s.archive.since?' '+L('st.since',{d:new Date(s.archive.since*1000).toLocaleDateString(LOCALE)}):
    ''} · ${(s.archive.bytes/1048576).toFixed(0)} MB</b></div>`:''}
-  ${d.failed_full?`<p class="warn-t">⚠ ${L('st.failed_full',{n:d.failed_full})}</p>`:''}</div></div>
+  ${d.failed_full?`<p class="warn-t">⚠ ${L('st.failed_full',{n:d.failed_full})}</p>`:''}</div>
+ ${powerCard(s.power)}</div>
  <h3>${L('st.running')}</h3>
  ${s.recording.length||s.subscriptions.length||(s.jobs||[]).length?`<table>${s.recording.map(r=>
   `<tr><td><span class="tag" style="color:var(--bad)">● ${L('st.recording')}</span></td><td><b>${esc(

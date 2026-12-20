@@ -16,6 +16,7 @@ from .cutter import Cutter
 from .frames import Frames
 from .marks import Marks
 from .posters import Posters
+from .power import Power
 from .seasons import Seasons
 from .reception import Reception
 from .server import make_handler
@@ -96,6 +97,7 @@ def main():
     app.events.on_channel_change(app.favorites.note_channels)  # Senderlisten geändert: Favoriten nachführen
     app.teletext = TeletextService(lambda: app.tvh)
     app.updater = Updater(app)
+    app.power = Power(app)  # Stromverbrauch (geschätzt), jede Minute im Jobs-Takt
     app.jobs = Jobs(app)
     app.auth = Auth(app)
     srv = make_server(a.bind, a.port, make_handler(app))

@@ -297,7 +297,7 @@ class Jobs:
     def loop(self):
         while True:
             time.sleep(60)
-            for step in (self.check_cable, self.check_reminders, self.check_favorites, self.sample_reception,
+            for step in (self.check_cable, self.check_reminders, self.check_favorites, self.sample_reception, self.sample_power,
                          self.find_ads, self.cut_recordings, self.archive_epg, self.maybe_backup, self.check_recordings,
                          self.check_disk, self.check_update):
                 try:
@@ -319,6 +319,11 @@ class Jobs:
         ads = getattr(self.app, 'ads', None)
         if ads:
             ads.step()
+
+    def sample_power(self):
+        power = getattr(self.app, 'power', None)
+        if power:
+            power.sample()
 
     def sample_reception(self):
         reception = getattr(self.app, 'reception', None)
