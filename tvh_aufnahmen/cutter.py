@@ -107,6 +107,13 @@ class Cutter:
             os.fsync(f.fileno())  # der Vermerk beim Einsetzen (install) muss einen Absturz überstehen
         os.replace(STATE + '.tmp', STATE)
 
+    def progress(self):
+        """Laufender Schnitt: {since, pct} – Anteil der geschriebenen an den erwarteten Bytes."""
+        p = getattr(self, 'prog', None) or {}
+        if not self.running or not p:
+            return {'since': 0, 'pct': None}
+        return {'since': int(p['at']), 'pct': min(99, int(p['done'] * 100 / max(1, p['expect'])))}
+
     def status(self):
         with self.lock:
             return {'queue': [dict(q) for q in self.state['queue']],
@@ -447,8 +454,10 @@ class Cutter:
         """Im Hintergrund schneiden; None = abgebrochen, weil etwas los war (später neu), sonst {'ok': …}."""
         pl = self.plan(uuid)
         tmp = tmp_path(pl['fn'])
+        self.prog = {'at': time.time(), 'done': 0, 'expect': pl['expect']}  # für den Status (progress)
         try:
-            if not self.write(uuid, pl, tmp, stop, check=lambda: self.idle_reason() not in (None, 'ads')):
+            if not self.write(uuid, pl, tmp, stop, check=lambda: self.idle_reason() not in (None, 'ads'),
+                              progress=lambda n: self.prog.update(done=n)):
                 return None
             return self.install(uuid, pl, tmp, keep, title)
         finally:

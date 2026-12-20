@@ -1100,6 +1100,7 @@
   "st.job_waiting": "waiting – comes next",
   "st.job_ads_more": "{n} more recordings afterwards",
   "st.job_cpu": "CPU {p}",
+  "st.job_left": "about {d} left",
   "pl.osd_left": "{n} min left",
   "pl.no_channel": "No channel {n}",
   "pl.zap_tip": "Switch channel: type the channel number, + / − for next / previous",

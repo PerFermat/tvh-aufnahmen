@@ -9,6 +9,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from . import cable, i18n, settings_backup
+from .ads import remaining
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
 from .channels import channel_list, channel_numbers, set_icon, tag_create, tag_delete, tag_list, tag_toggle
@@ -49,8 +50,10 @@ def active_jobs(app):
         out.append(dict(a, kind='ads', title=entry_info(app.tvh, a['uuid']).get('disp_title') or ''))
     c = app.cutter
     if c.running:
+        pr = c.progress()
         out.append({'kind': 'cut', 'title': next((q.get('title') for q in c.state['queue']
-                                                  if q['uuid'] == c.running[0]), ''), 'since': 0})
+                                                  if q['uuid'] == c.running[0]), ''), 'since': pr['since'],
+                    'pct': pr['pct'], 'left': remaining(time.time() - pr['since'], pr['pct']) if pr['since'] else None})
     # was danach drankommt: auf Wunsch eingereihte Werbesuchen und vorgemerkte Schnitte
     running_ad = a['uuid'] if a else None
     out += [{'kind': 'ads', 'wait': True, 'title': entry_info(app.tvh, u).get('disp_title') or ''}
@@ -59,8 +62,9 @@ def active_jobs(app):
             for q in c.state['queue'] if not (c.running and q['uuid'] == c.running[0])]
     for uuid, p in list(c.prep.items()):
         if p['state'] == 'running':
+            pct = c.prep_status(uuid).get('pct')
             out.append({'kind': 'prep', 'title': entry_info(app.tvh, uuid).get('disp_title') or '',
-                        'since': int(p['at']), 'pct': c.prep_status(uuid).get('pct')})
+                        'since': int(p['at']), 'pct': pct, 'left': remaining(time.time() - p['at'], pct)})
     return out
 
 

@@ -348,6 +348,23 @@ class Uebersprungen(unittest.TestCase):
         self.assertFalse(skipped({'enabled': False, 'filename': '/rec/a.ts'}))  # abgeschaltet, aber aufgenommen
 
 
+class Restzeit(unittest.TestCase):
+    """Status: Fortschritt von comskip aus dem Log und geschätzte Restzeit."""
+    def test_log_und_rest(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'comskip.log')
+            with open(f, 'w') as fh:
+                fh.write(' 0:51:39 - 157531 frames in 746.43 sec(211.05 fps), 1.00 sec(271.00 fps), 57%\r'
+                         ' 0:52:13 - 159201 frames in 752.41 sec(211.59 fps), 1.01 sec(299.01 fps), 58%\r')
+            self.assertEqual(ads.log_percent(f), 58)
+            self.assertIsNone(ads.log_percent(f, os.path.getsize(f)))  # neuer Lauf, noch nichts geschrieben
+            self.assertIsNone(ads.log_percent(os.path.join(d, 'fehlt.log')))
+        self.assertEqual(ads.remaining(600, 50), 600)
+        self.assertEqual(ads.remaining(100, 80), 25)
+        self.assertIsNone(ads.remaining(30, 1))
+        self.assertIsNone(ads.remaining(30, None))
+
+
 class WerbungWarteschlange(unittest.TestCase):
     """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
     def test_laufende_bleibt_bis_zum_ergebnis(self):

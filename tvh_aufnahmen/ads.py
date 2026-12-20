@@ -13,6 +13,7 @@ Programmvorschau mit Logo zeigen, die comskip zur Sendung zählt. Betriebsart: a
 manual (nur auf Wunsch) oder off (keine Erkennung, keine Anzeige)."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -69,6 +70,28 @@ def shifted(ads, duration, start, end):
 def comskip_cmd(fn, work):
     return ['nice', '-n', '19', 'ionice', '-c', '3', 'comskip', '--ini=' + os.path.join(DIR, 'comskip.ini'),
             '--output=' + work, fn]
+
+
+def log_percent(path, offset=0):
+    """Fortschritt von comskip in Prozent: die letzte Angabe „…, 57%“ im Log (ab offset – frühere Läufe zählen
+    nicht) oder None."""
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(offset, f.tell() - 600))
+            tail = f.read().decode('utf-8', 'replace')
+    except OSError:
+        return None
+    m = re.findall(r'(\d{1,3})%', tail)
+    return min(100, int(m[-1])) if m else None
+
+
+def remaining(elapsed, pct):
+    """Geschätzte Restzeit in Sekunden aus der bisherigen Dauer und dem Fortschritt (erst ab 2 %, vorher zu
+    ungenau) oder None."""
+    if pct is None or pct < 2 or elapsed <= 0:
+        return None
+    return int(elapsed * (100 - min(pct, 100)) / pct)
 
 
 def crashed(code):
@@ -191,8 +214,13 @@ class Ads:
             # danach noch automatisch zu untersuchen (pending zählt die laufende automatische mit); die auf Wunsch
             # eingereihten zeigt der Status einzeln (server.active_jobs)
             auto = max(0, (self.pending or 0) - (0 if self.proc[4] else 1))
-            return {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
-                    'pending': self.pending, 'more': auto}
+            out = {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
+                   'pending': self.pending, 'more': auto}
+            if self.proc[5] != 'remux':  # die Kopie für den zweiten Versuch (ffmpeg) meldet keinen Fortschritt
+                pct = log_percent(os.path.join(self.proc[2], 'comskip.log'), getattr(self, 'log_at', 0))
+                out['pct'] = pct
+                out['left'] = remaining(time.time() - getattr(self, 'stage_at', time.time()), pct)
+            return out
 
     def configure(self, req):
         mode = req.get('mode')
@@ -299,6 +327,7 @@ class Ads:
     def run(self, uuid, cmd, work, fn, wanted, stage):
         with self.lock:
             with open(os.path.join(work, 'comskip.log'), 'a') as log:  # Grund, falls comskip scheitert
+                self.log_at, self.stage_at = log.tell(), time.time()  # Fortschritt dieses Laufs (active)
                 self.proc = (uuid, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT), work, fn, wanted,
                              stage)
 
