@@ -1,4 +1,5 @@
 """Status-Seite: Tuner mit Signal, laufende Aufnahmen und Streams, Zustand des Rechners."""
+import glob
 import os
 import re
 import socket
@@ -114,13 +115,46 @@ def cpu_now():
     return out
 
 
+TEMP_HWMON = ('coretemp', 'k10temp', 'zenpower', 'cpu_thermal', 'cpu-thermal', 'soc_thermal')
+TEMP_ZONES = ('x86_pkg_temp', 'cpu-thermal', 'cpu_thermal', 'soc-thermal', 'soc_thermal', 'cpu')
+
+
+def cpu_temp(base='/sys/class'):
+    """Temperatur des Prozessors in °C oder None: zuerst ein Prozessorsensor (hwmon: coretemp/„Package id 0“,
+    k10temp/„Tctl“ …), dann die passende Thermal-Zone, zuletzt irgendeine Zone. Werte außerhalb 1–125 °C zählen
+    nicht – manche Boards melden in der ACPI-Zone (acpitz, oft thermal_zone0) dauerhaft 0."""
+    def val(path):
+        v = read(path).strip()
+        t = int(v) / 1000 if v.lstrip('-').isdigit() else None
+        return t if t is not None and 1 <= t <= 125 else None
+    hw = sorted(glob.glob(base + '/hwmon/hwmon*'))
+    for name in TEMP_HWMON:
+        for h in hw:
+            if read(h + '/name').strip() != name:
+                continue
+            labels = {f[:-6]: read(f).strip() for f in glob.glob(h + '/temp*_label')}
+            best = next((k for k, l in sorted(labels.items()) if l.startswith(('Package', 'Tctl', 'Tdie'))), 'temp1')
+            for f in [h + '/' + best + '_input'] + sorted(glob.glob(h + '/temp*_input')):
+                t = val(f)
+                if t is not None:
+                    return t
+    zones = [(read(z + '/type').strip(), z) for z in sorted(glob.glob(base + '/thermal/thermal_zone*'))]
+    for want in TEMP_ZONES:
+        for typ, z in zones:
+            if typ == want and val(z + '/temp') is not None:
+                return val(z + '/temp')
+    for typ, z in zones:
+        if not typ.startswith(('iwlwifi', 'acpitz')) and val(z + '/temp') is not None:
+            return val(z + '/temp')
+    return next((val(z + '/temp') for _t, z in zones if val(z + '/temp') is not None), None)
+
+
 def system():
     mem = {}
     for line in read('/proc/meminfo').splitlines():
         k, _, v = line.partition(':')
         mem[k] = int(v.split()[0]) * 1024 if v.split() else 0
-    temp = read('/sys/class/thermal/thermal_zone0/temp').strip()
-    return {'temp': int(temp) / 1000 if temp.isdigit() else None, 'load': os.getloadavg(), 'cpu': cpu_now(), 'cpus': os.cpu_count(),
+    return {'temp': cpu_temp(), 'load': os.getloadavg(), 'cpu': cpu_now(), 'cpus': os.cpu_count(),
             'mem_total': mem.get('MemTotal', 0), 'mem_avail': mem.get('MemAvailable', 0),
             'uptime': float((read('/proc/uptime') or '0').split()[0]), 'tool_uptime': time.time() - STARTED,
             'model': model(), 'host': socket.gethostname()}

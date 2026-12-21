@@ -494,6 +494,30 @@ class RssFeeds(unittest.TestCase):
         self.assertFalse(rss.key_ok(app, k))
 
 
+class Temperatur(unittest.TestCase):
+    """CPU-Temperatur: Prozessorsensor statt thermal_zone0 (auf manchen PCs die ACPI-Zone mit dauerhaft 0)."""
+    def put(self, d, path, text):
+        os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+        with open(os.path.join(d, path), 'w') as f:
+            f.write(text)
+
+    def test_sensorwahl(self):
+        from tvh_aufnahmen.status import cpu_temp
+        with tempfile.TemporaryDirectory() as d:
+            self.put(d, 'thermal/thermal_zone0/type', 'acpitz\n')
+            self.put(d, 'thermal/thermal_zone0/temp', '0\n')
+            self.assertIsNone(cpu_temp(d))  # 0 °C ist kein Messwert
+            self.put(d, 'thermal/thermal_zone1/type', 'x86_pkg_temp\n')
+            self.put(d, 'thermal/thermal_zone1/temp', '47000\n')
+            self.assertEqual(cpu_temp(d), 47.0)
+            self.put(d, 'hwmon/hwmon2/name', 'coretemp\n')
+            self.put(d, 'hwmon/hwmon2/temp1_label', 'Package id 0\n')
+            self.put(d, 'hwmon/hwmon2/temp1_input', '45000\n')
+            self.put(d, 'hwmon/hwmon2/temp2_label', 'Core 0\n')
+            self.put(d, 'hwmon/hwmon2/temp2_input', '43000\n')
+            self.assertEqual(cpu_temp(d), 45.0)
+
+
 class WerbungWarteschlange(unittest.TestCase):
     """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
     def test_laufende_bleibt_bis_zum_ergebnis(self):
