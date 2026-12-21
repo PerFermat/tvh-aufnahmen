@@ -25,7 +25,11 @@ SSD = (2.0, 0.5)        # W je USB-SSD
 TUNER = (3.0, 0.5)      # W je DVB-Tuner: empfangend (mit LNB-Speisung) / ruhend
 PSU = 0.88              # Wirkungsgrad des Netzteils (für PMIC-Werte, Platten und Tuner)
 # Rechner ohne Messwerte: Leistung an der Steckdose in W (Leerlauf, Volllast) – ohne USB-Platten und Tuner
-MODELS = ((r'Raspberry Pi 5', (3.5, 10.0)), (r'Raspberry Pi 4', (3.0, 7.0)), (r'Raspberry Pi', (2.0, 5.0)))
+# – gesucht in Gerätemodell und Prozessorname; sparsame Mini-PCs (Celeron/Pentium/N-Serie) vor den übrigen PCs
+MODELS = ((r'Raspberry Pi 5', (3.5, 10.0)), (r'Raspberry Pi 4', (3.0, 7.0)), (r'Raspberry Pi', (2.0, 5.0)),
+          (r'Jasper Lake|Elkhart Lake|Gemini Lake|Apollo Lake|Alder Lake-N|Celeron|Pentium Silver|\bN[1-3]\d\d\b|'
+           r'\bN[4-6]\d{3}\b|Atom', (6.0, 20.0)),
+          (r'\bNUC|Mac ?mini', (8.0, 45.0)))
 ARM_DEFAULT, PC_DEFAULT = (3.0, 8.0), (15.0, 45.0)
 MAX_GAP = 300           # Sekunden: längere Lücken (Dienst oder Rechner aus) zählen nur so lange
 SAVE_EVERY = 600        # Sekunden zwischen zwei Schreibvorgängen (SD-Karte schonen)
@@ -49,10 +53,19 @@ def read_pmic():
     return w or None
 
 
-def model_defaults(model, machine=None):
-    """(Leerlauf, Volllast) in W für ein Gerätemodell (status.model) ohne eigene Messwerte."""
+def cpu_name():
+    try:
+        with open('/proc/cpuinfo') as f:
+            return next((l.split(':', 1)[1].strip() for l in f if l.startswith('model name')), '')
+    except OSError:
+        return ''
+
+
+def model_defaults(model, machine=None, cpu=None):
+    """(Leerlauf, Volllast) in W für ein Gerätemodell (status.model) bzw. einen Prozessor ohne eigene Messwerte."""
+    text = '%s %s' % (model or '', cpu_name() if cpu is None else cpu)
     for rx, v in MODELS:
-        if re.search(rx, model or ''):
+        if re.search(rx, text):
             return v
     machine = machine or os.uname().machine
     return ARM_DEFAULT if machine.startswith(('arm', 'aarch')) else PC_DEFAULT

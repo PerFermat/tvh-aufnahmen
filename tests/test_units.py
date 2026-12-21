@@ -385,9 +385,13 @@ class Strom(unittest.TestCase):
         self.assertAlmostEqual(w['total'], round(30 + power.HDD[1] / power.PSU, 1))
 
     def test_modelle(self):
-        self.assertEqual(power.model_defaults('Raspberry Pi 4 Model B Rev 1.4'), (3.0, 7.0))
-        self.assertEqual(power.model_defaults('Intel NUC', 'x86_64'), power.PC_DEFAULT)
-        self.assertEqual(power.model_defaults('', 'aarch64'), power.ARM_DEFAULT)
+        self.assertEqual(power.model_defaults('Raspberry Pi 4 Model B', cpu=''), (3.0, 7.0))
+        self.assertEqual(power.model_defaults('Intel Corporation Jasper Lake Client Platform', cpu=''), (6.0, 20.0))
+        self.assertEqual(power.model_defaults('', 'x86_64', 'Intel(R) Celeron(R) N5105 @ 2.00GHz'), (6.0, 20.0))
+        self.assertEqual(power.model_defaults('', 'x86_64', 'Intel(R) N100'), (6.0, 20.0))
+        self.assertEqual(power.model_defaults('Intel NUC13ANHi7', 'x86_64', ''), (8.0, 45.0))
+        self.assertEqual(power.model_defaults('MSI MS-7C56', 'x86_64', 'AMD Ryzen 5 5600X'), power.PC_DEFAULT)
+        self.assertEqual(power.model_defaults('', 'aarch64', ''), power.ARM_DEFAULT)
 
     def test_summen(self):
         now = datetime(2026, 12, 20, 15, 0).timestamp()
