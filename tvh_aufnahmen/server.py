@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cable, i18n, settings_backup
+from . import cable, i18n, rss, settings_backup
 from .ads import remaining
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
@@ -35,7 +35,7 @@ from .tvh import entry_info
 
 OPEN_PATHS = {'/api/login', '/api/logout', '/api/me'}  # ohne Anmeldung erreichbar
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
-COMPRESSIBLE = re.compile(r'(application/json|text/|application/javascript|image/svg)')
+COMPRESSIBLE = re.compile(r'(application/json|text/|application/javascript|application/rss|image/svg)')
 STATIC_CACHE = {}  # Pfad → (ETag, Inhalt, gepackt)
 STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
                 '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
@@ -137,6 +137,7 @@ def make_handler(app):
         '/api/upcoming': lambda h, q: upcoming(app.tvh),
         '/api/alternatives': lambda h, q: alternatives(app.tvh, app.archive, q['uuid']),
         '/api/jobs': lambda h, q: app.jobs.settings(),
+        '/api/rss-config': lambda h, q: rss.info(app),
         '/api/reminders': lambda h, q: app.jobs.reminder_list(),
         '/api/status': lambda h, q: with_job_cpu(dict(status(app.tvh, app.recdir), archive=app.archive.stats(),
                                                       events=app.events.alive, jobs=active_jobs(app),
@@ -229,6 +230,8 @@ def make_handler(app):
         '/api/upcoming-save': lambda h, req: upcoming_save(app.tvh, req),
         '/api/upcoming-cancel': lambda h, req: upcoming_cancel(app.tvh, req['uuid']),
         '/api/upcoming-enable': lambda h, req: upcoming_enable(app.tvh, req['uuid']),
+        '/api/rss-config': lambda h, req: rss.configure(app, req),
+        '/api/rss-key': lambda h, req: dict(rss.info(app), key=rss.key(app, new=True)),
         '/api/upcoming-bulk-cancel': lambda h, req: upcoming_bulk_cancel(app.tvh, req.get('uuids')),
         '/api/upcoming-bulk-enable': lambda h, req: upcoming_bulk_enable(app.tvh, req.get('uuids')),
         '/api/upcoming-bulk-save': lambda h, req: upcoming_bulk_save(app.tvh, req.get('uuids'), req.get('fields')),
@@ -472,6 +475,21 @@ def make_handler(app):
             self.send(401, {'error': why, 'login': True})
             return False
 
+        def feed(self, path, q):
+            """RSS-Feed (rss.py): mit dem Schlüssel aus dem Link oder wie die Oberfläche angemeldet."""
+            if not rss.key_ok(app, q.get('key')) and not app.auth.allowed(self)[0]:
+                return self.send(401, {'error': _('srv.login_required')})
+            link = ((app.cfg.get('notify') or {}).get('link') or '').strip().rstrip('/')
+            if not link:
+                proto = self.headers.get('X-Forwarded-Proto') or 'http'
+                link = '%s://%s' % (proto, self.headers.get('X-Forwarded-Host') or self.headers.get('Host') or '')
+            try:
+                body = (rss.favorites_feed(app, link, q.get('cat')) if path.endswith('favoriten.xml')
+                        else rss.channels_feed(app, link))
+            except (OSError, ValueError) as e:
+                return self.send(502, {'error': str(e)})
+            self.send(200, body, 'application/rss+xml; charset=utf-8', headers={'Cache-Control': 'no-store'})
+
         def send_cookie(self, body, cookie):
             data = json.dumps(body).encode()
             self.send_response(200)
@@ -499,6 +517,8 @@ def make_handler(app):
                 self.wfile.write(data)
             elif url.path.startswith('/static/'):
                 self.static(url.path[len('/static/'):])
+            elif url.path in ('/rss/favoriten.xml', '/rss/sender.xml'):
+                self.feed(url.path, q)
             else:
                 route = GET_ROUTES.get(url.path)
                 if route:

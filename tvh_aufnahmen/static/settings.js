@@ -4,7 +4,7 @@ let CFGG=store('cfggroup')||'general',CFGC=null;
 const CFG_GROUPS=[
  ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div>',()=>renderUpdCfg()],
  ['play','cfg.g_play',()=>'<div id="qualitycfg"></div>',()=>renderQuality()],
- ['guide','cfg.g_guide',()=>'<div id="favcfg"></div><div id="traktcfg"></div>',c=>{renderFavCfg();renderTrakt(c)}],
+ ['guide','cfg.g_guide',()=>'<div id="favcfg"></div><div id="rsscfg"></div><div id="traktcfg"></div>',c=>{renderFavCfg();renderRssCfg();renderTrakt(c)}],
  ['rec','cfg.g_rec',()=>'<div id="adscfg"></div>',()=>renderAdsCfg()],
  ['notify','cfg.g_notify',()=>'<div id="notifycfg"></div>',()=>renderNotify()],
  ['access','cfg.g_access',()=>'<div id="authcfg"></div>',()=>renderAuth()]];
@@ -145,5 +145,25 @@ async function renderFavCfg(){let f;try{f=await api('/api/fav-config')}catch(e){
    `<option value="${m}" ${m==at?'selected':''}>${tfmt(m)}</option>`).join('')}</select></label>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${[f.last?L(
    f.live?'cfg.fav_full':'cfg.fav_last',{t:tsfmt(f.last)}):'',f.next?L('cfg.fav_next',{t:tsfmt(f.next)}):''].filter(Boolean).join(' · ')}</span></div></form>`}
+// RSS-Feeds (rss.py): Favoriten-Treffer und „jetzt und danach“ je Sender einer Senderliste – Links mit Schlüssel
+async function renderRssCfg(){let r,t;try{[r,t]=await Promise.all([api('/api/rss-config'),api('/api/tags')])}catch(e){return}
+ if(!$('#rsscfg'))return;const url=n=>location.origin+'/rss/'+n+'.xml?key='+encodeURIComponent(r.key);
+ const box=(label,u)=>`<label class="wide">${label}<span class="bar" style="margin:0;flex-wrap:nowrap"><input readonly value="${esc(u)}"
+  onclick="this.select()" style="flex:1"><button type="button" class="b sec" onclick="rssCopy(this)">${L(
+  'cfg.rss_copy')}</button></span></label>`;
+ $('#rsscfg').innerHTML=`<h3>${L('cfg.rss')}</h3><p class="muted">${L('cfg.rss_hint')}</p>
+ <form class="ed" onsubmit="event.preventDefault();saveRssCfg(this)">
+  ${box(L('cfg.rss_fav'),url('favoriten'))}${box(L('cfg.rss_ch'),url('sender'))}
+  <label>${L('cfg.rss_tag')}<select name="tag"><option value="">${L('cfg.rss_all')}</option>${t.tags.map(x=>`<option value="${
+   x.uuid}" ${x.uuid==r.tag?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+  <label>${L('cfg.rss_count')}<select name="count">${r.counts.map(n=>`<option ${n==r.count?'selected':''}>${n}</option>`).join('')}</select></label>
+  <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button>
+   <button type="button" class="b sec" onclick="newRssKey()">${L('cfg.rss_newkey')}</button></div></form>`}
+// Ohne HTTPS gibt es navigator.clipboard nicht – dann über die Auswahl im Feld
+function rssCopy(b){const i=b.parentNode.querySelector('input');i.select();
+ (navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.resolve(document.execCommand('copy'))).then(()=>msg(L(
+  'cfg.rss_copied'),true),()=>{})}
+async function saveRssCfg(f){try{await api('/api/rss-config',{tag:f.tag.value,count:+f.count.value});msg(L('cfg.saved'),true)}catch(e){msg(e.message)}}
+async function newRssKey(){if(!confirm(L('cfg.rss_newkey_q')))return;try{await api('/api/rss-key',{});renderRssCfg()}catch(e){msg(e.message)}}
 async function saveFavCfg(f){try{await api('/api/fav-config',{hours:+f.hours.value,at:+f.at.value});msg(L('cfg.saved'),true);renderFavCfg()}
  catch(e){msg(e.message)}}

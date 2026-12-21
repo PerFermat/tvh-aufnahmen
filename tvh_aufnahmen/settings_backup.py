@@ -13,7 +13,7 @@ import time
 from . import __version__
 from .i18n import _
 
-SECRET = ('password', 'users', 'auth_secret', 'trakt_id')
+SECRET = ('password', 'users', 'auth_secret', 'trakt_id', 'rss_key')
 LOCAL = ('tvh', 'user', 'tvhconf', 'recdir', 'autobackup')  # gehören zu diesem Rechner – mitgesichert nur zur Info
 FILE = re.compile(r'^tvh-aufnahmen-einstellungen-\d{4}-\d{2}-\d{2}\.json$')
 KIND = 'tvh-aufnahmen-settings'

@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, power, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, power, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -405,6 +405,62 @@ class Strom(unittest.TestCase):
             self.assertAlmostEqual(wh, p.now['total'] * power.MAX_GAP / 3600)
             p.save()
             self.assertAlmostEqual(power.Power(FakeApp(), os.path.join(d, 'strom.json')).days['2026-12-20'], wh, 1)
+
+
+class RssFeeds(unittest.TestCase):
+    """RSS: Favoriten-Treffer und „jetzt und danach“ je Sender einer Senderliste; Schlüssel."""
+    def make(self):
+        now = time.time()
+        evs = [{'eventId': 1, 'channelUuid': 'a', 'channelName': 'Eins', 'title': 'Tatort', 'start': now - 600,
+                'stop': now + 600, 'description': 'Krimi <spannend> & gut'},
+               {'eventId': 2, 'channelUuid': 'a', 'channelName': 'Eins', 'title': 'Tagesthemen', 'start': now + 600,
+                'stop': now + 1800},
+               {'eventId': 3, 'channelUuid': 'a', 'channelName': 'Eins', 'title': 'Film', 'start': now + 1800,
+                'stop': now + 7200},
+               {'eventId': 4, 'channelUuid': 'b', 'channelName': 'Zwei', 'title': 'Tatort', 'start': now + 3600,
+                'stop': now + 7200}]
+        chans = [{'uuid': 'a', 'name': 'Eins', 'number': 1, 'tags': ['t1']},
+                 {'uuid': 'b', 'name': 'Zwei', 'number': 2, 'tags': []}]
+
+        class FakeFav:
+            data = {'cats': [], 'items': [{'id': 'f', 'term': 'Tatort'}]}
+
+            def epg(self):
+                return evs, chans
+
+            def matches(self, it):
+                return [e for e in evs if it['term'] in e['title']]
+
+        class FakeApp:
+            cfg = {}
+            favorites = FakeFav()
+
+            def change(self, **kw):
+                self.cfg = dict(self.cfg, **kw)
+        return FakeApp()
+
+    def test_feeds(self):
+        import xml.etree.ElementTree as ET
+        app = self.make()
+        root = ET.fromstring(rss.favorites_feed(app, 'http://x'))
+        titles = [i.findtext('title') for i in root.iter('item')]
+        self.assertEqual(len(titles), 2)
+        self.assertIn('Krimi <spannend> & gut', root.find('.//item/description').text)
+        rss.configure(app, {'tag': 't1', 'count': 2})
+        root = ET.fromstring(rss.channels_feed(app, 'http://x'))
+        titles = [i.findtext('title') for i in root.iter('item')]
+        self.assertEqual(len(titles), 2)  # nur Sender „Eins“ (Senderliste), die laufende und die nächste
+        self.assertTrue(titles[0].startswith('Eins · ') and 'Tatort' in titles[0] and 'Tagesthemen' in titles[1])
+        with self.assertRaises(ValueError):
+            rss.configure(app, {'count': 7})
+
+    def test_schluessel(self):
+        app = self.make()
+        self.assertFalse(rss.key_ok(app, 'x'))
+        k = rss.key(app)
+        self.assertTrue(rss.key_ok(app, k))
+        self.assertNotEqual(rss.key(app, new=True), k)
+        self.assertFalse(rss.key_ok(app, k))
 
 
 class WerbungWarteschlange(unittest.TestCase):
