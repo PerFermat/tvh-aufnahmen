@@ -2,7 +2,7 @@
 // Gruppen als Reiter oben, darunter nur die gewählte – das Gerät merkt sich die zuletzt gewählte
 let CFGG=store('cfggroup')||'general',CFGC=null;
 const CFG_GROUPS=[
- ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div>',()=>renderUpdCfg()],
+ ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div><div id="powercfg"></div>',()=>{renderUpdCfg();renderPowerCfg()}],
  ['play','cfg.g_play',()=>'<div id="qualitycfg"></div>',()=>renderQuality()],
  ['guide','cfg.g_guide',()=>'<div id="favcfg"></div><div id="rsscfg"></div><div id="traktcfg"></div>',c=>{renderFavCfg();renderRssCfg();renderTrakt(c)}],
  ['rec','cfg.g_rec',()=>'<div id="adscfg"></div>',()=>renderAdsCfg()],
@@ -145,6 +145,15 @@ async function renderFavCfg(){let f;try{f=await api('/api/fav-config')}catch(e){
    `<option value="${m}" ${m==at?'selected':''}>${tfmt(m)}</option>`).join('')}</select></label>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${[f.last?L(
    f.live?'cfg.fav_full':'cfg.fav_last',{t:tsfmt(f.last)}):'',f.next?L('cfg.fav_next',{t:tsfmt(f.next)}):''].filter(Boolean).join(' · ')}</span></div></form>`}
+// Stromverbrauch (power.py): Leerlauf/Volllast des Rechners für die Schätzung aus der CPU-Last – leer = Vorbelegung
+async function renderPowerCfg(){let p;try{p=await api('/api/power-config')}catch(e){return}if(!$('#powercfg'))return;
+ $('#powercfg').innerHTML=`<h3>${L('cfg.power')}</h3><p class="muted">${L(p.pmic?'cfg.power_hint_pmic':'cfg.power_hint',{m:esc(p.model||'?')})}</p>
+ <form class="ed" onsubmit="event.preventDefault();savePowerCfg(this)">
+  <label>${L('cfg.power_idle')}<input type="number" name="idle" min="0" step="0.5" value="${p.own?p.idle:''}" placeholder="${p.auto[0]}"></label>
+  <label>${L('cfg.power_full')}<input type="number" name="full" min="0" step="0.5" value="${p.own?p.full:''}" placeholder="${p.auto[1]}"></label>
+  <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${L('cfg.power_empty')}</span></div></form>`}
+async function savePowerCfg(f){try{await api('/api/power-config',{idle:+f.idle.value||0,full:+f.full.value||0});msg(L('cfg.saved'),true);renderPowerCfg()}
+ catch(e){msg(L('cfg.power_bad'))}}
 // RSS-Feeds (rss.py): Favoriten-Treffer und „jetzt und danach“ je Sender einer Senderliste – Links mit Schlüssel
 async function renderRssCfg(){let r,t;try{[r,t]=await Promise.all([api('/api/rss-config'),api('/api/tags')])}catch(e){return}
  if(!$('#rsscfg'))return;const url=n=>location.origin+'/rss/'+n+'.xml?key='+encodeURIComponent(r.key);

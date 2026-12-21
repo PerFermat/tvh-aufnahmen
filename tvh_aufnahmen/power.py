@@ -1,8 +1,10 @@
 """Stromverbrauch des Gesamtsystems – geschätzt, nicht gemessen.
 
-Der Raspberry Pi 5 misst nur seine inneren Spannungsschienen (PMIC, „vcgencmd pmic_read_adc“), nicht den Strom am
-5-V-Eingang, und USB-Platten und Tuner gar nicht. Geschätzt wird darum:
-  Pi:     Summe der PMIC-Schienen × Wandlerverluste + Pauschale für das Ungemessene (RP1, Netzwerk, Lüfter)
+Kein Rechner misst hier seinen Verbrauch an der Steckdose. Geschätzt wird darum:
+  Rechner: Raspberry Pi 5 – Summe seiner inneren Spannungsschienen (PMIC, „vcgencmd pmic_read_adc“) × Wandler-
+           verluste + Pauschale für das Ungemessene (RP1, Netzwerk, Lüfter); jeder andere Rechner – aus der CPU-Last
+           zwischen einem Wert für Leerlauf und Volllast (je nach Modell vorbelegt, unter Einstellungen änderbar;
+           eigene Werte gelten auch für den Pi 5)
   Platte: je USB-Platte ein fester Wert – mit Zugriffen seit der letzten Messung höher (Festplatte oder SSD)
   Tuner:  je DVB-Tuner ein fester Wert – empfangend (mit LNB-Speisung) höher als ruhend
   Gesamt: geteilt durch den Wirkungsgrad des Netzteils.
@@ -18,11 +20,13 @@ import time
 FILE = os.path.expanduser('~/.cache/tvh-aufnahmen/strom.json')
 PI_FACTOR = 1.15        # Wandlerverluste der PMIC-Schienen bis zum 5-V-Eingang
 PI_EXTRA = 1.2          # W: was die PMIC nicht misst (RP1 mit USB/Netzwerk, Lüfter)
-PI_DEFAULT = 4.0        # W: Pi ohne PMIC-Werte (kein Pi 5 oder vcgencmd fehlt)
 HDD = (4.0, 1.5)        # W je USB-Festplatte: mit Zugriffen / ohne (Stillstand nicht erkennbar – Mittelwert)
 SSD = (2.0, 0.5)        # W je USB-SSD
 TUNER = (3.0, 0.5)      # W je DVB-Tuner: empfangend (mit LNB-Speisung) / ruhend
-PSU = 0.88              # Wirkungsgrad des Netzteils
+PSU = 0.88              # Wirkungsgrad des Netzteils (für PMIC-Werte, Platten und Tuner)
+# Rechner ohne Messwerte: Leistung an der Steckdose in W (Leerlauf, Volllast) – ohne USB-Platten und Tuner
+MODELS = ((r'Raspberry Pi 5', (3.5, 10.0)), (r'Raspberry Pi 4', (3.0, 7.0)), (r'Raspberry Pi', (2.0, 5.0)))
+ARM_DEFAULT, PC_DEFAULT = (3.0, 8.0), (15.0, 45.0)
 MAX_GAP = 300           # Sekunden: längere Lücken (Dienst oder Rechner aus) zählen nur so lange
 SAVE_EVERY = 600        # Sekunden zwischen zwei Schreibvorgängen (SD-Karte schonen)
 KEEP_DAYS = 3 * 366
@@ -45,10 +49,29 @@ def read_pmic():
     return w or None
 
 
+def model_defaults(model, machine=None):
+    """(Leerlauf, Volllast) in W für ein Gerätemodell (status.model) ohne eigene Messwerte."""
+    for rx, v in MODELS:
+        if re.search(rx, model or ''):
+            return v
+    machine = machine or os.uname().machine
+    return ARM_DEFAULT if machine.startswith(('arm', 'aarch')) else PC_DEFAULT
+
+
+def cpu_ticks():
+    """(alle, beschäftigt) Ticks aller Kerne aus /proc/stat."""
+    try:
+        with open('/proc/stat') as f:
+            v = [int(x) for x in f.readline().split()[1:]]
+    except (OSError, ValueError):
+        return None
+    return sum(v), sum(v) - sum(v[3:5])
+
+
 def disks():
-    """USB-Platten: {Name: (Festplatte?, Zugriffszeit-Zähler in ms)} aus /sys/block (sdX)."""
+    """Platten: {Name: (Festplatte?, Zugriffszeit-Zähler in ms)} aus /sys/block (sdX, NVMe; nicht die SD-Karte)."""
     out = {}
-    for d in glob.glob('/sys/block/sd*'):
+    for d in glob.glob('/sys/block/sd*') + glob.glob('/sys/block/nvme*'):
         try:
             with open(d + '/queue/rotational') as f:
                 rot = f.read().strip() == '1'
@@ -70,16 +93,23 @@ def tuner_counts(tvh):
     return len(dvb), len([i for i in dvb if (i.get('subs') or 0) > 0 or (i.get('bps') or 0) > 0])
 
 
-def estimate(pmic, disk_now, disk_before, tuners):
-    """Geschätzte Leistung in W: {'total', 'pi', 'disks', 'tuners'}."""
-    pi = pmic * PI_FACTOR + PI_EXTRA if pmic else PI_DEFAULT
+def estimate(pmic, disk_now, disk_before, tuners, load=None):
+    """Geschätzte Leistung in W: {'total', 'host', 'disks', 'tuners', 'source'}. load: (Leerlauf, Volllast,
+    Auslastung 0–1) – ohne PMIC-Werte oder mit eigenen Werten aus den Einstellungen; Steckdosenwerte, also ohne
+    Netzteil-Aufschlag."""
     dw = 0.0
     for name, (rot, ticks) in disk_now.items():
         busy = name in disk_before and ticks != disk_before[name][1]
         dw += (HDD if rot else SSD)[0 if busy else 1]
     total, active = tuners
     tw = active * TUNER[0] + (total - active) * TUNER[1]
-    return {'total': round((pi + dw + tw) / PSU, 1), 'pi': round(pi, 1), 'disks': round(dw, 1), 'tuners': round(tw, 1)}
+    if load:
+        idle, full, busy = load
+        host, source = idle + (full - idle) * min(1.0, max(0.0, busy)), 'load'
+    else:
+        host, source = ((pmic or 0) * PI_FACTOR + PI_EXTRA) / PSU, 'pmic'
+    return {'total': round(host + (dw + tw) / PSU, 1), 'host': round(host, 1), 'disks': round(dw / PSU, 1),
+            'tuners': round(tw / PSU, 1), 'source': source}
 
 
 def day_key(ts):
@@ -116,12 +146,20 @@ class Power:
         self.last = None      # Zeitpunkt der letzten Messung
         self.disks = {}
         self.now = None       # letzte Schätzung (für den Status)
+        self.cpu = cpu_ticks()
+        self.model = None
         self.saved = time.time()
 
     def sample(self, now=None):
         now = now or time.time()
         d = disks()
-        w = estimate(read_pmic(), d, self.disks, tuner_counts(self.app.tvh))
+        c = cpu_ticks()
+        busy = (c[1] - self.cpu[1]) / (c[0] - self.cpu[0]) if c and self.cpu and c[0] > self.cpu[0] else 0.0
+        self.cpu = c
+        own = self.settings()
+        pmic = None if own['own'] else read_pmic()
+        load = None if pmic else (own['idle'], own['full'], busy)
+        w = estimate(pmic, d, self.disks, tuner_counts(self.app.tvh), load)
         with self.lock:
             if self.last:
                 dt = min(MAX_GAP, max(0.0, now - self.last))
@@ -142,6 +180,28 @@ class Power:
         except OSError:
             pass
         self.saved = time.time()
+
+    def settings(self):
+        """Leerlauf/Volllast in W: eigene Werte (Einstellungen) oder die Vorbelegung für dieses Modell."""
+        if self.model is None:
+            from .status import model
+            self.model = model()
+        auto = model_defaults(self.model)
+        p = self.app.cfg.get('power') or {}
+        own = bool(p.get('idle') and p.get('full'))
+        idle, full = (float(p['idle']), float(p['full'])) if own else auto
+        return {'own': own, 'idle': idle, 'full': full, 'auto': auto, 'model': self.model,
+                'pmic': read_pmic() is not None}
+
+    def configure(self, req):
+        idle, full = float(req.get('idle') or 0), float(req.get('full') or 0)
+        if idle or full:
+            if not 0 < idle <= full <= 2000:
+                raise ValueError('W')
+            self.app.change(power={'idle': idle, 'full': full})
+        else:
+            self.app.change(power={})  # leer: wieder automatisch
+        return self.settings()
 
     def summary(self):
         with self.lock:

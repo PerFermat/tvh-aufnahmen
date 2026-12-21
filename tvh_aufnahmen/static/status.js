@@ -8,7 +8,7 @@ function powerCard(p){if(!p||!p.now)return '';const w=x=>x.toLocaleString(LOCALE
  return `<div class="card"><div class="card-h"><b>${L('st.power')}</b><span class="muted small" title="${L('st.power_tip')}">${L(
   'st.power_est')} ⓘ</span></div>
   <div class="kv"><span>${L('st.power_now')}</span><b>${w(p.now.total)}</b></div>
-  <div class="muted small">Pi ${w(p.now.pi)} · ${L('st.power_disks')} ${w(p.now.disks)} · ${L('st.power_tuners')} ${w(p.now.tuners)}</div>
+  <div class="muted small">${L('st.power_host')} ${w(p.now.host)}${p.now.source=='load'?' ('+L('st.power_load')+')':''} · ${L('st.power_disks')} ${w(p.now.disks)} · ${L('st.power_tuners')} ${w(p.now.tuners)}</div>
   <div class="kv"><span>${L('st.power_today')}</span><b>${kwh(p.today)}</b></div>
   <div class="kv"><span>${L('st.power_yesterday')}</span><b>${kwh(p.yesterday)}</b></div>
   <div class="kv"><span>${L('st.power_month')}</span><b>${kwh(p.month,1)}</b></div>

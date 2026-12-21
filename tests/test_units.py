@@ -375,11 +375,19 @@ class Strom(unittest.TestCase):
     def test_schaetzung(self):
         before = {'sda': (True, 100)}
         w = power.estimate(3.53, {'sda': (True, 150)}, before, (2, 1))
-        pi = 3.53 * power.PI_FACTOR + power.PI_EXTRA
-        self.assertEqual(w['disks'], power.HDD[0])  # Zugriffe seit der letzten Messung
-        self.assertEqual(w['tuners'], power.TUNER[0] + power.TUNER[1])
-        self.assertAlmostEqual(w['total'], round((pi + power.HDD[0] + power.TUNER[0] + power.TUNER[1]) / power.PSU, 1))
-        self.assertEqual(power.estimate(None, {'sda': (True, 100)}, before, (0, 0))['disks'], power.HDD[1])
+        host = (3.53 * power.PI_FACTOR + power.PI_EXTRA) / power.PSU
+        extra = (power.HDD[0] + power.TUNER[0] + power.TUNER[1]) / power.PSU
+        self.assertEqual((w['source'], w['disks']), ('pmic', round(power.HDD[0] / power.PSU, 1)))
+        self.assertAlmostEqual(w['total'], round(host + extra, 1))
+        # ohne PMIC: aus der CPU-Last zwischen Leerlauf und Volllast (Steckdosenwerte)
+        w = power.estimate(None, {'sda': (True, 100)}, before, (0, 0), load=(15, 45, 0.5))
+        self.assertEqual((w['source'], w['host']), ('load', 30.0))
+        self.assertAlmostEqual(w['total'], round(30 + power.HDD[1] / power.PSU, 1))
+
+    def test_modelle(self):
+        self.assertEqual(power.model_defaults('Raspberry Pi 4 Model B Rev 1.4'), (3.0, 7.0))
+        self.assertEqual(power.model_defaults('Intel NUC', 'x86_64'), power.PC_DEFAULT)
+        self.assertEqual(power.model_defaults('', 'aarch64'), power.ARM_DEFAULT)
 
     def test_summen(self):
         now = datetime(2026, 12, 20, 15, 0).timestamp()
@@ -396,6 +404,10 @@ class Strom(unittest.TestCase):
 
         class FakeApp:
             tvh = FakeTvh()
+            cfg = {'power': {'idle': 10, 'full': 20}}
+
+            def change(self, **kw):
+                self.cfg = dict(self.cfg, **kw)
         with tempfile.TemporaryDirectory() as d:
             p = power.Power(FakeApp(), os.path.join(d, 'strom.json'))
             t = datetime(2026, 12, 20, 12, 0).timestamp()
@@ -405,6 +417,11 @@ class Strom(unittest.TestCase):
             self.assertAlmostEqual(wh, p.now['total'] * power.MAX_GAP / 3600)
             p.save()
             self.assertAlmostEqual(power.Power(FakeApp(), os.path.join(d, 'strom.json')).days['2026-12-20'], wh, 1)
+            self.assertEqual(p.now['source'], 'load')  # eigene Werte gelten vor allem anderen
+            self.assertTrue(10 <= p.now['host'] <= 20)
+            self.assertFalse(p.configure({'idle': '', 'full': ''})['own'])
+            with self.assertRaises(ValueError):
+                p.configure({'idle': 30, 'full': 20})
 
 
 class RssFeeds(unittest.TestCase):
