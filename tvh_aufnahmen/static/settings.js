@@ -156,14 +156,16 @@ async function renderPowerCfg(){let p;try{p=await api('/api/power-config')}catch
   <label>${L('cfg.power_idle')}${num('idle',p.own?p.idle:null,p.auto[0])}</label>
   <label>${L('cfg.power_full')}${num('full',p.own?p.full:null,p.auto[1])}</label>
   <h4 class="wide" style="margin:8px 0 0">${L('cfg.power_disk',{n:p.disks})}</h4>
-  <label>${L('cfg.power_on')}${num('disk_on',p.disk&&p.disk[0],p.disk_auto[0])}</label>
-  <label>${L('cfg.power_off')}${num('disk_off',p.disk&&p.disk[1],p.disk_auto[1])}</label>
+  <p class="muted small wide" style="margin:0">${L('cfg.power_disk_hint',{m:Math.round(p.standby_after/60)})}</p>
+  <label>${L('cfg.power_busy')}${num('disk_on',p.disk&&p.disk[0],p.disk_auto[0])}</label>
+  <label>${L('cfg.power_idle')}${num('disk_off',p.disk&&p.disk[1],p.disk_auto[1])}</label>
+  <label>${L('cfg.power_sleep')}${num('disk_sleep',p.disk&&p.disk[2],p.disk_auto[2])}</label>
   <h4 class="wide" style="margin:8px 0 0">${L('cfg.power_tuner',{n:p.tuners})}</h4>
   <p class="muted small wide" style="margin:0">${L('cfg.power_tuner_hint')}</p>
   <label>${L('cfg.power_rx')}${num('tuner_on',p.tuner&&p.tuner[0],p.tuner_auto[0])}</label>
   <label>${L('cfg.power_off')}${num('tuner_off',p.tuner&&p.tuner[1],p.tuner_auto[1])}</label>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${L('cfg.power_empty')}</span></div></form>`}
-async function savePowerCfg(f){const r={};['idle','full','disk_on','disk_off','tuner_on','tuner_off'].forEach(k=>r[k]=f[k].value);
+async function savePowerCfg(f){const r={};['idle','full','disk_on','disk_off','disk_sleep','tuner_on','tuner_off'].forEach(k=>r[k]=f[k].value);
  try{await api('/api/power-config',r);msg(L('cfg.saved'),true);renderPowerCfg()}catch(e){msg(e.message)}}
 // RSS-Feeds (rss.py): Favoriten-Treffer und „jetzt und danach“ je Sender einer Senderliste – Links mit Schlüssel
 async function renderRssCfg(){let r,t;try{[r,t]=await Promise.all([api('/api/rss-config'),api('/api/tags')])}catch(e){return}

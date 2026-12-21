@@ -373,16 +373,22 @@ class Strom(unittest.TestCase):
         self.assertAlmostEqual(power.pmic_watts(text), 0.33 + 3.2)
 
     def test_schaetzung(self):
-        before = {'sda': (True, 100)}
-        w = power.estimate(3.53, {'sda': (True, 150)}, before, (2, 1))
+        w = power.estimate(3.53, [(True, 1.0, 0)], (2, 1))
         host = (3.53 * power.PI_FACTOR + power.PI_EXTRA) / power.PSU
         extra = (power.HDD[0] + power.TUNER[0] + power.TUNER[1]) / power.PSU
         self.assertEqual((w['source'], w['disks']), ('pmic', round(power.HDD[0] / power.PSU, 1)))
         self.assertAlmostEqual(w['total'], round(host + extra, 1))
         # ohne PMIC: aus der CPU-Last zwischen Leerlauf und Volllast (Steckdosenwerte)
-        w = power.estimate(None, {'sda': (True, 100)}, before, (0, 0), load=(15, 45, 0.5))
+        w = power.estimate(None, [(True, 0.0, 60)], (0, 0), load=(15, 45, 0.5))
         self.assertEqual((w['source'], w['host']), ('load', 30.0))
         self.assertAlmostEqual(w['total'], round(30 + power.HDD[1] / power.PSU, 1))
+
+    def test_platte(self):
+        on, idle, sleep = power.HDD
+        self.assertAlmostEqual(power.disk_watts(power.HDD, 0.25, 0), idle + (on - idle) * 0.25)  # nach Auslastung
+        self.assertEqual(power.disk_watts(power.HDD, 0.0, 60), idle)
+        self.assertEqual(power.disk_watts(power.HDD, 0.0, power.STANDBY_AFTER), sleep)  # lange keine Zugriffe
+        self.assertEqual(power.disk_watts((5, 1, 0), 2.0, 0), 5)  # Auslastung über 100 % (mehrere Warteschlangen)
 
     def test_modelle(self):
         self.assertEqual(power.model_defaults('Raspberry Pi 4 Model B', cpu=''), (3.0, 7.0))
@@ -429,8 +435,11 @@ class Strom(unittest.TestCase):
             v = p.configure({'tuner_on': 0, 'tuner_off': 0})  # Tuner in der FRITZ!Box: 0 W
             self.assertEqual((v['tuner'], v['disk'], v['own']), ((0.0, 0.0), None, False))
             with self.assertRaises(ValueError):
-                p.configure({'disk_on': 4})  # nur ein Wert des Paars
-        w = power.estimate(None, {}, {}, (2, 1), load=(5, 10, 0), tuner=(0, 0))
+                p.configure({'disk_on': 4})  # nur ein Wert der Gruppe
+            with self.assertRaises(ValueError):
+                p.configure({'disk_on': 1, 'disk_off': 2, 'disk_sleep': 0})  # Leerlauf über Betrieb
+            self.assertEqual(p.configure({'disk_on': 2, 'disk_off': 0.7, 'disk_sleep': 0.2})['disk'], (2.0, 0.7, 0.2))
+        w = power.estimate(None, [], (2, 1), load=(5, 10, 0), tuner=(0, 0))
         self.assertEqual((w['tuners'], w['total']), (0.0, 5.0))
 
     def test_satip_zaehlt_nicht(self):

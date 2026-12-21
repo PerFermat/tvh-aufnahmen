@@ -5,7 +5,8 @@ Kein Rechner misst hier seinen Verbrauch an der Steckdose. Geschätzt wird darum
            verluste + Pauschale für das Ungemessene (RP1, Netzwerk, Lüfter); jeder andere Rechner – aus der CPU-Last
            zwischen einem Wert für Leerlauf und Volllast (je nach Modell vorbelegt, unter Einstellungen änderbar;
            eigene Werte gelten auch für den Pi 5)
-  Platte: je USB-Platte ein fester Wert – mit Zugriffen seit der letzten Messung höher (Festplatte oder SSD)
+  Platte: je Platte nach dem Anteil der Zeit mit Zugriffen zwischen Leerlauf und Betrieb, nach längerer Ruhe
+          Standby (Festplatte oder SSD)
   Tuner:  je DVB-Tuner ein fester Wert – empfangend (mit LNB-Speisung) höher als ruhend
   Gesamt: geteilt durch den Wirkungsgrad des Netzteils.
 Jede Minute (Jobs-Takt) wird die Leistung bestimmt und als Energie je Tag aufsummiert (Datei strom.json)."""
@@ -22,8 +23,12 @@ from .i18n import _
 FILE = os.path.expanduser('~/.cache/tvh-aufnahmen/strom.json')
 PI_FACTOR = 1.15        # Wandlerverluste der PMIC-Schienen bis zum 5-V-Eingang
 PI_EXTRA = 1.2          # W: was die PMIC nicht misst (RP1 mit USB/Netzwerk, Lüfter)
-HDD = (4.0, 1.5)        # W je USB-Festplatte: mit Zugriffen / ohne (Stillstand nicht erkennbar – Mittelwert)
-SSD = (2.0, 0.5)        # W je USB-SSD
+# W je Platte: Betrieb (ständig Zugriffe), Leerlauf (dreht, keine Zugriffe), Standby (nach STANDBY_AFTER ohne
+# Zugriff angenommen – ob sie wirklich schläft, lässt sich ohne Root-Rechte nicht abfragen). Dazwischen nach dem
+# Anteil der Zeit mit Zugriffen (io_ticks). Werte für 2,5-Zoll-Festplatten bzw. SSDs.
+HDD = (2.0, 0.7, 0.2)
+SSD = (2.0, 0.3, 0.1)
+STANDBY_AFTER = 900     # Sekunden ohne Zugriff
 TUNER = (3.0, 0.5)      # W je DVB-Tuner: empfangend (mit LNB-Speisung) / ruhend
 PSU = 0.88              # Wirkungsgrad des Netzteils (für PMIC-Werte, Platten und Tuner)
 # Rechner ohne Messwerte: Leistung an der Steckdose in W (Leerlauf, Volllast) – ohne USB-Platten und Tuner
@@ -110,14 +115,20 @@ def tuner_counts(tvh):
     return len(dvb), len([i for i in dvb if (i.get('subs') or 0) > 0 or (i.get('bps') or 0) > 0])
 
 
-def estimate(pmic, disk_now, disk_before, tuners, load=None, disk=None, tuner=None):
+def disk_watts(vals, busy, quiet):
+    """Eine Platte: busy = Anteil der Zeit mit Zugriffen (0–1), quiet = Sekunden seit dem letzten Zugriff."""
+    on, idle, sleep = vals
+    if busy <= 0 and quiet >= STANDBY_AFTER:
+        return sleep
+    return idle + (on - idle) * min(1.0, max(0.0, busy))
+
+
+def estimate(pmic, disk_states, tuners, load=None, disk=None, tuner=None):
     """Geschätzte Leistung in W: {'total', 'host', 'disks', 'tuners', 'source'}. load: (Leerlauf, Volllast,
     Auslastung 0–1) – ohne PMIC-Werte oder mit eigenen Werten aus den Einstellungen; Steckdosenwerte, also ohne
-    Netzteil-Aufschlag. disk/tuner: eigene Werte (aktiv, ruhend) je Platte bzw. Tuner statt der Vorbelegung."""
-    dw = 0.0
-    for name, (rot, ticks) in disk_now.items():
-        busy = name in disk_before and ticks != disk_before[name][1]
-        dw += (disk or (HDD if rot else SSD))[0 if busy else 1]
+    Netzteil-Aufschlag. disk_states: [(Festplatte?, Auslastung, Sekunden ohne Zugriff)] je Platte. disk/tuner:
+    eigene Werte (Betrieb, Leerlauf, Standby) je Platte bzw. (empfangend, ruhend) je Tuner statt der Vorbelegung."""
+    dw = sum(disk_watts(disk or (HDD if rot else SSD), busy, quiet) for rot, busy, quiet in disk_states)
     total, active = tuners
     tw = active * (tuner or TUNER)[0] + (total - active) * (tuner or TUNER)[1]
     if load:
@@ -161,7 +172,8 @@ class Power:
         except (OSError, ValueError, AttributeError):
             self.days = {}
         self.last = None      # Zeitpunkt der letzten Messung
-        self.disks = {}
+        self.disks = {}       # Platte → (Festplatte?, io_ticks) der letzten Messung
+        self.quiet = {}       # Platte → Zeitpunkt des letzten Zugriffs
         self.now = None       # letzte Schätzung (für den Status)
         self.cpu = cpu_ticks()
         self.model = None
@@ -170,13 +182,21 @@ class Power:
     def sample(self, now=None):
         now = now or time.time()
         d = disks()
+        dt_ms = (now - self.last) * 1000 if self.last else 0
+        states = []
+        for name, (rot, ticks) in d.items():
+            prev = self.disks.get(name)
+            busy = (ticks - prev[1]) / dt_ms if prev and dt_ms > 0 else 0.0
+            if busy > 0 or name not in self.quiet:  # beim Start: als eben benutzt annehmen
+                self.quiet[name] = now
+            states.append((rot, busy, now - self.quiet[name]))
         c = cpu_ticks()
         busy = (c[1] - self.cpu[1]) / (c[0] - self.cpu[0]) if c and self.cpu and c[0] > self.cpu[0] else 0.0
         self.cpu = c
         own = self.values()
         pmic = None if own['own'] else read_pmic()
         load = None if pmic else (own['idle'], own['full'], busy)
-        w = estimate(pmic, d, self.disks, tuner_counts(self.app.tvh), load, own['disk'], own['tuner'])
+        w = estimate(pmic, states, tuner_counts(self.app.tvh), load, own['disk'], own['tuner'])
         with self.lock:
             if self.last:
                 dt = min(MAX_GAP, max(0.0, now - self.last))
@@ -208,9 +228,10 @@ class Power:
         p = self.app.cfg.get('power') or {}
         own = bool(p.get('idle') and p.get('full'))
         idle, full = (float(p['idle']), float(p['full'])) if own else auto
-        pair = lambda a, b: (float(p[a]), float(p[b])) if p.get(a) is not None and p.get(b) is not None else None  # noqa: E731
+        group = lambda *ks: tuple(float(p[k]) for k in ks) if all(p.get(k) is not None for k in ks) else None  # noqa: E731
         return {'own': own, 'idle': idle, 'full': full, 'auto': auto, 'model': self.model,
-                'disk': pair('disk_on', 'disk_off'), 'tuner': pair('tuner_on', 'tuner_off')}
+                'disk': group('disk_on', 'disk_off', 'disk_sleep'), 'tuner': group('tuner_on', 'tuner_off'),
+                'standby_after': STANDBY_AFTER}
 
     def settings(self):
         """Für die Einstellungen: die Werte, dazu was erkannt wurde (Messwerte, Platten, Tuner)."""
@@ -220,8 +241,8 @@ class Power:
                     tuner_auto=TUNER, disks=len(d), tuners=tuner_counts(self.app.tvh)[0])
 
     def configure(self, req):
-        """Je Paar: beide leer = Vorbelegung, sonst beide angeben (Platte und Tuner auch 0 W, z. B. Tuner in der
-        FRITZ!Box)."""
+        """Je Gruppe: alle leer = Vorbelegung, sonst alle angeben, absteigend (Platte und Tuner auch 0 W, z. B. Tuner
+        in der FRITZ!Box)."""
         def num(k):
             v = req.get(k)
             return None if v in (None, '') else float(v)
@@ -231,13 +252,13 @@ class Power:
             if idle is None or full is None or not 0 < idle <= full <= 2000:
                 raise ValueError(_('srv.power_bad'))
             out.update(idle=idle, full=full)
-        for a, b in (('disk_on', 'disk_off'), ('tuner_on', 'tuner_off')):
-            on, off = num(a), num(b)
-            if on is None and off is None:
+        for keys in (('disk_on', 'disk_off', 'disk_sleep'), ('tuner_on', 'tuner_off')):
+            vals = [num(k) for k in keys]
+            if all(v is None for v in vals):
                 continue
-            if on is None or off is None or not 0 <= off <= on <= 200:
+            if any(v is None for v in vals) or not 200 >= vals[0] >= vals[1] >= vals[-1] >= 0:
                 raise ValueError(_('srv.power_bad'))
-            out.update({a: on, b: off})
+            out.update(dict(zip(keys, vals)))
         self.app.change(power=out)
         return self.settings()
 
