@@ -73,6 +73,11 @@ def favorites_feed(app, base, cat=None):
     Stichwörtern, die sie treffen."""
     fav = app.favorites
     d = fav.data
+    if cat:  # Kennung oder Name der Kategorie
+        hit = next((c for c in d['cats'] if c['id'] == cat or (c.get('name') or '').lower() == cat.lower()), None)
+        if not hit:
+            raise ValueError(_('srv.fav_not_found'))
+        cat = hit['id']
     items = [i for i in d['items'] if not cat or i.get('cat') == cat]
     found = {}
     for it in items:
@@ -87,12 +92,23 @@ def favorites_feed(app, base, cat=None):
     return channel_xml(_('rss.fav_title') + (' – ' + name if name else ''), base + '/#fav', out)
 
 
-def channels_feed(app, base, now=None):
-    """Je Sender der eingestellten Senderliste (ohne: alle) die laufende und die nächsten Sendungen."""
+def find_tag(app, value):
+    """Senderliste (Kanal-Tag) über Kennung oder Namen → Kennung."""
+    tags = app.tvh.call('channeltag/grid', limit=1000, all=1).get('entries', [])
+    hit = next((t for t in tags if t['uuid'] == value or (t.get('name') or '').lower() == value.lower()), None)
+    if not hit:
+        raise ValueError(_('rss.no_list', name=value))
+    return hit['uuid']
+
+
+def channels_feed(app, base, now=None, tag=None):
+    """Je Sender der Senderliste (im Link angegeben, sonst eingestellt, ohne: alle) die laufende und die nächsten
+    Sendungen."""
     now = now or time.time()
     cfg = config(app)
+    tag = find_tag(app, tag) if tag else cfg['tag']
     events, chans = app.favorites.epg()
-    chans = [c for c in chans if c.get('enabled', True) and (not cfg['tag'] or cfg['tag'] in (c.get('tags') or []))]
+    chans = [c for c in chans if c.get('enabled', True) and (not tag or tag in (c.get('tags') or []))]
     chans.sort(key=lambda c: (c.get('number') or 1 << 30, (c.get('name') or '').lower()))
     by = {}
     for e in events:

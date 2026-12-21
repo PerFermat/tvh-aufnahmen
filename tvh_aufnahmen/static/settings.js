@@ -154,11 +154,11 @@ async function renderRssCfg(){let r,t;try{[r,t]=await Promise.all([api('/api/rss
  $('#rsscfg').innerHTML=`<h3>${L('cfg.rss')}</h3><p class="muted">${L('cfg.rss_hint')}</p>
  <form class="ed" onsubmit="event.preventDefault();saveRssCfg(this)">
   ${box(L('cfg.rss_fav'),url('favoriten'))}${box(L('cfg.rss_ch'),url('sender'))}
-  <label>${L('cfg.rss_tag')}<select name="tag"><option value="">${L('cfg.rss_all')}</option>${t.tags.map(x=>`<option value="${
+  <label>${L('cfg.rss_tag')}<select name="tag" onchange="saveRssCfg(this.form)"><option value="">${L('cfg.rss_all')}</option>${t.tags.map(x=>`<option value="${
    x.uuid}" ${x.uuid==r.tag?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
-  <label>${L('cfg.rss_count')}<select name="count">${r.counts.map(n=>`<option ${n==r.count?'selected':''}>${n}</option>`).join('')}</select></label>
-  <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button>
-   <button type="button" class="b sec" onclick="newRssKey()">${L('cfg.rss_newkey')}</button></div></form>`}
+  <label>${L('cfg.rss_count')}<select name="count" onchange="saveRssCfg(this.form)">${r.counts.map(n=>`<option ${n==r.count?'selected':''}>${n}</option>`).join('')}</select></label>
+  <p class="muted small wide" style="margin:0">${L('cfg.rss_params')}</p>
+  <div class="wide bar" style="margin:0"><button type="button" class="b sec" onclick="newRssKey()">${L('cfg.rss_newkey')}</button></div></form>`}
 // Ohne HTTPS gibt es navigator.clipboard nicht – dann über die Auswahl im Feld
 function rssCopy(b){const i=b.parentNode.querySelector('input');i.select();
  (navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.resolve(document.execCommand('copy'))).then(()=>msg(L(

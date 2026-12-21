@@ -431,9 +431,14 @@ class RssFeeds(unittest.TestCase):
             def matches(self, it):
                 return [e for e in evs if it['term'] in e['title']]
 
+        class FakeTvh:
+            def call(self, path, **kw):
+                return {'entries': [{'uuid': 't1', 'name': 'Meine Liste'}]}
+
         class FakeApp:
             cfg = {}
             favorites = FakeFav()
+            tvh = FakeTvh()
 
             def change(self, **kw):
                 self.cfg = dict(self.cfg, **kw)
@@ -453,6 +458,11 @@ class RssFeeds(unittest.TestCase):
         self.assertTrue(titles[0].startswith('Eins · ') and 'Tatort' in titles[0] and 'Tagesthemen' in titles[1])
         with self.assertRaises(ValueError):
             rss.configure(app, {'count': 7})
+        rss.configure(app, {'tag': '', 'count': 1})
+        root = ET.fromstring(rss.channels_feed(app, 'http://x', tag='Meine Liste'))  # Name im Link
+        self.assertEqual([i.findtext('title')[:4] for i in root.iter('item')], ['Eins'])
+        with self.assertRaises(ValueError):
+            rss.channels_feed(app, 'http://x', tag='gibt es nicht')
 
     def test_schluessel(self):
         app = self.make()

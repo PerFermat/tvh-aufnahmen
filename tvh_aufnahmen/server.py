@@ -485,8 +485,10 @@ def make_handler(app):
                 link = '%s://%s' % (proto, self.headers.get('X-Forwarded-Host') or self.headers.get('Host') or '')
             try:
                 body = (rss.favorites_feed(app, link, q.get('cat')) if path.endswith('favoriten.xml')
-                        else rss.channels_feed(app, link))
-            except (OSError, ValueError) as e:
+                        else rss.channels_feed(app, link, tag=q.get('liste') or q.get('cat')))
+            except ValueError as e:  # unbekannte Senderliste oder Kategorie im Link
+                return self.send(404, {'error': str(e)})
+            except OSError as e:
                 return self.send(502, {'error': str(e)})
             self.send(200, body, 'application/rss+xml; charset=utf-8', headers={'Cache-Control': 'no-store'})
 
