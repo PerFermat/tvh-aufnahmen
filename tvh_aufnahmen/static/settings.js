@@ -2,10 +2,11 @@
 // Gruppen als Reiter oben, darunter nur die gewählte – das Gerät merkt sich die zuletzt gewählte
 let CFGG=store('cfggroup')||'general',CFGC=null;
 const CFG_GROUPS=[
- ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div><div id="powercfg"></div>',()=>{renderUpdCfg();renderPowerCfg()}],
+ ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div>',()=>renderUpdCfg()],
  ['play','cfg.g_play',()=>'<div id="qualitycfg"></div>',()=>renderQuality()],
  ['guide','cfg.g_guide',()=>'<div id="favcfg"></div><div id="rsscfg"></div><div id="traktcfg"></div>',c=>{renderFavCfg();renderRssCfg();renderTrakt(c)}],
  ['rec','cfg.g_rec',()=>'<div id="adscfg"></div>',()=>renderAdsCfg()],
+ ['power','cfg.g_power',()=>'<div id="powercfg"></div>',()=>renderPowerCfg()],
  ['notify','cfg.g_notify',()=>'<div id="notifycfg"></div>',()=>renderNotify()],
  ['access','cfg.g_access',()=>'<div id="authcfg"></div>',()=>renderAuth()]];
 async function renderConfig(){let c;try{c=await api('/api/config')}catch(e){$('#main').textContent=e.message;return}
@@ -147,13 +148,23 @@ async function renderFavCfg(){let f;try{f=await api('/api/fav-config')}catch(e){
    f.live?'cfg.fav_full':'cfg.fav_last',{t:tsfmt(f.last)}):'',f.next?L('cfg.fav_next',{t:tsfmt(f.next)}):''].filter(Boolean).join(' · ')}</span></div></form>`}
 // Stromverbrauch (power.py): Leerlauf/Volllast des Rechners für die Schätzung aus der CPU-Last – leer = Vorbelegung
 async function renderPowerCfg(){let p;try{p=await api('/api/power-config')}catch(e){return}if(!$('#powercfg'))return;
- $('#powercfg').innerHTML=`<h3>${L('cfg.power')}</h3><p class="muted">${L(p.pmic?'cfg.power_hint_pmic':'cfg.power_hint',{m:esc(p.model||'?')})}</p>
+ const v=x=>x==null?'':x,num=(n,val,ph)=>`<input type="number" name="${n}" min="0" step="0.5" value="${v(val)}" placeholder="${ph}">`;
+ $('#powercfg').innerHTML=`<h3>${L('cfg.power')}</h3><p class="muted">${L('cfg.power_intro')}</p>
  <form class="ed" onsubmit="event.preventDefault();savePowerCfg(this)">
-  <label>${L('cfg.power_idle')}<input type="number" name="idle" min="0" step="0.5" value="${p.own?p.idle:''}" placeholder="${p.auto[0]}"></label>
-  <label>${L('cfg.power_full')}<input type="number" name="full" min="0" step="0.5" value="${p.own?p.full:''}" placeholder="${p.auto[1]}"></label>
+  <h4 class="wide" style="margin:4px 0 0">${L('cfg.power_host')}</h4>
+  <p class="muted small wide" style="margin:0">${L(p.pmic?'cfg.power_hint_pmic':'cfg.power_hint',{m:esc(p.model||'?')})}</p>
+  <label>${L('cfg.power_idle')}${num('idle',p.own?p.idle:null,p.auto[0])}</label>
+  <label>${L('cfg.power_full')}${num('full',p.own?p.full:null,p.auto[1])}</label>
+  <h4 class="wide" style="margin:8px 0 0">${L('cfg.power_disk',{n:p.disks})}</h4>
+  <label>${L('cfg.power_on')}${num('disk_on',p.disk&&p.disk[0],p.disk_auto[0])}</label>
+  <label>${L('cfg.power_off')}${num('disk_off',p.disk&&p.disk[1],p.disk_auto[1])}</label>
+  <h4 class="wide" style="margin:8px 0 0">${L('cfg.power_tuner',{n:p.tuners})}</h4>
+  <p class="muted small wide" style="margin:0">${L('cfg.power_tuner_hint')}</p>
+  <label>${L('cfg.power_rx')}${num('tuner_on',p.tuner&&p.tuner[0],p.tuner_auto[0])}</label>
+  <label>${L('cfg.power_off')}${num('tuner_off',p.tuner&&p.tuner[1],p.tuner_auto[1])}</label>
   <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button><span class="muted small">${L('cfg.power_empty')}</span></div></form>`}
-async function savePowerCfg(f){try{await api('/api/power-config',{idle:+f.idle.value||0,full:+f.full.value||0});msg(L('cfg.saved'),true);renderPowerCfg()}
- catch(e){msg(L('cfg.power_bad'))}}
+async function savePowerCfg(f){const r={};['idle','full','disk_on','disk_off','tuner_on','tuner_off'].forEach(k=>r[k]=f[k].value);
+ try{await api('/api/power-config',r);msg(L('cfg.saved'),true);renderPowerCfg()}catch(e){msg(e.message)}}
 // RSS-Feeds (rss.py): Favoriten-Treffer und „jetzt und danach“ je Sender einer Senderliste – Links mit Schlüssel
 async function renderRssCfg(){let r,t;try{[r,t]=await Promise.all([api('/api/rss-config'),api('/api/tags')])}catch(e){return}
  if(!$('#rsscfg'))return;const url=n=>location.origin+'/rss/'+n+'.xml?key='+encodeURIComponent(r.key);

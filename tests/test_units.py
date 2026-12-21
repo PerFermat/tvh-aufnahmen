@@ -426,6 +426,19 @@ class Strom(unittest.TestCase):
             self.assertFalse(p.configure({'idle': '', 'full': ''})['own'])
             with self.assertRaises(ValueError):
                 p.configure({'idle': 30, 'full': 20})
+            v = p.configure({'tuner_on': 0, 'tuner_off': 0})  # Tuner in der FRITZ!Box: 0 W
+            self.assertEqual((v['tuner'], v['disk'], v['own']), ((0.0, 0.0), None, False))
+            with self.assertRaises(ValueError):
+                p.configure({'disk_on': 4})  # nur ein Wert des Paars
+        w = power.estimate(None, {}, {}, (2, 1), load=(5, 10, 0), tuner=(0, 0))
+        self.assertEqual((w['tuners'], w['total']), (0.0, 5.0))
+
+    def test_satip_zaehlt_nicht(self):
+        class FakeTvh:
+            def call(self, path, **kw):
+                return {'entries': [{'input': 'SAT>IP DVB-C Tuner #1 (192.168.178.1)', 'subs': 1},
+                                    {'input': 'IPTV #0'}, {'input': 'DVBSky S960 : DVB-S #0', 'bps': 5}]}
+        self.assertEqual(power.tuner_counts(FakeTvh()), (1, 1))
 
 
 class RssFeeds(unittest.TestCase):

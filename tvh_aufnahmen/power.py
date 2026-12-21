@@ -17,6 +17,8 @@ import subprocess
 import threading
 import time
 
+from .i18n import _
+
 FILE = os.path.expanduser('~/.cache/tvh-aufnahmen/strom.json')
 PI_FACTOR = 1.15        # Wandlerverluste der PMIC-Schienen bis zum 5-V-Eingang
 PI_EXTRA = 1.2          # W: was die PMIC nicht misst (RP1 mit USB/Netzwerk, Lüfter)
@@ -97,25 +99,27 @@ def disks():
 
 
 def tuner_counts(tvh):
-    """(alle, empfangende) DVB-Tuner – IPTV-Eingänge zählen nicht."""
+    """(alle, empfangende) DVB-Tuner dieses Rechners – IPTV- und SAT>IP-Eingänge zählen nicht (die Tuner stecken
+    dann in einem anderen Gerät, z. B. der FRITZ!Box)."""
     try:
         inputs = tvh.call('status/inputs').get('entries', [])
     except (OSError, ValueError):
         return 0, 0
-    dvb = [i for i in inputs if not str(i.get('input') or '').upper().startswith('IPTV')]
+    dvb = [i for i in inputs if not str(i.get('input') or '').upper().startswith('IPTV')
+           and 'SAT>IP' not in str(i.get('input') or '').upper()]
     return len(dvb), len([i for i in dvb if (i.get('subs') or 0) > 0 or (i.get('bps') or 0) > 0])
 
 
-def estimate(pmic, disk_now, disk_before, tuners, load=None):
+def estimate(pmic, disk_now, disk_before, tuners, load=None, disk=None, tuner=None):
     """Geschätzte Leistung in W: {'total', 'host', 'disks', 'tuners', 'source'}. load: (Leerlauf, Volllast,
     Auslastung 0–1) – ohne PMIC-Werte oder mit eigenen Werten aus den Einstellungen; Steckdosenwerte, also ohne
-    Netzteil-Aufschlag."""
+    Netzteil-Aufschlag. disk/tuner: eigene Werte (aktiv, ruhend) je Platte bzw. Tuner statt der Vorbelegung."""
     dw = 0.0
     for name, (rot, ticks) in disk_now.items():
         busy = name in disk_before and ticks != disk_before[name][1]
-        dw += (HDD if rot else SSD)[0 if busy else 1]
+        dw += (disk or (HDD if rot else SSD))[0 if busy else 1]
     total, active = tuners
-    tw = active * TUNER[0] + (total - active) * TUNER[1]
+    tw = active * (tuner or TUNER)[0] + (total - active) * (tuner or TUNER)[1]
     if load:
         idle, full, busy = load
         host, source = idle + (full - idle) * min(1.0, max(0.0, busy)), 'load'
@@ -169,10 +173,10 @@ class Power:
         c = cpu_ticks()
         busy = (c[1] - self.cpu[1]) / (c[0] - self.cpu[0]) if c and self.cpu and c[0] > self.cpu[0] else 0.0
         self.cpu = c
-        own = self.settings()
+        own = self.values()
         pmic = None if own['own'] else read_pmic()
         load = None if pmic else (own['idle'], own['full'], busy)
-        w = estimate(pmic, d, self.disks, tuner_counts(self.app.tvh), load)
+        w = estimate(pmic, d, self.disks, tuner_counts(self.app.tvh), load, own['disk'], own['tuner'])
         with self.lock:
             if self.last:
                 dt = min(MAX_GAP, max(0.0, now - self.last))
@@ -194,8 +198,9 @@ class Power:
             pass
         self.saved = time.time()
 
-    def settings(self):
-        """Leerlauf/Volllast in W: eigene Werte (Einstellungen) oder die Vorbelegung für dieses Modell."""
+    def values(self):
+        """Eigene Werte (Einstellungen) oder die Vorbelegung: Rechner Leerlauf/Volllast (je Modell), je Platte und
+        je Tuner aktiv/ruhend. disk/tuner: None = Vorbelegung (Platte je nach Art: Festplatte oder SSD)."""
         if self.model is None:
             from .status import model
             self.model = model()
@@ -203,17 +208,37 @@ class Power:
         p = self.app.cfg.get('power') or {}
         own = bool(p.get('idle') and p.get('full'))
         idle, full = (float(p['idle']), float(p['full'])) if own else auto
+        pair = lambda a, b: (float(p[a]), float(p[b])) if p.get(a) is not None and p.get(b) is not None else None  # noqa: E731
         return {'own': own, 'idle': idle, 'full': full, 'auto': auto, 'model': self.model,
-                'pmic': read_pmic() is not None}
+                'disk': pair('disk_on', 'disk_off'), 'tuner': pair('tuner_on', 'tuner_off')}
+
+    def settings(self):
+        """Für die Einstellungen: die Werte, dazu was erkannt wurde (Messwerte, Platten, Tuner)."""
+        d = disks()
+        types = {rot for rot, _t in d.values()}
+        return dict(self.values(), pmic=read_pmic() is not None, disk_auto=HDD if True in types or not types else SSD,
+                    tuner_auto=TUNER, disks=len(d), tuners=tuner_counts(self.app.tvh)[0])
 
     def configure(self, req):
-        idle, full = float(req.get('idle') or 0), float(req.get('full') or 0)
-        if idle or full:
-            if not 0 < idle <= full <= 2000:
-                raise ValueError('W')
-            self.app.change(power={'idle': idle, 'full': full})
-        else:
-            self.app.change(power={})  # leer: wieder automatisch
+        """Je Paar: beide leer = Vorbelegung, sonst beide angeben (Platte und Tuner auch 0 W, z. B. Tuner in der
+        FRITZ!Box)."""
+        def num(k):
+            v = req.get(k)
+            return None if v in (None, '') else float(v)
+        out = {}
+        idle, full = num('idle'), num('full')
+        if idle is not None or full is not None:
+            if idle is None or full is None or not 0 < idle <= full <= 2000:
+                raise ValueError(_('srv.power_bad'))
+            out.update(idle=idle, full=full)
+        for a, b in (('disk_on', 'disk_off'), ('tuner_on', 'tuner_off')):
+            on, off = num(a), num(b)
+            if on is None and off is None:
+                continue
+            if on is None or off is None or not 0 <= off <= on <= 200:
+                raise ValueError(_('srv.power_bad'))
+            out.update({a: on, b: off})
+        self.app.change(power=out)
         return self.settings()
 
     def summary(self):
