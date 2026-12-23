@@ -16,8 +16,35 @@ function renderBackup(){
  <p class="muted">${L('bk.json_hint')}</p>
  <div class="bar"><a class="b" style="text-decoration:none" href="/api/export">${L('bk.export')}</a>
  <label>${L('bk.import_file')} <input type="file" id="imf" accept=".json,application/json" onchange="importPreview()"></label></div>
- <div id="imp"></div>`;
- if(IMP)showImport(IMP.result,IMP.done);renderAutoBackup()}
+ <div id="imp"></div>
+ <h3>${L('bk.hts')}</h3>
+ <p class="muted">${L('bk.hts_hint')}</p>
+ <form class="ed" onsubmit="event.preventDefault();htsRead(this)">
+  <label class="wide">${L('bk.hts_file')}<input type="file" name="file" accept=".gz,.tgz,.tar,.zip"></label>
+  <label class="wide">${L('bk.hts_path')}<input name="path" placeholder="${L('bk.hts_path_ph')}"></label>
+  <label class="wide">${L('bk.hts_dir')}<input name="dir" id="htsdir" required></label>
+  <div class="wide" id="htsdirs"></div>
+  <div class="wide bar" style="margin:0"><button class="b">${L('bk.hts_read')}</button><span id="htsst" class="muted"></span></div></form>
+ <div id="htsimp"></div>`;
+ if(IMP)showImport(IMP.result,IMP.done);renderAutoBackup();htsDirs()}
+// Aufnahmen aus einer .hts-Sicherung (hts_import.py): Sicherung einlesen, Videodateien im gewählten Ordner suchen,
+// dann wie beim JSON-Import vergleichen (Vorschau) und anlegen
+async function htsDirs(path){let r;try{r=await api('/api/dirs'+(path?'?path='+encodeURIComponent(path):''))}catch(e){return msg(e.message)}
+ if(!$('#htsdir'))return;$('#htsdir').value=r.path;
+ $('#htsdirs').innerHTML=`<div class="bar" style="margin:0;gap:4px;flex-wrap:wrap">${r.parent!=null?`<button type="button"
+  class="b sec sm" onclick="htsDirs(this.dataset.p)" data-p="${esc(r.parent)}">↑ ..</button>`:''}${r.dirs.slice(0,60).map(d=>
+  `<button type="button" class="b sec sm" data-p="${esc(r.path.replace(/\/$/,'')+'/'+d)}" onclick="htsDirs(this.dataset.p)">📁 ${
+  esc(d)}</button>`).join('')}</div>`}
+async function htsRead(f){const file=f.file.files[0],path=f.path.value.trim(),dir=f.dir.value.trim(),st=$('#htsst');
+ if(!file&&!path)return msg(L('bk.hts_need_source'));st.textContent=L('bk.hts_reading');
+ try{let r;
+  if(file){r=await fetch('/api/hts-read?dir='+encodeURIComponent(dir),{method:'POST',body:file});
+   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);r=j}
+  else r=await api('/api/hts-read-path',{path,dir});
+  st.textContent=L('bk.hts_stats',r.stats);
+  const result=await api('/api/import-preview',{data:r.data});IMP={data:r.data,result,done:false,el:'#htsimp'};
+  $('#imp').innerHTML='';showImport(result,false)}
+ catch(e){st.textContent='';msg(e.message)}}
 // Automatische Sicherung: jede Nacht Komplettsicherung + JSON-Export in einen Ordner, die letzten N behalten
 async function renderAutoBackup(){let j;try{j=await api('/api/jobs')}catch(e){$('#autobk').innerHTML='';return}
  if(cur!='backup'||!$('#autobk'))return;const b=j.autobackup,st=j.state.backup;
@@ -82,11 +109,11 @@ function restoreUpload(force){const f=$('#rs').files[0];if(!f)return msg(L('bk.c
   msg(L('bk.restored',{prev:j.previous})+(j.from?' ('+j.from+')':''),true);load()};
  x.onerror=()=>{pr.textContent='';msg(L('bk.upload_aborted'))};x.send(f)}
 async function importPreview(){const f=$('#imf').files[0];if(!f)return;$('#imp').innerHTML=`<p class="muted">${L('bk.comparing')}</p>`;
- try{const data=JSON.parse(await f.text());const result=await api('/api/import-preview',{data});IMP={data,result,done:false};showImport(result,false)}
+ try{const data=JSON.parse(await f.text());const result=await api('/api/import-preview',{data});IMP={data,result,done:false};$('#htsimp').innerHTML='';showImport(result,false)}
  catch(e){IMP=null;$('#imp').innerHTML='';msg(e.message)}}
 const ACTIONABLE=['new','adjust'];
 function showImport(result,done){
- $('#imp').innerHTML=Object.keys(SECT).map(k=>{const items=result[k]||[],c={};items.forEach(i=>c[i.action]=(c[i.action]||0)+1);
+ $(IMP&&IMP.el||'#imp').innerHTML=Object.keys(SECT).filter(k=>!IMP||!IMP.data||IMP.data[k]).map(k=>{const items=result[k]||[],c={};items.forEach(i=>c[i.action]=(c[i.action]||0)+1);
   const todo=items.filter(i=>i.action!='exists');
   return `<div style="margin:12px 0"><label style="font-weight:600">${done?'':
    `<input type="checkbox" class="ims" value="${k}" ${items.some(i=>ACTIONABLE.includes(i.action))?'checked':
@@ -99,6 +126,6 @@ function showImport(result,done){
 async function importApply(){const sections=[...document.querySelectorAll('.ims:checked')].map(c=>c.value);
  if(!sections.length)return msg(L('common.nothing_selected'));
  if(!confirm(L('bk.apply_confirm',{s:sections.map(s=>SECT[s]).join(', ')})))return;
- $('#imp').insertAdjacentHTML('beforeend',`<p class="muted">${L('bk.applying')}</p>`);
- try{const result=await api('/api/import-apply',{data:IMP.data,sections});IMP={result,done:true};showImport(result,true);
+ $(IMP.el||'#imp').insertAdjacentHTML('beforeend',`<p class="muted">${L('bk.applying')}</p>`);
+ try{const result=await api('/api/import-apply',{data:IMP.data,sections});IMP={data:IMP.data,el:IMP.el,result,done:true};showImport(result,true);
   msg(L('bk.import_done'),true);load()}catch(e){msg(e.message)}}

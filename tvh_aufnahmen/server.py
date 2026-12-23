@@ -3,12 +3,13 @@ import gzip
 import json
 import os
 import re
+import shutil
 import time
 import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cable, i18n, rss, settings_backup
+from . import cable, hts_import, i18n, rss, settings_backup
 from .ads import remaining
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
@@ -80,6 +81,30 @@ def with_job_cpu(st):
     return st
 
 
+def hts_upload(length, body, search_dir):
+    """Hochgeladenes Archiv in eine Temp-Datei (Cache) schreiben, die Aufnahmen daraus lesen, Datei löschen."""
+    if length <= 0:
+        raise ValueError(_('srv.empty_file'))
+    folder = os.path.expanduser('~/.cache/tvh-aufnahmen')
+    os.makedirs(folder, exist_ok=True)
+    if length > shutil.disk_usage(folder).free - 50 * 1024 * 1024:
+        raise ValueError(_('srv.no_space_backup'))
+    tmp = os.path.join(folder, 'hts-upload.tmp')
+    try:
+        with open(tmp, 'wb') as f:
+            left = length
+            while left:
+                chunk = body.read(min(left, 1024 * 1024))
+                if not chunk:
+                    raise ValueError(_('srv.upload_aborted'))
+                f.write(chunk)
+                left -= len(chunk)
+        return hts_import.read(tmp, search_dir)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def make_handler(app):
     def ch_changed(result):
         """Sender oder Senderlisten geändert: Favoriten mit Senderliste neu ermitteln (sofort, nicht erst im Takt)."""
@@ -139,6 +164,7 @@ def make_handler(app):
         '/api/jobs': lambda h, q: app.jobs.settings(),
         '/api/rss-config': lambda h, q: rss.info(app),
         '/api/power-config': lambda h, q: app.power.settings(),
+        '/api/dirs': lambda h, q: hts_import.subdirs(q.get('path') or app.recdir or '/'),
         '/api/reminders': lambda h, q: app.jobs.reminder_list(),
         '/api/status': lambda h, q: with_job_cpu(dict(status(app.tvh, app.recdir), archive=app.archive.stats(),
                                                       events=app.events.alive, jobs=active_jobs(app),
@@ -233,6 +259,8 @@ def make_handler(app):
         '/api/upcoming-enable': lambda h, req: upcoming_enable(app.tvh, req['uuid']),
         '/api/rss-config': lambda h, req: rss.configure(app, req),
         '/api/power-config': lambda h, req: app.power.configure(req),
+        '/api/hts-read-path': lambda h, req: hts_import.read(os.path.abspath(req.get('path') or '/nicht-angegeben'),
+                                                             req.get('dir')),
         '/api/rss-key': lambda h, req: dict(rss.info(app), key=rss.key(app, new=True)),
         '/api/upcoming-bulk-cancel': lambda h, req: upcoming_bulk_cancel(app.tvh, req.get('uuids')),
         '/api/upcoming-bulk-enable': lambda h, req: upcoming_bulk_enable(app.tvh, req.get('uuids')),
@@ -550,6 +578,10 @@ def make_handler(app):
             if url.path == '/api/channel-icon':  # Rohdaten des Bildes
                 q = dict(urllib.parse.parse_qsl(url.query))
                 self.run(lambda: set_icon(app.tvh, q.get('uuid'), length, self.rfile))
+                return
+            if url.path == '/api/hts-read':  # hochgeladene .hts-Sicherung (Archiv), nur Aufnahmen übernehmen
+                q = dict(urllib.parse.parse_qsl(url.query))
+                self.run(lambda: hts_upload(length, self.rfile, q.get('dir')))
                 return
             if url.path == '/api/restore':  # Rohdaten der Sicherung
                 q = dict(urllib.parse.parse_qsl(url.query))

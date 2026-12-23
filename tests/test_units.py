@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, power, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, power, rss, transfer, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -538,6 +538,103 @@ class Temperatur(unittest.TestCase):
             self.put(d, 'hwmon/hwmon2/temp2_label', 'Core 0\n')
             self.put(d, 'hwmon/hwmon2/temp2_input', '43000\n')
             self.assertEqual(cpu_temp(d), 45.0)
+
+
+class HtsImport(unittest.TestCase):
+    """Aufnahmen aus einer .hts-Sicherung (dvr/log): lesen aus Archiv/Ordner, Dateien suchen, Import-Vorschau."""
+    def entries(self, old):
+        u = lambda c: c * 32  # noqa: E731
+        return {
+            u('a'): {'title': {'ger': 'Tatort'}, 'subtitle': {'ger': 'Der Fall'}, 'description': {'ger': 'Krimi.'},
+                     'channel': 'altuuid', 'channelname': 'Das Erste', 'start': 1700000000, 'stop': 1700005400,
+                     'playposition': 12, 'files': [{'filename': old, 'size': 4}]},
+            u('b'): {'title': {'ger': 'Geplant'}, 'start': 1900000000, 'stop': 1900003600},  # ohne Datei
+            u('c'): None}  # kaputt
+
+    def write_sources(self, d, old):
+        import io
+        import zipfile
+        import tarfile as tf
+        ents = self.entries(old)
+        data = {k: (json.dumps(v).encode() if v is not None else b'{kaputt') for k, v in ents.items()}
+        tgz, zp, folder = os.path.join(d, 'b.tar.gz'), os.path.join(d, 'b.zip'), os.path.join(d, 'kopie')
+        with tf.open(tgz, 'w:gz') as tar:
+            for k, v in data.items():
+                ti = tf.TarInfo('.hts/tvheadend/dvr/log/' + k)
+                ti.size = len(v)
+                tar.addfile(ti, io.BytesIO(v))
+            ti = tf.TarInfo('.hts/tvheadend/config')
+            ti.size = 2
+            tar.addfile(ti, io.BytesIO(b'{}'))
+        with zipfile.ZipFile(zp, 'w') as z:
+            for k, v in data.items():
+                z.writestr('tvheadend/dvr/log/' + k, v)
+        for k, v in data.items():
+            os.makedirs(os.path.join(folder, 'dvr', 'log'), exist_ok=True)
+            with open(os.path.join(folder, 'dvr', 'log', k), 'wb') as f:
+                f.write(v)
+        return tgz, zp, folder
+
+    def test_quellen_und_suche(self):
+        with tempfile.TemporaryDirectory() as d:
+            rec = os.path.join(d, 'aufnahmen', 'Tatort')
+            os.makedirs(rec)
+            with open(os.path.join(rec, 'Tatort.ts'), 'wb') as f:
+                f.write(b'1234')
+            for src in self.write_sources(d, '/alt/platte/Tatort/Tatort.ts'):
+                r = hts_import.read(src, os.path.join(d, 'aufnahmen'))
+                self.assertEqual(r['stats'], {'entries': 2, 'found': 1, 'missing': 0, 'no_file': 1})
+                rec0 = r['data']['recordings'][0]
+                self.assertEqual(rec0['filename'], os.path.join(rec, 'Tatort.ts'))
+                self.assertNotIn('channel', rec0)
+                self.assertEqual((rec0['description'], rec0['playposition']), ({'ger': 'Krimi.'}, 12))
+            with self.assertRaises(ValueError):
+                hts_import.read(os.path.join(d, 'aufnahmen'), os.path.join(d, 'aufnahmen'))  # keine dvr/log
+
+    def test_gleicher_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            for sub, data in (('a', b'12'), ('b', b'1234')):
+                os.makedirs(os.path.join(d, sub))
+                with open(os.path.join(d, sub, 'X.ts'), 'wb') as f:
+                    f.write(data)
+            idx = hts_import.file_index(d)
+            self.assertEqual(hts_import.find_file('/weg/X.ts', 4, idx), os.path.join(d, 'b', 'X.ts'))
+            self.assertIsNone(hts_import.find_file('/weg/Y.ts', 4, idx))
+
+    def test_import_vorschau(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'Tatort.ts'), 'wb') as f:
+                f.write(b'1234')
+            data, _st = hts_import.to_export([self.entries('/alt/Tatort.ts')['a' * 32]], d)
+            created = []
+
+            class FakeTvh:
+                def call(self, path, **kw):
+                    if path == 'dvr/entry/create':
+                        created.append(json.loads(kw['conf']))
+                        return {'uuid': 'neu'}
+                    if path == 'channel/grid':
+                        return {'entries': [{'uuid': 'kanal1', 'name': 'Das Erste', 'number': 1}]}
+                    return {'entries': []}
+
+                def entries(self):
+                    return []
+            res = transfer.plan_import(FakeTvh(), d, data)
+            self.assertEqual([i['action'] for i in res['recordings']], ['new'])
+            res = transfer.plan_import(FakeTvh(), d, data, sections=('recordings',), apply=True)
+            self.assertEqual([i['action'] for i in res['recordings']], ['created'])
+            c = created[0]
+            self.assertEqual((c['title'], c['description'], c['files']), ({'ger': 'Tatort'}, {'ger': 'Krimi.'},
+                                                                         [{'filename': os.path.join(d, 'Tatort.ts')}]))
+            self.assertEqual(c.get('channel'), 'kanal1')  # über den Namen, nicht die alte uuid
+
+    def test_ordnerliste(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'B'))
+            os.makedirs(os.path.join(d, 'a'))
+            os.makedirs(os.path.join(d, '.versteckt'))
+            r = hts_import.subdirs(d)
+            self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
 
 
 class WerbungWarteschlange(unittest.TestCase):
