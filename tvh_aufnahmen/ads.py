@@ -19,6 +19,7 @@ import subprocess
 import threading
 import time
 
+from . import idle
 from .i18n import _
 from .tvh import entry_info
 
@@ -153,6 +154,7 @@ class Ads:
         self.proc = None  # (uuid, Popen, Arbeitsordner, Dateiname, auf Wunsch?, Stufe: None/'remux'/'retry')
         self.wanted = []  # auf Wunsch vorgezogene Aufnahmen (übersteht einen Neustart, siehe save_wanted)
         self.current = None  # die gewünschte, die comskip gerade untersucht – bleibt bis zum Ergebnis in wanted.json
+        self.paused = None  # (Grund, seit) – comskip angehalten, weil aufgenommen oder abgespielt wird (idle.py)
         os.makedirs(DIR, exist_ok=True)
         with open(os.path.join(DIR, 'comskip.ini'), 'w') as f:
             f.write(INI)
@@ -215,11 +217,12 @@ class Ads:
             # eingereihten zeigt der Status einzeln (server.active_jobs)
             auto = max(0, (self.pending or 0) - (0 if self.proc[4] else 1))
             out = {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
-                   'pending': self.pending, 'more': auto}
+                   'pending': self.pending, 'more': auto, 'paused': self.paused[0] if self.paused else None}
+            now = self.paused[1] if self.paused else time.time()  # angehalten: Zeit steht
             if self.proc[5] != 'remux':  # die Kopie für den zweiten Versuch (ffmpeg) meldet keinen Fortschritt
                 pct = log_percent(os.path.join(self.proc[2], 'comskip.log'), getattr(self, 'log_at', 0))
                 out['pct'] = pct
-                out['left'] = remaining(time.time() - getattr(self, 'stage_at', time.time()), pct)
+                out['left'] = remaining(now - getattr(self, 'stage_at', now), pct)
             return out
 
     def configure(self, req):
@@ -248,9 +251,36 @@ class Ads:
     def stop(self):
         with self.lock:
             if self.proc:
-                self.proc[1].terminate()
+                self.kill(self.proc[1])
                 self.proc = None
             self.current = None
+
+    def kill(self, p):
+        """Beenden – ein angehaltener Prozess bekommt SIGTERM erst nach dem Fortsetzen."""
+        p.terminate()
+        if self.paused:
+            idle.resume(p.pid)
+            self.paused = None
+
+    def busy(self):
+        return idle.busy(self.app.tvh)
+
+    def hold(self, p):
+        """Läuft comskip: während einer Aufnahme oder Wiedergabe anhalten, im Leerlauf fortsetzen. Die angehaltene
+        Zeit zählt nicht zur Laufzeit (Restzeit im Status)."""
+        reason = self.busy()
+        if reason and not self.paused:
+            idle.pause(p.pid)
+            self.paused = (reason, time.time())
+            print('Werbesuche angehalten (%s)' % reason, flush=True)
+        elif reason:
+            self.paused = (reason, self.paused[1])
+        elif self.paused:
+            idle.resume(p.pid)
+            gap = time.time() - self.paused[1]
+            self.stage_at, self.started = self.stage_at + gap, self.started + gap
+            self.paused = None
+            print('Werbesuche fortgesetzt', flush=True)
 
     def forget(self, uuid):
         """Ergebnis und ausstehende Suche einer Aufnahme verwerfen (die Datei wurde geschnitten)."""
@@ -297,12 +327,13 @@ class Ads:
                 uuid, p, work, fn, wanted, stage = self.proc
                 if p.poll() is None:
                     if not (self.wanted and not wanted):
+                        self.hold(p)
                         return
-                    p.terminate()
+                    self.kill(p)
                     p.wait(timeout=30)
                     self.proc, uuid = None, None
                 else:
-                    self.proc = None
+                    self.proc, self.paused = None, None
             else:
                 uuid = None
         if uuid:
@@ -312,6 +343,8 @@ class Ads:
         events = getattr(self.app, 'events', None)
         pause = IDLE_CHECK_EVENTS if events and events.alive else IDLE_CHECK
         if not self.wanted and self.idle_since and time.time() - self.idle_since < pause:
+            return
+        if self.busy():  # nur im Leerlauf beginnen
             return
         uuid, fn, wanted = self.next()
         if not uuid:

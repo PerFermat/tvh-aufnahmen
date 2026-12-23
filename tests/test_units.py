@@ -1,6 +1,7 @@
 """Unit-Tests der reinen Funktionen (ohne TVHeadend): python3 -m unittest discover -s tests"""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -653,6 +654,47 @@ class WerbungWarteschlange(unittest.TestCase):
                 with open(os.path.join(d, 'wanted.json')) as f:
                     self.assertEqual(json.load(f), ['b'])
             finally:
+                ads.DIR = old_dir
+
+    def test_anhalten_waehrend_aufnahme(self):
+        """Während Aufnahme/Wiedergabe wird comskip angehalten (SIGSTOP) und danach fortgesetzt; neu begonnen wird
+        nur im Leerlauf."""
+        def state(p):
+            with open('/proc/%d/stat' % p.pid) as f:
+                return f.read().rsplit(')', 1)[1].split()[0]
+        with tempfile.TemporaryDirectory() as d:
+            old_dir = ads.DIR
+            ads.DIR = d
+            p = subprocess.Popen(['sleep', '60'])
+            try:
+                class FakeApp:
+                    cfg = {'ads_mode': 'auto'}
+                    tvh = None
+                a = ads.Ads(FakeApp())
+                a.available = lambda: True
+                a.proc = ('u', p, d, os.path.join(d, 'x.ts'), False, None)
+                a.stage_at = a.started = time.time() - 100
+                a.busy = lambda: 'rec'
+                a.step()
+                time.sleep(0.2)
+                self.assertEqual(state(p), 'T')
+                self.assertEqual(a.active()['paused'], 'rec')
+                a.paused = ('rec', a.paused[1] - 50)  # 50 s angehalten
+                a.busy = lambda: None
+                a.step()
+                time.sleep(0.2)
+                self.assertNotEqual(state(p), 'T')
+                self.assertIsNone(a.active()['paused'])
+                self.assertAlmostEqual(time.time() - a.stage_at, 50, delta=2)  # angehaltene Zeit zählt nicht
+                a.busy = lambda: 'play'
+                a.step()
+                a.stop()  # angehalten beenden: muss trotzdem enden
+                self.assertEqual(p.wait(timeout=5), -15)
+                a.next = lambda: self.fail('darf während Wiedergabe nicht beginnen')
+                a.step()
+            finally:
+                if p.poll() is None:
+                    p.kill()
                 ads.DIR = old_dir
 
     def test_geschnittene_nicht_unter_fertigen(self):

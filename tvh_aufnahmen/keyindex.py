@@ -9,7 +9,9 @@ import json
 import os
 import subprocess
 import threading
+import time
 
+from . import idle
 from .ads import probe
 
 DIR = os.path.expanduser('~/.cache/tvh-aufnahmen/ibilder')
@@ -21,14 +23,21 @@ def stamp(fn):
     return [st.st_size, int(st.st_mtime)]
 
 
-def scan(fn):
-    """Alle I-Bild-Zeiten der Datei (nur Paket-Kennzeichen lesen, nichts dekodieren) – mit niedrigster Priorität."""
+IDLE = None  # in cli.py gesetzt: Grund, warum gerade nichts im Hintergrund laufen soll (idle.busy), sonst None
+
+
+def scan(fn, check=None):
+    """Alle I-Bild-Zeiten der Datei (nur Paket-Kennzeichen lesen, nichts dekodieren) – mit niedrigster Priorität.
+    check(): alle paar Sekunden gefragt; ist etwas los, wird ffprobe angehalten, bis wieder Leerlauf ist."""
     base = probe(fn)[2]
     p = subprocess.Popen(['nice', '-n', '19', 'ionice', '-c', '3', 'ffprobe', '-v', 'quiet', '-select_streams', 'v:0',
                           '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', fn],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    keys = set()
+    keys, last = set(), time.time()
     for line in p.stdout:
+        if check and time.time() - last > idle.CHECK:
+            idle.hold(p, check)
+            last = time.time()
         a, _, flags = line.partition(',')
         if 'K' in flags and a not in ('', 'N/A'):
             keys.add(round(float(a) - base, 3))
@@ -75,7 +84,7 @@ class KeyIndex:
     def build(self, fn):
         """Verzeichnis anlegen (blockiert, je nach Größe ½–2 Minuten)."""
         st = stamp(fn)
-        keys = scan(fn)
+        keys = scan(fn, IDLE)
         if not keys or stamp(fn) != st:  # leer oder Datei hat sich währenddessen geändert (läuft noch)
             return None
         os.makedirs(self.folder, exist_ok=True)
@@ -108,6 +117,8 @@ class KeyIndex:
                     self.busy.add(fn)
             if not fn:
                 continue
+            while IDLE and IDLE():  # erst im Leerlauf beginnen
+                time.sleep(idle.CHECK)
             try:
                 if os.path.isfile(fn) and self.load(fn) is None:
                     self.build(fn)

@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 
-from . import keyindex
+from . import idle, keyindex
 from .ads import probe
 from .files import file_exists
 from .i18n import _
@@ -153,15 +153,7 @@ class Cutter:
         ads = getattr(self.app, 'ads', None)
         if ads and ads.proc:
             return 'ads'
-        try:
-            if running_recordings(self.app.tvh):
-                return 'rec'
-            subs = self.app.tvh.call('status/subscriptions').get('entries', [])
-        except OSError:
-            return 'tvh'
-        if any(s.get('title') not in ('epggrab', 'scan') for s in subs):
-            return 'stream'
-        return None
+        return idle.busy(self.app.tvh)
 
     # ---------- Takt (jede Minute aus jobs.py) ----------
     def step(self):

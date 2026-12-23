@@ -67,7 +67,7 @@ async function renderStatus(){let s;try{s=await api('/api/status')}catch(e){$('#
   x.service)}</b><br><span class="muted">${esc(x.state)}${x.client?' · '+esc(x.client):''} · ${L('st.since',{d:hm(
   x.start)})}${x.errors?' · '+L('st.errors_n',{n:x.errors}):''}</span></td></tr>`).join('')}
  ${(s.jobs||[]).map(j=>`<tr><td><span class="tag idle">${j.wait?'⏳ ':''}${L('st.job_'+j.kind)}</span></td><td><b>${esc(j.title)}</b><br><span
-  class="muted">${[j.wait?L('st.job_waiting'):'',j.since?L('st.since',{d:hm(j.since)})+' ('+dur(Date.now()/1000-j.since)+')':'',j.pct!=null?j.pct+' %':'',
+  class="muted">${[j.wait?L('st.job_waiting'):'',j.paused?'<b>'+L('st.job_paused',{r:L('st.paused_'+j.paused)})+'</b>':'',j.since?L('st.since',{d:hm(j.since)})+' ('+dur(Date.now()/1000-j.since)+')':'',j.pct!=null?j.pct+' %':'',
   j.left!=null?L('st.job_left',{d:dur(j.left)}):'',j.cpu!=null?L('st.job_cpu',{p:pct1(j.cpu)}):'',
   j.kind=='ads'&&(j.more??j.pending-1)>0?L('st.job_ads_more',{n:j.more??j.pending-1}):''].filter(Boolean).join(' · ')}</span></td></tr>`).join('')}</table>`:
   `<p class="muted">${L('st.nothing')}</p>`}`;
