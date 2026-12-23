@@ -139,6 +139,7 @@
   "hts.reading": "Lese …",
   "hts.loaded": "{n} Einträge geladen ({src})",
   "hts.none": "In der Sicherung wurden keine Aufnahmen gefunden.",
+  "hts.no_match": "{n} Einträge geladen, aber keiner passt zu einer nicht eingetragenen Datei (verglichen wird der Dateiname).",
   "hts.meta_title": "Aus einer TVHeadend-Sicherung übernehmen",
   "hts.meta_hint": "Sucht in einer Kopie des TVHeadend-Ordners den Eintrag zu dieser Datei und füllt Titel, Untertitel und Beschreibung aus – übernommen wird erst mit „Speichern“.",
   "hts.fill": "Aus geladener Sicherung ausfüllen",

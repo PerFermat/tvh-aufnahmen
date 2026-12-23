@@ -13,7 +13,9 @@ import zipfile
 
 from .i18n import _
 
-ENTRY_RE = re.compile(r'(?:^|/)dvr/log/[0-9a-f]{32}$')
+# Einträge heißen wie ihre uuid – meist unter dvr/log/, aber auch einzeln kopiert. Andere Dateien mit uuid-Namen
+# (Sender, Tuner …) fallen später heraus: ohne „files“ und Titel ist es keine Aufnahme (slim)
+ENTRY_RE = re.compile(r'(?:^|/)[0-9a-f]{32}$')
 MAX_SIZE = 1 << 20      # Byte je Eintrag höchstens
 MAX_ENTRIES = 50000
 
@@ -34,7 +36,7 @@ def read_entries(path):
         if len(out) >= MAX_ENTRIES:
             return
         d = _load(data)
-        if d is not None:
+        if d is not None and ('files' in d or 'title' in d):  # Sender, Dienste … mit uuid-Namen nicht mitzählen
             out.append(d)
 
     if os.path.isdir(path):

@@ -139,6 +139,7 @@
   "hts.reading": "Reading …",
   "hts.loaded": "{n} entries loaded ({src})",
   "hts.none": "No recordings found in the backup.",
+  "hts.no_match": "{n} entries loaded, but none matches an unregistered file (the file name is compared).",
   "hts.meta_title": "Take over from a Tvheadend backup",
   "hts.meta_hint": "Looks up the entry for this file in a copy of the Tvheadend folder and fills in title, subtitle and description – nothing is changed before “Save”.",
   "hts.fill": "Fill in from loaded backup",

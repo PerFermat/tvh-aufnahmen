@@ -56,7 +56,7 @@ async function unkDelete(idx){const sel=(idx||[...document.querySelectorAll('.cu
 // Einmal laden (Ordner im Browser, Archiv hochladen oder Pfad auf dem Server), dann je Datei über den Namen zuordnen –
 // für „Nicht eingetragene Dateien“ (ctx 'unk') und den Reiter „Metadaten“ (ctx = uuid der Aufnahme)
 let HTSB=null;  // {entries:[{name,size,title,subtitle,description,channelname,start,stop,…}], src}
-const HTSRX=/(^|\/)dvr\/log\/[0-9a-f]{32}$/;
+const HTSRX=/(^|\/)[0-9a-f]{32}$/;  // wie hts_import.ENTRY_RE: Dateiname = uuid, ob unter dvr/log oder einzeln
 function htsMatch(path,size){if(!HTSB)return null;const n=(path||'').split('/').pop(),c=HTSB.entries.filter(e=>e.name==n);
  return c.length>1&&size?(c.find(e=>e.size==size)||c[0]):c[0]||null}
 function htsSourceHtml(ctx){return `<div class="ed htsb">
@@ -79,8 +79,13 @@ async function htsArchive(inp,ctx){const f=inp.files[0];if(!f)return;$('#htsinfo
   htsLoaded(j,f.name,ctx)}catch(e){$('#htsinfo-'+ctx).textContent='';msg(e.message)}}
 async function htsPath(ctx){const p=$('#htspath-'+ctx).value.trim();if(!p)return;$('#htsinfo-'+ctx).textContent=L('hts.reading');
  try{htsLoaded(await api('/api/hts-read-path',{path:p}),p,ctx)}catch(e){$('#htsinfo-'+ctx).textContent='';msg(e.message)}}
+// Geladen: in „Nicht eingetragene Dateien“ gleich die Formulare der gefundenen Dateien ausgefüllt öffnen – so sieht
+// man vor dem Eintragen, was übernommen wird
 function htsLoaded(r,src,ctx){if(!r.entries.length){$('#htsinfo-'+ctx).textContent='';return msg(L('hts.none'))}
- HTSB={entries:r.entries,src:src||''};if(ctx=='unk'){if(cur=='unknown')renderUnknown();return}htsFillMeta(ctx)}
+ HTSB={entries:r.entries,src:src||''};if(ctx!='unk')return htsFillMeta(ctx);if(cur!='unknown')return;renderUnknown();
+ const hit=S.unknown.map((u,i)=>htsMatch(u.path,u.size)?i:-1).filter(i=>i>=0);
+ hit.slice(0,20).forEach(i=>edit(i));
+ msg(hit.length?L('hts.found',{n:hit.length,m:S.unknown.length}):L('hts.no_match',{n:r.entries.length}),!!hit.length)}
 // Reiter „Metadaten“: Titel, Untertitel und Beschreibung aus der Sicherung in das Formular – gespeichert wird mit „Speichern“
 function htsFillMeta(u){const r=R(u),m=htsMatch(r.rel,r.size),f=$('#rt-meta form');
  if($('#htsinfo-'+u))$('#htsinfo-'+u).textContent=L('hts.loaded',{n:HTSB.entries.length,src:HTSB.src});

@@ -586,7 +586,14 @@ class HtsImport(unittest.TestCase):
                 self.assertEqual((e['channelname'], e['playposition']), ('Das Erste', 12))
             os.makedirs(os.path.join(d, 'leer'))
             with self.assertRaises(ValueError):
-                hts_import.load(os.path.join(d, 'leer'))  # keine dvr/log
+                hts_import.load(os.path.join(d, 'leer'))  # keine Einträge
+            einzeln = os.path.join(d, 'einzeln')  # nur die Eintragsdatei, nicht unter dvr/log
+            os.makedirs(einzeln)
+            with open(os.path.join(einzeln, 'a' * 32), 'w') as f:
+                json.dump(self.entries('/x/Tatort.ts')['a' * 32], f)
+            with open(os.path.join(einzeln, 'b' * 32), 'w') as f:
+                json.dump({'name': 'Das Erste', 'number': 1}, f)  # z. B. ein Sender – keine Aufnahme
+            self.assertEqual([e['title'] for e in hts_import.load(einzeln)['entries']], ['Tatort'])
 
     def test_import_mit_sicherungsdaten(self):
         from tvh_aufnahmen import recordings
