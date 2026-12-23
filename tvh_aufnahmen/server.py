@@ -81,7 +81,7 @@ def with_job_cpu(st):
     return st
 
 
-def hts_upload(length, body, search_dir):
+def hts_upload(length, body):
     """Hochgeladenes Archiv in eine Temp-Datei (Cache) schreiben, die Aufnahmen daraus lesen, Datei löschen."""
     if length <= 0:
         raise ValueError(_('srv.empty_file'))
@@ -99,7 +99,7 @@ def hts_upload(length, body, search_dir):
                     raise ValueError(_('srv.upload_aborted'))
                 f.write(chunk)
                 left -= len(chunk)
-        return hts_import.read(tmp, search_dir)
+        return hts_import.load(tmp)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -259,8 +259,7 @@ def make_handler(app):
         '/api/upcoming-enable': lambda h, req: upcoming_enable(app.tvh, req['uuid']),
         '/api/rss-config': lambda h, req: rss.configure(app, req),
         '/api/power-config': lambda h, req: app.power.configure(req),
-        '/api/hts-read-path': lambda h, req: hts_import.read(os.path.abspath(req.get('path') or '/nicht-angegeben'),
-                                                             req.get('dir')),
+        '/api/hts-read-path': lambda h, req: hts_import.load(os.path.abspath(req.get('path') or '/nicht-angegeben')),
         '/api/rss-key': lambda h, req: dict(rss.info(app), key=rss.key(app, new=True)),
         '/api/upcoming-bulk-cancel': lambda h, req: upcoming_bulk_cancel(app.tvh, req.get('uuids')),
         '/api/upcoming-bulk-enable': lambda h, req: upcoming_bulk_enable(app.tvh, req.get('uuids')),
@@ -580,8 +579,7 @@ def make_handler(app):
                 self.run(lambda: set_icon(app.tvh, q.get('uuid'), length, self.rfile))
                 return
             if url.path == '/api/hts-read':  # hochgeladene .hts-Sicherung (Archiv), nur Aufnahmen übernehmen
-                q = dict(urllib.parse.parse_qsl(url.query))
-                self.run(lambda: hts_upload(length, self.rfile, q.get('dir')))
+                self.run(lambda: hts_upload(length, self.rfile))
                 return
             if url.path == '/api/restore':  # Rohdaten der Sicherung
                 q = dict(urllib.parse.parse_qsl(url.query))

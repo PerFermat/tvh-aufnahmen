@@ -10,7 +10,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, power, rss, transfer, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, power, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -575,58 +575,38 @@ class HtsImport(unittest.TestCase):
                 f.write(v)
         return tgz, zp, folder
 
-    def test_quellen_und_suche(self):
+    def test_quellen(self):
         with tempfile.TemporaryDirectory() as d:
-            rec = os.path.join(d, 'aufnahmen', 'Tatort')
-            os.makedirs(rec)
-            with open(os.path.join(rec, 'Tatort.ts'), 'wb') as f:
-                f.write(b'1234')
             for src in self.write_sources(d, '/alt/platte/Tatort/Tatort.ts'):
-                r = hts_import.read(src, os.path.join(d, 'aufnahmen'))
-                self.assertEqual(r['stats'], {'entries': 2, 'found': 1, 'missing': 0, 'no_file': 1})
-                rec0 = r['data']['recordings'][0]
-                self.assertEqual(rec0['filename'], os.path.join(rec, 'Tatort.ts'))
-                self.assertNotIn('channel', rec0)
-                self.assertEqual((rec0['description'], rec0['playposition']), ({'ger': 'Krimi.'}, 12))
+                r = hts_import.load(src)
+                self.assertEqual((r['total'], len(r['entries'])), (2, 1))  # kaputt übersprungen, geplant ohne Datei
+                e = r['entries'][0]
+                self.assertEqual((e['name'], e['size'], e['title'], e['subtitle'], e['description']),
+                                 ('Tatort.ts', 4, 'Tatort', 'Der Fall', 'Krimi.'))
+                self.assertEqual((e['channelname'], e['playposition']), ('Das Erste', 12))
+            os.makedirs(os.path.join(d, 'leer'))
             with self.assertRaises(ValueError):
-                hts_import.read(os.path.join(d, 'aufnahmen'), os.path.join(d, 'aufnahmen'))  # keine dvr/log
+                hts_import.load(os.path.join(d, 'leer'))  # keine dvr/log
 
-    def test_gleicher_name(self):
+    def test_import_mit_sicherungsdaten(self):
+        from tvh_aufnahmen import recordings
         with tempfile.TemporaryDirectory() as d:
-            for sub, data in (('a', b'12'), ('b', b'1234')):
-                os.makedirs(os.path.join(d, sub))
-                with open(os.path.join(d, sub, 'X.ts'), 'wb') as f:
-                    f.write(data)
-            idx = hts_import.file_index(d)
-            self.assertEqual(hts_import.find_file('/weg/X.ts', 4, idx), os.path.join(d, 'b', 'X.ts'))
-            self.assertIsNone(hts_import.find_file('/weg/Y.ts', 4, idx))
-
-    def test_import_vorschau(self):
-        with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, 'Tatort.ts'), 'wb') as f:
+            fn = os.path.join(d, 'Tatort.ts')
+            with open(fn, 'wb') as f:
                 f.write(b'1234')
-            data, _st = hts_import.to_export([self.entries('/alt/Tatort.ts')['a' * 32]], d)
             created = []
 
             class FakeTvh:
                 def call(self, path, **kw):
-                    if path == 'dvr/entry/create':
-                        created.append(json.loads(kw['conf']))
-                        return {'uuid': 'neu'}
-                    if path == 'channel/grid':
-                        return {'entries': [{'uuid': 'kanal1', 'name': 'Das Erste', 'number': 1}]}
-                    return {'entries': []}
-
-                def entries(self):
-                    return []
-            res = transfer.plan_import(FakeTvh(), d, data)
-            self.assertEqual([i['action'] for i in res['recordings']], ['new'])
-            res = transfer.plan_import(FakeTvh(), d, data, sections=('recordings',), apply=True)
-            self.assertEqual([i['action'] for i in res['recordings']], ['created'])
+                    created.append(json.loads(kw['conf']))
+                    return {'uuid': 'neu'}
+            recordings.do_import(FakeTvh(), d, 'ger', {'path': fn, 'title': 'Tatort', 'description': 'Krimi.',
+                                                       'start': 1700000000, 'stop': 1700005400, 'channelname': 'Das Erste',
+                                                       'start_extra': 2, 'stop_extra': 10, 'playposition': 12,
+                                                       'playcount': 'x'})
             c = created[0]
-            self.assertEqual((c['title'], c['description'], c['files']), ({'ger': 'Tatort'}, {'ger': 'Krimi.'},
-                                                                         [{'filename': os.path.join(d, 'Tatort.ts')}]))
-            self.assertEqual(c.get('channel'), 'kanal1')  # über den Namen, nicht die alte uuid
+            self.assertEqual((c['start_extra'], c['stop_extra'], c['playposition']), (2, 10, 12))
+            self.assertNotIn('playcount', c)  # nur ganze Zahlen
 
     def test_ordnerliste(self):
         with tempfile.TemporaryDirectory() as d:

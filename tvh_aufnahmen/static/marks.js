@@ -72,7 +72,9 @@ function recMetaHtml(u){const r=R(u);return `<form class="ed" onsubmit="event.pr
  <label class="wide">${L('common.description')}<textarea name="description" rows="8">${esc(r.description)}</textarea></label>
  <div class="wide muted">${L('common.file')}: ${esc(r.rel)}</div>
  <div class="wide bar" style="margin:0"><button class="b">${L('common.save')}</button>
-  <button type="button" class="b bad" style="margin-left:auto" onclick="removeRec(['${u}'])">${L('rec.delete')}</button></div></form>`}
+  <button type="button" class="b bad" style="margin-left:auto" onclick="removeRec(['${u}'])">${L('rec.delete')}</button></div></form>
+ <details class="htsbox" style="margin-top:12px"><summary>📂 ${L('hts.meta_title')}</summary><p class="muted small">${L('hts.meta_hint')}</p>
+  ${HTSB?`<button type="button" class="b sec" onclick="htsFillMeta('${u}')">${L('hts.fill')}</button>`:''}${htsSourceHtml(u)}</details>`}
 // Reiter „Datei ersetzen“: nach den (auch noch ungespeicherten) Marken schneiden – im Hintergrund oder sofort –
 // oder eine andere Videodatei hochladen
 function recFileHtml(u){const e=mkEff(),has=e.ads.length||e.start!=null||e.end!=null,st=cutState(u);

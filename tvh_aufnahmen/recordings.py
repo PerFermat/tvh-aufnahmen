@@ -19,6 +19,9 @@ def create_entry(tvh, conf):
     return tvh.call('dvr/entry/create', conf=json.dumps(conf)).get('uuid')
 
 
+IMPORT_EXTRA = ('start_extra', 'stop_extra', 'playcount', 'playposition')
+
+
 def do_import(tvh, recdir, lang, req):
     path = req['path']
     real = os.path.realpath(path)
@@ -42,6 +45,9 @@ def do_import(tvh, recdir, lang, req):
     if req.get('channel'):
         conf['channel'] = req['channel']
     conf['channelname'] = (req.get('channelname') or '').strip()
+    for key in IMPORT_EXTRA:  # aus einer Sicherung (hts_import): Vor-/Nachlauf und Angesehen-Stand
+        if isinstance(req.get(key), int) and req[key] >= 0:
+            conf[key] = req[key]
     uuid = create_entry(tvh, conf)
     if not uuid:
         raise ValueError(_('srv.entry_not_created', f=os.path.basename(path)))
