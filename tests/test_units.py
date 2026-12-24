@@ -747,8 +747,12 @@ class Wiederholung(unittest.TestCase):
         def read(fn, start, dur, fps, keys_only):
             k = int(round((start - 100) * 10)) if fn == 'o' else int(round((start - 500 - 0.7) * 10))
             return [bild[x] if 0 <= x < len(bild) else None for x in range(k, k + int(dur * 10))]
-        self.assertAlmostEqual(repeats.refine('o', 104.0, 504.0, lambda fn, s, d, f, k: read(
-            'o' if s < 300 else 'w', s, d, f, k)), 504.7)
+        e, cost = repeats.refine('o', 104.0, 504.0, lambda fn, s, d, f, k: read('o' if s < 300 else 'w', s, d, f, k))
+        self.assertAlmostEqual(e, 504.7)
+        self.assertLess(cost, 0.01)
+        fremd = self.bilder(80, 8)  # an der zweiten Stelle etwas ganz anderes
+        _, cost = repeats.refine('o', 104.0, 504.0, lambda fn, s, d, f, k: read('o', s, d, f, k) if s < 300 else fremd[:60])
+        self.assertGreater(cost, repeats.FINE_MAD)
 
     def test_einfarbig_zaehlt_nicht(self):
         self.assertIsNone(repeats.fingerprint(bytes([16]) * (repeats.W * repeats.H)))

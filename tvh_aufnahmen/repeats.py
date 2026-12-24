@@ -33,6 +33,7 @@ MIN_BLOCK = 60   # kürzere Blöcke sind meist keine Werbepause
 FINE_FPS = 10    # Feinabstimmung der Schnittstelle: Bilder je Sekunde (alle dekodiert)
 FINE_WIN = 6     # … so viele Sekunden um beide Stellen
 FINE_MAX = 2     # … höchstens so viele Sekunden verschieben
+FINE_MAD = 0.35  # … danach müssen beide Stellen so ähnlich sein, sonst bleibt der Block, wie er ist
 
 
 def fingerprint(px):
@@ -108,12 +109,13 @@ def diff(x, y):
 def refine(fn, s, e, read=frames):
     """Feinabstimmung: Die Suche liest nur I-Bilder, die Stellen s (Original) und e (Wiederholung) können darum um
     bis zu ~1 s versetzt sein. Hier je FINE_WIN s um beide Stellen mit FINE_FPS Bildern je Sekunde vollständig
-    dekodieren und e so verschieben, dass an beiden Stellen dasselbe Bild steht."""
+    dekodieren und e so verschieben, dass an beiden Stellen dasselbe Bild steht. → (e, Abweichung) – die
+    Abweichung ist None, wenn sich nichts vergleichen ließ."""
     w = FINE_WIN / 2
     a = read(fn, s - w, FINE_WIN, FINE_FPS, False)
     b = read(fn, e - w, FINE_WIN, FINE_FPS, False)
     if len(a) < FINE_FPS * 2 or len(b) < FINE_FPS * 2:
-        return e
+        return e, None
     best, shift = None, 0
     for d in range(-FINE_MAX * FINE_FPS, FINE_MAX * FINE_FPS + 1):
         pairs = [(a[k], b[k + d]) for k in range(len(a)) if 0 <= k + d < len(b)]
@@ -122,7 +124,7 @@ def refine(fn, s, e, read=frames):
         cost = sum(diff(x, y) for x, y in pairs) / len(pairs)
         if best is None or cost < best:
             best, shift = cost, d
-    return round(e + shift / FINE_FPS, 2)
+    return round(e + shift / FINE_FPS, 2), best
 
 
 def check(fn, a, b, read=frames):
@@ -136,7 +138,10 @@ def check(fn, a, b, read=frames):
         return None
     im, jm = pairs[len(pairs) // 2]  # das mittlere gleiche Paar
     start = round(bs + jm / FPS, 2)
-    return {'start': start, 'end': refine(fn, start, b + im / FPS, read), 'len': k / FPS,
+    end, cost = refine(fn, start, b + im / FPS, read)
+    if cost is not None and cost > FINE_MAD:  # an den Schnittstellen nicht dasselbe Bild: lieber nichts ändern
+        return None
+    return {'start': start, 'end': end, 'len': k / FPS,
             'src': round(bs + j / FPS, 2), 'at': round(b + i / FPS, 2)}
 
 
