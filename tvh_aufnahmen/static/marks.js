@@ -29,7 +29,7 @@ const mkStep=s=>s>=60?s/60+' min':s+' s';
 async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
-  open:null,sel:null,detected:d.detected||[],pad:d.padding||{},saved:JSON.stringify(m)};
+  open:null,sel:null,detected:d.detected||[],repeats:d.repeats||[],pad:d.padding||{},saved:JSON.stringify(m)};
  MKIMG={busy:false,shown:null};
  dialog(`<h2 style="margin:0 90px 4px 0">${L('ed.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div>
@@ -62,7 +62,7 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
  mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
 // Blöcke, die repeats.py verlängert hat: nach der Werbung wiederholte der Sender, was davor lief
-function mkRepeatNote(u){const r=(adOf(u)||{}).repeats||[];if(!r.length)return '';
+function mkRepeatNote(u){const r=MK.repeats||[];if(!r.length)return '';
  return ` <span class="muted small" title="${L('ads.repeat_tip')}">↻ ${L('ads.repeat_note',{list:r.map(x=>hms(x.from)+' → '+hms(x.end)+' (+'+
   Math.round(x.end-x.from)+' s)').join(', ')})}</span>`}
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';

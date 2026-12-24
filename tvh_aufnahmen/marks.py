@@ -338,7 +338,8 @@ def marks_info(app, uuid):
     r = app.ads.results.get(uuid) if getattr(app, 'ads', None) else None
     duration = round(probe(e['filename'])[0], 2)
     return {'marks': app.marks.get(uuid), 'duration': duration,
-            'detected': app.ads.blocks(r) if r else [], 'padding': padding_marks(e, duration)}
+            'detected': app.ads.blocks(r) if r else [], 'repeats': (r or {}).get('repeats') or [],
+            'padding': padding_marks(e, duration)}
 
 
 def download_names(app, uuid):
