@@ -477,6 +477,7 @@ class Cutter:
                 p['stop'].set()
             os.makedirs(self.prep_dir(pl['fn']), exist_ok=True)
             p = self.prep[uuid] = {'key': key, 'state': 'running', 'done': 0, 'expect': pl['expect'],
+                                   'auto': not self.app.marks.get(uuid),
                                    'path': os.path.join(self.prep_dir(pl['fn']), uuid + '.ts'), 'at': time.time(),
                                    'stop': threading.Event(), 'plan': pl}
         threading.Thread(target=self.prep_work, args=(uuid, p), daemon=True).start()
@@ -500,18 +501,20 @@ class Cutter:
                 if p['state'] == 'running' else 100, 'size': size, 'error': p.get('error')}
 
     def prepared(self, uuid):
-        """Pfad der fertigen geschnittenen Fassung, wenn sie zu den aktuellen Marken passt – sonst None."""
+        """Pfad der fertigen geschnittenen Fassung, wenn sie zu den aktuellen Marken passt – sonst None. Ohne
+        gespeicherte Marken gilt eine nach der erkannten Werbung erzeugte Fassung (auto_marks)."""
         p = self.prep.get(uuid)
         m = self.app.marks.get(uuid)
-        if (p and m and p['state'] == 'ready' and p['key'] == json.dumps(m, sort_keys=True)
-                and os.path.isfile(p['path'])):
+        ok = p['key'] == json.dumps(m, sort_keys=True) if p and m else bool(p and p.get('auto'))
+        if ok and p['state'] == 'ready' and os.path.isfile(p['path']):
             p['at'] = time.time()  # wer sie gerade lädt, soll sie behalten
             return p['path']
         return None
 
     def apply(self, uuid, keep):
-        """Original sofort durch die vorbereitete Fassung ersetzen."""
-        path = self.prepared(uuid)
+        """Original sofort durch die vorbereitete Fassung ersetzen – nur mit eigenen Marken, nie nach der
+        ungeprüften automatischen Erkennung."""
+        path = self.prepared(uuid) if self.app.marks.get(uuid) else None
         if not path:
             raise ValueError(_('srv.cut_not_prepared'))
         p = self.prep.pop(uuid)

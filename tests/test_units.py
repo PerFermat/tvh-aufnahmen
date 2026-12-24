@@ -664,6 +664,30 @@ class DownloadOhneWerbung(unittest.TestCase):
             marks.rec_file, marks.probe, marks.suggest_keys = old
 
 
+class DownloadAutomatischVorbereitet(unittest.TestCase):
+    def test_prepared_ohne_eigene_marken(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'u.ts')
+            open(path, 'w').close()
+            saved = {}
+
+            class FakeMarks:
+                @staticmethod
+                def get(uuid):
+                    return saved.get(uuid)
+
+            class FakeApp:
+                marks = FakeMarks()
+            c = cutter.Cutter.__new__(cutter.Cutter)
+            c.app = FakeApp()
+            c.prep = {'u': {'key': '{}', 'state': 'ready', 'path': path, 'auto': True, 'at': 0}}
+            self.assertEqual(c.prepared('u'), path)  # automatisch erzeugt, keine eigenen Marken
+            with self.assertRaises(ValueError):
+                c.apply('u', False)  # Original ersetzen nur mit eigenen Marken
+            saved['u'] = {'ads': [[1, 2]]}
+            self.assertIsNone(c.prepared('u'))  # inzwischen eigene Marken: passt nicht mehr
+
+
 class Wiederholung(unittest.TestCase):
     """repeats.py: nach der Werbung Wiederholtes finden und den Block bis dorthin verlängern."""
 
