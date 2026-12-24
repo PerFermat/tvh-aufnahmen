@@ -268,7 +268,10 @@ async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor
  if(done===undefined)done=recSeen(r,t);
  if(!done&&Math.abs(t-PLAST.saved)<5&&PLAST.uuid==uuid)return;PLAST.saved=t;
  try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
-async function playRec(uuid,from){await qualities();const r=R(uuid),dur=recDur(r);
+async function playRec(uuid,from){await qualities();
+ // Werbeblöcke und Marken frisch holen (sonst nur geladen, wenn die Aufnahmeliste offen war – oder veraltet)
+ if(from===undefined||typeof ADS=='undefined'||!ADS)await Promise.all([loadAds(),loadMarks()]);
+ const r=R(uuid),dur=recDur(r);
  const resume=from===undefined&&r.pos>30&&!watched(r)?r.pos:0;POFF=from??resume;
  const mk=recMarks(uuid)||recPad(r);if(mk.start&&store('adskip')!='off'&&!resume&&!from)POFF=mk.start;  // ab dem Beginn der Sendung
  if(!($('#dlg').open&&$('#pseek')&&$('#pseek').dataset.uuid==uuid)){playerDialog(r.title,(r.subtitle?r.subtitle.split(
