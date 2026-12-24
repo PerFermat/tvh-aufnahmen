@@ -635,7 +635,9 @@ class Wiederholung(unittest.TestCase):
         return [repeats.fingerprint(bytes(rnd.randrange(256) for _ in range(repeats.W * repeats.H))) for _ in range(n)]
 
     def leser(self, before, after):
-        def read(fn, start, dur):
+        def read(fn, start, dur, fps=repeats.FPS, keys_only=True):
+            if not keys_only:
+                return []  # Feinabstimmung: ohne Bilder bleibt die Stelle
             return before if dur != repeats.AFTER else after
         return read
 
@@ -698,6 +700,16 @@ class Wiederholung(unittest.TestCase):
                 self.assertEqual((r['ads'], r['repeats'][0]['end']), ([[100.0, 430.0]], 430.0))
             finally:
                 ads.DIR = old_dir
+
+    def test_feinabstimmung(self):
+        """Die Wiederholung liegt 0,7 s später als die grobe Suche meint: refine gleicht das aus."""
+        bild = self.bilder(80, 7)  # 8 s mit 10 Bildern je Sekunde
+
+        def read(fn, start, dur, fps, keys_only):
+            k = int(round((start - 100) * 10)) if fn == 'o' else int(round((start - 500 - 0.7) * 10))
+            return [bild[x] if 0 <= x < len(bild) else None for x in range(k, k + int(dur * 10))]
+        self.assertAlmostEqual(repeats.refine('o', 104.0, 504.0, lambda fn, s, d, f, k: read(
+            'o' if s < 300 else 'w', s, d, f, k)), 504.7)
 
     def test_einfarbig_zaehlt_nicht(self):
         self.assertIsNone(repeats.fingerprint(bytes([16]) * (repeats.W * repeats.H)))

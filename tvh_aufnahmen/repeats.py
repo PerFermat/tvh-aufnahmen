@@ -30,6 +30,9 @@ MIN_SHARE = 0.7  # Anteil gleicher Bilder in der Wiederholung
 GAP = 6          # so viele ungleiche Bilder hintereinander (3 s) beenden die Wiederholung
 SKIP_START = 120  # Blöcke in den ersten … s immer auslassen (davor läuft noch die vorige Sendung)
 MIN_BLOCK = 60   # kürzere Blöcke sind meist keine Werbepause
+FINE_FPS = 10    # Feinabstimmung der Schnittstelle: Bilder je Sekunde (alle dekodiert)
+FINE_WIN = 6     # … so viele Sekunden um beide Stellen
+FINE_MAX = 2     # … höchstens so viele Sekunden verschieben
 
 
 def fingerprint(px):
@@ -45,10 +48,11 @@ def fingerprint(px):
     return h, [(p - m) / sd for p in px]
 
 
-def frames(fn, start, dur):
-    cmd = ['ffmpeg', '-v', 'quiet', '-nostdin', '-skip_frame', 'nokey', '-ss', '%.2f' % max(0, start),
+def frames(fn, start, dur, fps=FPS, keys_only=True):
+    cmd = ['ffmpeg', '-v', 'quiet', '-nostdin'] + (['-skip_frame', 'nokey'] if keys_only else []) + [
+           '-ss', '%.2f' % max(0, start),
            '-t', '%.2f' % dur, '-i', fn, '-an', '-sn', '-vf', 'fps=%g,crop=iw*%g:ih*%g:iw*%g:ih*%g,scale=%d:%d:flags=area,format=gray' % (
-               (FPS,) + CROP + (W, H)),
+               (fps,) + CROP + (W, H)),
            '-f', 'rawvideo', '-']
     raw = subprocess.run(cmd, capture_output=True, timeout=900).stdout
     n = W * H
@@ -95,6 +99,32 @@ def best_run(before, after, start_max=START_MAX * FPS):
     return best
 
 
+def diff(x, y):
+    if x is None or y is None:
+        return 2.0
+    return sum(abs(p - q) for p, q in zip(x[1], y[1])) / len(x[1])
+
+
+def refine(fn, s, e, read=frames):
+    """Feinabstimmung: Die Suche liest nur I-Bilder, die Stellen s (Original) und e (Wiederholung) können darum um
+    bis zu ~1 s versetzt sein. Hier je FINE_WIN s um beide Stellen mit FINE_FPS Bildern je Sekunde vollständig
+    dekodieren und e so verschieben, dass an beiden Stellen dasselbe Bild steht."""
+    w = FINE_WIN / 2
+    a = read(fn, s - w, FINE_WIN, FINE_FPS, False)
+    b = read(fn, e - w, FINE_WIN, FINE_FPS, False)
+    if len(a) < FINE_FPS * 2 or len(b) < FINE_FPS * 2:
+        return e
+    best, shift = None, 0
+    for d in range(-FINE_MAX * FINE_FPS, FINE_MAX * FINE_FPS + 1):
+        pairs = [(a[k], b[k + d]) for k in range(len(a)) if 0 <= k + d < len(b)]
+        if len(pairs) < FINE_FPS * 2:
+            continue
+        cost = sum(diff(x, y) for x, y in pairs) / len(pairs)
+        if best is None or cost < best:
+            best, shift = cost, d
+    return round(e + shift / FINE_FPS, 2)
+
+
 def check(fn, a, b, read=frames):
     """Wird nach dem Block a–b etwas von davor wiederholt? Dann wird in der Mitte der Doppelung geschnitten: die
     erste Hälfte bleibt vor der Werbung, die zweite nach ihr – beide Stellen zeigen dasselbe Bild, der Übergang ist
@@ -105,7 +135,8 @@ def check(fn, a, b, read=frames):
     if k < MIN_RUN:
         return None
     im, jm = pairs[len(pairs) // 2]  # das mittlere gleiche Paar
-    return {'start': round(bs + jm / FPS, 2), 'end': round(b + im / FPS, 2), 'len': k / FPS,
+    start = round(bs + jm / FPS, 2)
+    return {'start': start, 'end': refine(fn, start, b + im / FPS, read), 'len': k / FPS,
             'src': round(bs + j / FPS, 2), 'at': round(b + i / FPS, 2)}
 
 
