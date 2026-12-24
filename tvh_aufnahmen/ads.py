@@ -395,10 +395,19 @@ class Ads:
         blocks = read_edl(edl) if edl else []
         if blocks:  # nächster Schritt: nach den Blöcken Wiederholtes suchen (repeats.py)
             self.run(uuid, ['nice', '-n', '19', 'ionice', '-c', '3', sys.executable, repeats.__file__, fn,
-                            os.path.join(work, 'repeats.json')] + ['%s:%s' % (a, b) for a, b in blocks],
-                     work, fn, wanted, 'repeat')
+                            os.path.join(work, 'repeats.json')] + self.programme(uuid, fn)
+                     + ['%s:%s' % (a, b) for a, b in blocks], work, fn, wanted, 'repeat')
             return
         self.finish(uuid, code, work, fn, retried=stage == 'retry')
+
+    def programme(self, uuid, fn):
+        """Beginn und Ende der Sendung in der Datei (ohne Vor-/Nachlauf) als Angabe für repeats.py."""
+        from .marks import padding_marks  # marks.py importiert ads.py
+        try:
+            p = padding_marks(entry_info(self.app.tvh, uuid), probe(fn)[0])
+        except (OSError, ValueError, KeyError, IndexError):
+            return []
+        return ['--sendung=%s:%s' % (p['start'] or 0, '' if p['end'] is None else p['end'])]
 
     def next(self):
         entries = self.app.tvh.call('dvr/entry/grid_finished', limit=100000).get('entries', [])

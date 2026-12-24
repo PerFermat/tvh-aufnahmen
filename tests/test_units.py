@@ -647,6 +647,15 @@ class Wiederholung(unittest.TestCase):
         self.assertEqual(ads, [[1000, 1323.0]])
         self.assertEqual((notes[0]['from'], notes[0]['len'], notes[0]['at']), (1300, 20.0, 1303.0))
 
+    def test_aussetzer_und_versatz(self):
+        """Einzelne andere Bilder (Einblendung, Szenenwechsel) und ein Bild Versatz unterbrechen nicht."""
+        vor = self.bilder(600, 1)
+        teil = vor[-80:]  # 40 s
+        nach = teil[:20] + self.bilder(2, 5) + teil[22:50] + teil[51:] + self.bilder(221, 2)  # 2 fremde, 1 fehlt
+        ads, notes = repeats.extend('x.ts', [[1000, 1300]], self.leser(vor, nach))
+        self.assertAlmostEqual(notes[0]['len'], 39.5)
+        self.assertEqual(ads[0][1], 1339.5)
+
     def test_keine_oder_kurze(self):
         vor = self.bilder(600, 1)
         kurz = vor[-8:] + self.bilder(292, 3)  # 4 s gleich – etwa ein Senderjingle
@@ -658,6 +667,9 @@ class Wiederholung(unittest.TestCase):
         nach = vor[-40:] + self.bilder(260, 2)
         read = self.leser(vor, nach)
         self.assertEqual(repeats.extend('x.ts', [[50, 400]], read)[1], [])  # Vorlauf
+        self.assertEqual(repeats.extend('x.ts', [[373, 801]], read, lo=900)[1], [])  # vor Beginn der Sendung
+        self.assertEqual(repeats.extend('x.ts', [[5000, 5300]], read, lo=900, hi=4800)[1], [])  # Nachlauf
+        self.assertEqual(len(repeats.extend('x.ts', [[1000, 1300]], read, lo=900, hi=4800)[1]), 1)
         ads, _ = repeats.extend('x.ts', [[1000, 1300], [1310, 1500]], read)
         self.assertEqual(ads[0][1], 1310)  # endet am nächsten Block
 
@@ -807,6 +819,7 @@ class WerbungWarteschlange(unittest.TestCase):
                 class FakeApp:
                     cfg = {'ads_mode': 'manual'}
                 a = ads.Ads(FakeApp())
+                a.programme = lambda uuid, fn: ['--sendung=5:']
                 ads.Ads.run = lambda self, uuid, cmd, w, fn, wanted, stage: runs.append((cmd, stage))
                 ads.fallback_audio = lambda fn: 1
                 a.after_run('u', -11, work, rec, True, None)
