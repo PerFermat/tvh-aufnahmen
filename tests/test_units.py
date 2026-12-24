@@ -644,8 +644,10 @@ class Wiederholung(unittest.TestCase):
         # nach dem Block: 3 s Schwarz, dann die letzten 20 s von davor, dann Neues
         nach = [None] * 6 + vor[-40:] + self.bilder(254, 2)
         ads, notes = repeats.extend('x.ts', [[1000, 1300]], self.leser(vor, nach))
-        self.assertEqual(ads, [[1000, 1323.0]])
-        self.assertEqual((notes[0]['from'], notes[0]['len'], notes[0]['at']), (1300, 20.0, 1303.0))
+        # Mitte der Doppelung: Original 980–1000 (vor = 700–1000 s), Wiederholung 1303–1323 → Schnitt 990 … 1313
+        self.assertEqual(ads, [[990.0, 1313.0]])
+        self.assertEqual((notes[0]['from'], notes[0]['len'], notes[0]['at'], notes[0]['src']),
+                         ([1000, 1300], 20.0, 1303.0, 980.0))
 
     def test_aussetzer_und_versatz(self):
         """Einzelne andere Bilder (Einblendung, Szenenwechsel) und ein Bild Versatz unterbrechen nicht."""
@@ -654,7 +656,8 @@ class Wiederholung(unittest.TestCase):
         nach = teil[:20] + self.bilder(2, 5) + teil[22:50] + teil[51:] + self.bilder(221, 2)  # 2 fremde, 1 fehlt
         ads, notes = repeats.extend('x.ts', [[1000, 1300]], self.leser(vor, nach))
         self.assertAlmostEqual(notes[0]['len'], 39.5)
-        self.assertEqual(ads[0][1], 1339.5)
+        self.assertTrue(975 <= ads[0][0] <= 985 and 1315 <= ads[0][1] <= 1325)
+        self.assertAlmostEqual(ads[0][1] - 1300 - (ads[0][0] - 960), 0, delta=1)  # gleiches Bild an beiden Enden
 
     def test_keine_oder_kurze(self):
         vor = self.bilder(600, 1)
@@ -670,8 +673,8 @@ class Wiederholung(unittest.TestCase):
         self.assertEqual(repeats.extend('x.ts', [[373, 801]], read, lo=900)[1], [])  # vor Beginn der Sendung
         self.assertEqual(repeats.extend('x.ts', [[5000, 5300]], read, lo=900, hi=4800)[1], [])  # Nachlauf
         self.assertEqual(len(repeats.extend('x.ts', [[1000, 1300]], read, lo=900, hi=4800)[1]), 1)
-        ads, _ = repeats.extend('x.ts', [[1000, 1300], [1310, 1500]], read)
-        self.assertEqual(ads[0][1], 1310)  # endet am nächsten Block
+        ads, _ = repeats.extend('x.ts', [[1000, 1300], [1305, 1500]], read)
+        self.assertEqual(ads[0][1], 1305)  # endet am nächsten Block
 
     def test_ergebnis_uebernommen(self):
         with tempfile.TemporaryDirectory() as d:

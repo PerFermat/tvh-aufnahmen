@@ -61,10 +61,11 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
  mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
-// Blöcke, die repeats.py verlängert hat: nach der Werbung wiederholte der Sender, was davor lief
+// Blöcke, die repeats.py angepasst hat: nach der Werbung wiederholte der Sender, was davor lief – geschnitten wird
+// in der Mitte der Doppelung (alter Block → neuer Block)
 function mkRepeatNote(u){const r=MK.repeats||[];if(!r.length)return '';
- return ` <span class="muted small" title="${L('ads.repeat_tip')}">↻ ${L('ads.repeat_note',{list:r.map(x=>hms(x.from)+' → '+hms(x.end)+' (+'+
-  Math.round(x.end-x.from)+' s)').join(', ')})}</span>`}
+ return ` <span class="muted small" title="${L('ads.repeat_tip')}">↻ ${L('ads.repeat_note',{list:r.map(x=>{const f=[].concat(x.from);
+  return (f.length>1?hms(f[0])+'–'+hms(f[1]):hms(f[0]))+' → '+hms(x.start??f[0])+'–'+hms(x.end)+' ('+L('ads.repeat_len',{s:Math.round(x.len)})+')'}).join(', ')})}</span>`}
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
  return a.error?` <span class="small" style="color:var(--bad)">${L('ads.failed')}: ${esc(a.error)}</span>`:` <span class="muted small">${L('ads.none')}</span>`}
 function recTab(t){if(!$('#rt-'+t))return;if(t!='marks')mkStop(true);if(t=='file')$('#rt-file').innerHTML=recFileHtml(MK.uuid);

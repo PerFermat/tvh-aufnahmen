@@ -7,6 +7,8 @@ Vergleich über kleine Graubilder der Bildmitte (32×18, nur I-Bilder dekodiert,
 (Schwarzblende, Trennbild) zählen nicht; verlangt werden MIN_RUN aufeinanderfolgende gleiche Bilder – kurze
 Senderjingles vor und nach der Werbung sind keine Wiederholung.
 
+Geschnitten wird in der Mitte der Doppelung (check): erste Hälfte vor, zweite nach der Werbung.
+
 Läuft als eigener Schritt nach comskip (ads.py), ohne Abhängigkeiten auch direkt als Skript:
   repeats.py <Videodatei> <Ergebnis.json> [--sendung=<Beginn>:<Ende>] <Anfang>:<Ende> …"""
 import json
@@ -62,8 +64,8 @@ def same(x, y):
 def follow(before, after, i, j):
     """Von after[i] == before[j] aus der Wiederholung folgen. Kleine Aussetzer sind erlaubt: Die I-Bilder liegen vor
     und nach der Werbung nicht genau gleich (±1 Bild Versatz), an Szenenwechseln oder bei Einblendungen passen
-    einzelne Bilder nicht. → (Länge bis zum letzten gleichen Bild, Anzahl gleicher Bilder)"""
-    i0, last, miss, hits = i, i, 0, 0
+    einzelne Bilder nicht. → (Länge bis zum letzten gleichen Bild, Anzahl gleicher Bilder, gleiche Paare (i, j))"""
+    i0, last, miss, pairs = i, i, 0, []
     while i < len(after) and j < len(before):
         hit = next((d for d in (0, 1, -1) if 0 <= j + d < len(before) and same(after[i], before[j + d])), None)
         if hit is None:
@@ -72,49 +74,57 @@ def follow(before, after, i, j):
                 break
         else:
             j += hit
-            last, miss, hits = i, 0, hits + 1
+            last, miss = i, 0
+            pairs.append((i, j))
         i, j = i + 1, j + 1
-    return last - i0 + 1, hits
+    return last - i0 + 1, len(pairs), pairs
 
 
 def best_run(before, after, start_max=START_MAX * FPS):
-    """Längste Wiederholung after[i:i+k] ≈ before[j:j+k] mit i < start_max → (k, i, j)."""
-    best = (0, 0, 0)
+    """Längste Wiederholung after[i:i+k] ≈ before[j:j+k] mit i < start_max → (k, i, j, gleiche Paare)."""
+    best = (0, 0, 0, [])
     for i in range(min(len(after), start_max)):
         if after[i] is None:
             continue
         for j in range(len(before)):
             if not same(after[i], before[j]) or (i and j and same(after[i - 1], before[j - 1])):
                 continue  # nur am Anfang einer Folge beginnen
-            k, hits = follow(before, after, i, j)
+            k, hits, pairs = follow(before, after, i, j)
             if hits >= MIN_RUN and hits >= k * MIN_SHARE and k > best[0]:
-                best = (k, i, j)
+                best = (k, i, j, pairs)
     return best
 
 
 def check(fn, a, b, read=frames):
-    """Neues Ende des Blocks a–b, wenn danach etwas von davor wiederholt wird – sonst None.
-    → {'end': neues Ende, 'len': Länge der Wiederholung, 'at': Beginn nach dem Block}"""
+    """Wird nach dem Block a–b etwas von davor wiederholt? Dann wird in der Mitte der Doppelung geschnitten: die
+    erste Hälfte bleibt vor der Werbung, die zweite nach ihr – beide Stellen zeigen dasselbe Bild, der Übergang ist
+    nahtlos, und die (oft ungenauen) Werbegrenzen liegen sicher im übersprungenen Teil. Sonst None.
+    → {'start'/'end': neuer Block, 'len': Länge der Wiederholung, 'src': Beginn des Originals, 'at': … der Wiederholung}"""
     bs = max(0, a - BEFORE)
-    k, i, _ = best_run(read(fn, bs, a - bs), read(fn, b, AFTER))
+    k, i, j, pairs = best_run(read(fn, bs, a - bs), read(fn, b, AFTER))
     if k < MIN_RUN:
         return None
-    return {'end': round(b + (i + k) / FPS, 2), 'len': k / FPS, 'at': round(b + i / FPS, 2)}
+    im, jm = pairs[len(pairs) // 2]  # das mittlere gleiche Paar
+    return {'start': round(bs + jm / FPS, 2), 'end': round(b + im / FPS, 2), 'len': k / FPS,
+            'src': round(bs + j / FPS, 2), 'at': round(b + i / FPS, 2)}
 
 
 def extend(fn, ads, read=frames, lo=0, hi=None):
-    """Werbeblöcke mit Wiederholung danach verlängern → (Blöcke, [{'block': Nr., 'from': altes Ende, …}]).
-    Nur Blöcke innerhalb der Sendung (lo–hi: ohne Vor- und Nachlauf) – davor und danach laufen andere Sendungen."""
+    """Werbeblöcke mit Wiederholung danach anpassen (siehe check) → (Blöcke, [{'block': Nr., 'from': [alter Block],
+    'start', 'end', …}]). Nur Blöcke innerhalb der Sendung (lo–hi: ohne Vor- und Nachlauf) – davor und danach laufen
+    andere Sendungen."""
     out, notes = [list(x) for x in ads], []
     for n, (a, b) in enumerate(out):
         if b - a < MIN_BLOCK or a < max(SKIP_START, lo) or (hi is not None and a >= hi):
             continue
         r = check(fn, a, b, read)
         if r:
+            prev = out[n - 1][1] if n else 0
             nxt = out[n + 1][0] if n + 1 < len(out) else None
-            end = min(r['end'], nxt) if nxt is not None else r['end']
-            out[n][1] = end
-            notes.append(dict(r, block=n, end=end, **{'from': b}))
+            start = max(min(r['start'], a), prev)
+            end = max(min(r['end'], nxt) if nxt is not None else r['end'], b)
+            out[n] = [start, end]
+            notes.append(dict(r, block=n, start=start, end=end, **{'from': [a, b]}))
     return out, notes
 
 
