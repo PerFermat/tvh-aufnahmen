@@ -754,6 +754,18 @@ class Wiederholung(unittest.TestCase):
         _, cost = repeats.refine('o', 104.0, 504.0, lambda fn, s, d, f, k: read('o', s, d, f, k) if s < 300 else fremd[:60])
         self.assertGreater(cost, repeats.FINE_MAD)
 
+    def test_original_vor_dem_vorigen_block(self):
+        vor = self.bilder(600, 1)  # 700–1000 s
+        nach = vor[100:140] + self.bilder(260, 2)  # wiederholt 750–770 s
+        read = self.leser(vor, nach)
+        # voriger Block beginnt direkt nach dem Original (772): eine lange Pause → über beide Blöcke
+        ads, notes = repeats.extend('x.ts', [[772, 820], [1000, 1300]], read)  # (kurzer Block: selbst nicht geprüft)
+        self.assertEqual(ads[0], [772, 820])
+        self.assertEqual(ads[1], [760.0, 1310.0])
+        # dazwischen echte Sendung (voriger Block erst ab 900): nichts ändern
+        ads, notes = repeats.extend('x.ts', [[900, 940], [1000, 1300]], read)
+        self.assertEqual((ads[1], notes), ([1000, 1300], []))
+
     def test_einfarbig_zaehlt_nicht(self):
         self.assertIsNone(repeats.fingerprint(bytes([16]) * (repeats.W * repeats.H)))
 

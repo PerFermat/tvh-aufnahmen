@@ -30,6 +30,7 @@ MIN_SHARE = 0.7  # Anteil gleicher Bilder in der Wiederholung
 GAP = 6          # so viele ungleiche Bilder hintereinander (3 s) beenden die Wiederholung
 SKIP_START = 120  # Blöcke in den ersten … s immer auslassen (davor läuft noch die vorige Sendung)
 MIN_BLOCK = 60   # kürzere Blöcke sind meist keine Werbepause
+ADJACENT = 15    # so viele Sekunden darf das Original vor dem vorigen Werbeblock enden (siehe extend)
 FINE_FPS = 10    # Feinabstimmung der Schnittstelle: Bilder je Sekunde (alle dekodiert)
 FINE_WIN = 6     # … so viele Sekunden um beide Stellen
 FINE_MAX = 2     # … höchstens so viele Sekunden verschieben
@@ -154,10 +155,15 @@ def extend(fn, ads, read=frames, lo=0, hi=None):
         if b - a < MIN_BLOCK or a < max(SKIP_START, lo) or (hi is not None and a >= hi):
             continue
         r = check(fn, a, b, read)
+        if r and n and r['start'] < out[n - 1][1]:
+            # Das Original lief vor dem vorigen Block: nur wenn es direkt an ihn anschließt, ist alles eine lange
+            # Werbepause (mit einem für Sendung gehaltenen Stück dazwischen) – dann reicht der Block über beide
+            # (überlappend). Liegt echte Sendung dazwischen, nichts ändern.
+            if r['src'] + r['len'] < out[n - 1][0] - ADJACENT:
+                continue
         if r:
-            prev = out[n - 1][1] if n else 0
             nxt = out[n + 1][0] if n + 1 < len(out) else None
-            start = max(min(r['start'], a), prev)
+            start = min(r['start'], a)
             end = max(min(r['end'], nxt) if nxt is not None else r['end'], b)
             out[n] = [start, end]
             notes.append(dict(r, block=n, start=start, end=end, **{'from': [a, b]}))
