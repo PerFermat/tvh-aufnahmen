@@ -118,7 +118,7 @@ def make_handler(app):
     GET_ROUTES = {
         '/api/me': lambda h, q: app.auth.info(h, full=False),
         '/api/users': lambda h, q: app.auth.info(h),
-        '/api/state': lambda h, q: build_state(app.tvh, app.recdir),
+        '/api/state': lambda h, q: build_state(app.tvh, app.recdir, app.programme.cached),
         '/api/update': lambda h, q: app.updater.status(),
         '/api/config': lambda h, q: app.public(),
         '/api/download': lambda h, q: h.download(q['uuid'], q.get('name'), q.get('cut') == '1'),

@@ -252,10 +252,13 @@ const recMarks=u=>typeof MARKS=='object'&&MARKS[u]&&(MARKS[u].snap||MARKS[u]);
 // Länge der Datei: aus der Werbesuche, sonst geschätzt – Aufnahmezeit samt Vor-/Nachlauf minus ~30 s Aufwärmzeit
 const recDur=r=>{const a=typeof adOf=='function'&&adOf(r.uuid),span=(r.stop_real||r.stop)-(r.start_real||r.start);
  return Math.max(60,a&&a.duration?a.duration:span>r.stop-r.start+60?span-30:r.stop-r.start)};
-// Beginn und Ende der Sendung in der Datei aus Vor- und Nachlauf – wie padding_marks in marks.py
+// Beginn und Ende der Sendung in der Datei aus Sendersignal (r.signal), sonst aus Vor- und Nachlauf – wie
+// programme_marks in marks.py
 function recPad(r){const dur=recDur(r),span=(r.stop_real||r.stop)-(r.start_real||r.start);let warm=span-dur;
  if(!(warm>=0&&warm<=120))warm=30;const a=(r.start-(r.start_real||r.start))-warm,b=a+(r.stop-r.start);
- return {start:a>45?a:null,end:a+60<b&&b<dur-45?b:null}}
+ const p={start:a>45?a:null,end:a+60<b&&b<dur-45?b:null},s=r.signal;if(!s)return p;
+ const start=s.start??p.start;if(s.end==null)return {start,end:null};
+ const end=Math.max(s.end,s.start!=null?s.start+r.stop-r.start:p.end||0);return {start,end:end<dur-5?end:null}}
 // Angesehen: 95 % der Sendung – mit Nachlauf gemessen bis zu dessen Beginn, nicht bis zum Dateiende
 const recSeen=(r,t)=>{const p=recPad(r);return t>=(p.end!=null?p.end-(r.stop-r.start)*.05:recDur(r)*.95)};
 // Ohne Schnittmarken: Vor- und Nachlauf sowie die erkannte Werbung überspringen (wie Marken behandelt)

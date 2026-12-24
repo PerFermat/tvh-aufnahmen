@@ -17,6 +17,7 @@ from .frames import Frames
 from .marks import Marks
 from .posters import Posters
 from .power import Power
+from .programme import Programme
 from .seasons import Seasons
 from .reception import Reception
 from .server import make_handler
@@ -86,6 +87,8 @@ def main():
     app.reception = Reception()
     app.ads = Ads(app)
     app.marks = Marks(app)
+    app.programme = Programme(app)  # Beginn/Ende der Sendung aus dem Sendersignal
+    app.programme.start()
     keyindex.IDLE = lambda: idle.busy(app.tvh)
     keyindex.INDEX = keyindex.KeyIndex()  # I-Bild-Verzeichnisse (Schnittmarken-Dialog, Schneiden)
     app.frames = Frames(app)  # Standbilder des Schnittmarken-Dialogs: Zwischenspeicher, Vorausberechnung

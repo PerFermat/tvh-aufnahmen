@@ -11,7 +11,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, programme, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -623,6 +623,88 @@ class HtsImport(unittest.TestCase):
             os.makedirs(os.path.join(d, '.versteckt'))
             r = hts_import.subdirs(d)
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
+
+
+class Sendersignal(unittest.TestCase):
+    """Beginn/Ende der Sendung aus dem EIT der Aufnahme (programme.py) – mit einer nachgebauten TS-Datei."""
+
+    @staticmethod
+    def ts(path, events, seconds=4000, sid=1):
+        """Je Sekunde PCR, EIT-Abschnitt (über zwei Pakete, davor einer eines fremden Senders) und Füllpakete;
+        events: [(ab Sekunde, Nummer, Beginn UTC)]."""
+        def packet(pid, body, start=False, af=b''):
+            head = bytes([0x47, (0x40 if start else 0) | pid >> 8, pid & 255, 0x30 if af else 0x10])
+            return (head + (bytes([len(af)]) + af if af else b'') + body).ljust(188, b'\xff')
+
+        def eit(sid, nr, start):
+            day, rest = divmod(start, 86400)
+            hms = [rest // 3600, rest // 60 % 60, rest % 60]
+            ev = nr.to_bytes(2, 'big') + (day + 40587).to_bytes(2, 'big') + bytes(
+                (x // 10) << 4 | x % 10 for x in hms) + b'\x00\x45\x00\x80\xc8' + bytes(200)
+            n = 11 + len(ev) + 4
+            return bytes([0x4e, 0xf0 | n >> 8, n & 255]) + sid.to_bytes(2, 'big') + b'\xc1\x00\x01' + bytes(6) + ev + bytes(4)
+        pat = b'\x00\x00\xb0\x0d\x00\x01\xc1\x00\x00' + sid.to_bytes(2, 'big') + b'\xe1\x00' + bytes(4)
+        fill = packet(0x100, b'') * 20
+        with open(path, 'wb') as f:
+            for t in range(seconds):
+                _ab, nr, start = [e for e in events if e[0] <= t][-1]
+                clock = (t + 95400) * 90000 % 2 ** 33  # läuft unterwegs über
+                f.write(packet(0, pat, True))
+                f.write(packet(0x100, b'', af=b'\x10' + (clock << 15).to_bytes(6, 'big')))
+                for s in (eit(77, 9, start), eit(sid, nr, start)):
+                    f.write(packet(0x12, b'\x00' + s[:183], True) + packet(0x12, s[183:]))
+                f.write(fill)
+
+    def test_wechsel(self):
+        base = 1790000000
+        ev = [(0, 5, base - 3000), (1118, 6, base), (3330, 7, base + 1800)]
+        old = programme.READ_MAX, programme.CHUNK, programme.EXACT
+        programme.READ_MAX, programme.CHUNK, programme.EXACT = 188 * 200, 188 * 60, 188 * 13
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                fn = os.path.join(d, 'a.ts')
+                self.ts(fn, ev, sid=11110)
+                r = programme.find(fn, base, 4000)
+                self.assertAlmostEqual(r['start'], 1118, delta=2)
+                self.assertAlmostEqual(r['end'], 3330, delta=2)
+                self.assertIsNone(programme.find(fn, base + 9000, 4000))  # andere Sendung
+                self.ts(fn, [(0, 6, base)])  # läuft von Anfang bis Ende
+                self.assertEqual(programme.find(fn, base, 4000), {'start': None, 'end': None})
+                with open(fn, 'wb') as f:  # ohne EIT (geschnitten)
+                    f.write(b'\x47\x01\x00\x10'.ljust(188, b'\xff') * 5000)
+                self.assertIsNone(programme.find(fn, base, 4000))
+        finally:
+            programme.READ_MAX, programme.CHUNK, programme.EXACT = old
+
+    def test_mit_vorlauf_verbinden(self):
+        pad = {'start': 302, 'end': 3002}
+        f = marks.with_signal
+        self.assertEqual(f(pad, None, 2700, 3900), pad)
+        self.assertEqual(f(pad, {'start': 718, 'end': 3330}, 2400, 3900), {'start': 718, 'end': 3330})
+        # Signal schaltet zu früh weiter: frühestens nach der Länge laut EPG
+        self.assertEqual(f(pad, {'start': 863, 'end': 3350}, 2700, 3900)['end'], 3563)
+        self.assertIsNone(f(pad, {'start': 863, 'end': 3350}, 2700, 3420)['end'])  # Datei endet vorher
+        self.assertEqual(f(pad, {'start': None, 'end': None}, 2700, 3900), {'start': 302, 'end': None})
+        self.assertEqual(f(pad, {'start': None, 'end': 2900}, 2700, 3900), {'start': 302, 'end': 3002})
+
+    def test_zwischenspeicher(self):
+        old, calls = programme.find, []
+        programme.find = lambda *a: calls.append(1) or {'start': 5, 'end': None}
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                fn, path = os.path.join(d, 'a.ts'), os.path.join(d, 'x', 's.json')
+                open(fn, 'w').close()
+                p = programme.Programme(None, path)
+                self.assertIs(p.cached('u', fn), False)
+                p.get('u', {'filename': fn}, 100)
+                p = programme.Programme(None, path)  # gespeichert
+                self.assertEqual(p.get('u', {'filename': fn}, 100), {'start': 5, 'end': None})
+                self.assertEqual(len(calls), 1)
+                with open(fn, 'w') as f:  # andere Fassung der Datei
+                    f.write('neu')
+                self.assertIs(p.cached('u', fn), False)
+        finally:
+            programme.find = old
 
 
 class DownloadOhneWerbung(unittest.TestCase):

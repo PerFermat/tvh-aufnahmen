@@ -331,19 +331,37 @@ def padding_marks(e, duration):
             'end': round(b, 2) if a + 60 < b < duration - 45 else None}
 
 
+def programme_marks(app, uuid, e, duration):
+    """Beginn und Ende der Sendung in der Datei: aus dem Sendersignal (programme.py), sonst aus Vor- und Nachlauf."""
+    sig = app.programme.get(uuid, e, duration) if duration and getattr(app, 'programme', None) else None
+    return with_signal(padding_marks(e, duration), sig, int(e.get('stop') or 0) - int(e.get('start') or 0), duration)
+
+
+def with_signal(pad, sig, length, duration):
+    """padding_marks mit dem Sendersignal verbinden – wie recPad in player.js. Das Signal kann am Ende zu früh
+    umschalten (im Abspann, selten einige Minuten vorher): Es endet frühestens nach der Länge laut EPG."""
+    if not sig:
+        return pad
+    start = sig['start'] if sig['start'] is not None else pad['start']
+    if sig['end'] is None:  # läuft bis zum Dateiende
+        return {'start': start, 'end': None}
+    end = max(sig['end'], sig['start'] + length if sig['start'] is not None else pad['end'] or 0)
+    return {'start': start, 'end': round(end, 2) if end < duration - 5 else None}
+
+
 def marks_info(app, uuid):
     """Für den Bearbeiten-Dialog: gespeicherte Marken, Länge der Datei, die automatisch erkannte Werbung und
-    Beginn/Ende der Sendung laut Vor- und Nachlauf (beides nur als Vorschlag zum Übernehmen)."""
+    Beginn/Ende der Sendung laut Sendersignal oder Vor-/Nachlauf (beides nur als Vorschlag zum Übernehmen)."""
     e = rec_file(app, uuid)
     r = app.ads.results.get(uuid) if getattr(app, 'ads', None) else None
     duration = round(probe(e['filename'])[0], 2)
     return {'marks': app.marks.get(uuid), 'duration': duration,
             'detected': app.ads.blocks(r) if r else [], 'repeats': (r or {}).get('repeats') or [],
-            'padding': padding_marks(e, duration)}
+            'padding': programme_marks(app, uuid, e, duration)}
 
 
 def auto_marks(app, uuid):
-    """Ohne gespeicherte Marken: Schnittmarken aus der erkannten Werbung und Vor-/Nachlauf, auf I-Bilder gelegt
+    """Ohne gespeicherte Marken: Schnittmarken aus der erkannten Werbung und Beginn/Ende der Sendung, auf I-Bilder gelegt
     wie „Vorschlag übernehmen“ (suggest_keys) – für den Download „ohne Werbung“. None, wenn es nichts zu schneiden
     gibt."""
     if app.marks.get(uuid):
@@ -352,7 +370,7 @@ def auto_marks(app, uuid):
     r = app.ads.results.get(uuid) if getattr(app, 'ads', None) else None
     ads = app.ads.blocks(r) if r and not r.get('cut') else []
     duration = probe(e['filename'])[0]
-    pad = padding_marks(e, duration) if duration else {'start': None, 'end': None}
+    pad = programme_marks(app, uuid, e, duration) if duration else {'start': None, 'end': None}
     if not ads and pad['start'] is None and pad['end'] is None:
         return None
     m = suggest_keys(e['filename'], {'ads': ads, 'start': pad['start'], 'end': pad['end']})

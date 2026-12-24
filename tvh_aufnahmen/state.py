@@ -7,7 +7,8 @@ from .files import file_exists, scan, suggest
 from .tvh import skipped
 
 
-def build_state(tvh, recdir):
+def build_state(tvh, recdir, signal=lambda uuid, fn: None):
+    """signal: Beginn/Ende der Sendung laut Sendersignal, sofern schon bekannt (Programme.cached)."""
     now = time.time()
     entries = tvh.entries()
     known = {os.path.realpath(e['filename']) for e in entries if e.get('filename')}
@@ -64,6 +65,7 @@ def build_state(tvh, recdir):
                            # mit Vor- und Nachlauf – der Player überspringt beides (player.js recPad)
                            'start_real': e.get('start_real') or e.get('start', 0),
                            'stop_real': e.get('stop_real') or e.get('stop', 0),
+                           'signal': signal(e['uuid'], fn) or None,
                            'rel': rel, 'size': os.path.getsize(fn),
                            'played': e.get('playcount') or 0, 'pos': e.get('playposition') or 0,
                            'errors': (e.get('errors') or 0) + (e.get('data_errors') or 0)})

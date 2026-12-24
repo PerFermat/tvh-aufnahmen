@@ -402,9 +402,9 @@ class Ads:
 
     def programme(self, uuid, fn):
         """Beginn und Ende der Sendung in der Datei (ohne Vor-/Nachlauf) als Angabe für repeats.py."""
-        from .marks import padding_marks  # marks.py importiert ads.py
+        from .marks import programme_marks  # marks.py importiert ads.py
         try:
-            p = padding_marks(entry_info(self.app.tvh, uuid), probe(fn)[0])
+            p = programme_marks(self.app, uuid, entry_info(self.app.tvh, uuid), probe(fn)[0])
         except (OSError, ValueError, KeyError, IndexError):
             return []
         return ['--sendung=%s:%s' % (p['start'] or 0, '' if p['end'] is None else p['end'])]
