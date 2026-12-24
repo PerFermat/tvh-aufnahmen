@@ -55,12 +55,16 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
  <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>
 ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.suggest')}${MK.detected.length?' ('+L(
-   'mk.suggest_ads',{n:MK.detected.length})+')':''}</button>`:''}
+   'mk.suggest_ads',{n:MK.detected.length})+')':''}</button>${mkRepeatNote(uuid)}`:''}
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
    `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>${mkAdNote(uuid)}`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
  mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
+// Blöcke, die repeats.py verlängert hat: nach der Werbung wiederholte der Sender, was davor lief
+function mkRepeatNote(u){const r=(adOf(u)||{}).repeats||[];if(!r.length)return '';
+ return ` <span class="muted small" title="${L('ads.repeat_tip')}">↻ ${L('ads.repeat_note',{list:r.map(x=>hms(x.from)+' → '+hms(x.end)+' (+'+
+  Math.round(x.end-x.from)+' s)').join(', ')})}</span>`}
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
  return a.error?` <span class="small" style="color:var(--bad)">${L('ads.failed')}: ${esc(a.error)}</span>`:` <span class="muted small">${L('ads.none')}</span>`}
 function recTab(t){if(!$('#rt-'+t))return;if(t!='marks')mkStop(true);if(t=='file')$('#rt-file').innerHTML=recFileHtml(MK.uuid);

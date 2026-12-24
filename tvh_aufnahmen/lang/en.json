@@ -881,6 +881,8 @@
   "ads.tip": "Ad breaks detected by comskip – red on the timeline in the internal player",
   "ads.found": "Ads: {n} breaks, {m} min",
   "ads.none": "no ads detected",
+  "ads.repeat_note": "Ad end moved because of a repeat after the break: {list}",
+  "ads.repeat_tip": "After the break the channel showed again what ran just before it – that is now part of the ad block.",
   "ads.failed": "Ad detection failed",
   "ads.queued": "Ad search queued – it runs in the background",
   "ads.scan": "Find ads",

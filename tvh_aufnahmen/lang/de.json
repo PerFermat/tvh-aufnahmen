@@ -881,6 +881,8 @@
   "ads.tip": "Von comskip erkannte Werbeblöcke – im internen Player rot auf der Zeitleiste",
   "ads.found": "Werbung: {n} Blöcke, {m} min",
   "ads.none": "keine Werbung erkannt",
+  "ads.repeat_note": "Werbeende anhand einer Wiederholung nach der Werbung verschoben: {list}",
+  "ads.repeat_tip": "Nach der Werbung zeigte der Sender noch einmal, was kurz davor lief – das gehört jetzt mit zum Werbeblock.",
   "ads.failed": "Werbesuche fehlgeschlagen",
   "ads.queued": "Werbesuche eingereiht – sie läuft im Hintergrund",
   "ads.scan": "Werbung suchen",

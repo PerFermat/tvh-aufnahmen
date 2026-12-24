@@ -28,18 +28,33 @@ def busy(tvh):
     return None
 
 
-def pause(pid):
+def family(pid):
+    """Der Prozess und seine Kinder (etwa ffmpeg unter repeats.py) – Kinder zuerst."""
+    out = []
     try:
-        os.kill(pid, signal.SIGSTOP)
-    except OSError:
+        for task in os.listdir('/proc/%d/task' % pid):
+            with open('/proc/%d/task/%s/children' % (pid, task)) as f:
+                for c in f.read().split():
+                    out += family(int(c))
+    except (OSError, ValueError):
         pass
+    return out + [pid]
+
+
+def signal_all(pid, sig):
+    for p in family(pid):
+        try:
+            os.kill(p, sig)
+        except OSError:
+            pass
+
+
+def pause(pid):
+    signal_all(pid, signal.SIGSTOP)
 
 
 def resume(pid):
-    try:
-        os.kill(pid, signal.SIGCONT)
-    except OSError:
-        pass
+    signal_all(pid, signal.SIGCONT)
 
 
 def hold(p, check, every=CHECK):

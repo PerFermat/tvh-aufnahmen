@@ -11,7 +11,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, power, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -625,6 +625,69 @@ class HtsImport(unittest.TestCase):
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
 
 
+class Wiederholung(unittest.TestCase):
+    """repeats.py: nach der Werbung Wiederholtes finden und den Block bis dorthin verlängern."""
+
+    @staticmethod
+    def bilder(n, seed):
+        import random
+        rnd = random.Random(seed)
+        return [repeats.fingerprint(bytes(rnd.randrange(256) for _ in range(repeats.W * repeats.H))) for _ in range(n)]
+
+    def leser(self, before, after):
+        def read(fn, start, dur):
+            return before if dur != repeats.AFTER else after
+        return read
+
+    def test_wiederholung(self):
+        vor = self.bilder(600, 1)
+        # nach dem Block: 3 s Schwarz, dann die letzten 20 s von davor, dann Neues
+        nach = [None] * 6 + vor[-40:] + self.bilder(254, 2)
+        ads, notes = repeats.extend('x.ts', [[1000, 1300]], self.leser(vor, nach))
+        self.assertEqual(ads, [[1000, 1323.0]])
+        self.assertEqual((notes[0]['from'], notes[0]['len'], notes[0]['at']), (1300, 20.0, 1303.0))
+
+    def test_keine_oder_kurze(self):
+        vor = self.bilder(600, 1)
+        kurz = vor[-8:] + self.bilder(292, 3)  # 4 s gleich – etwa ein Senderjingle
+        self.assertEqual(repeats.extend('x.ts', [[1000, 1300]], self.leser(vor, kurz))[1], [])
+        self.assertEqual(repeats.extend('x.ts', [[1000, 1300]], self.leser(vor, self.bilder(300, 4)))[1], [])
+
+    def test_nicht_am_anfang_und_nicht_ueber_den_naechsten(self):
+        vor = self.bilder(600, 1)
+        nach = vor[-40:] + self.bilder(260, 2)
+        read = self.leser(vor, nach)
+        self.assertEqual(repeats.extend('x.ts', [[50, 400]], read)[1], [])  # Vorlauf
+        ads, _ = repeats.extend('x.ts', [[1000, 1300], [1310, 1500]], read)
+        self.assertEqual(ads[0][1], 1310)  # endet am nächsten Block
+
+    def test_ergebnis_uebernommen(self):
+        with tempfile.TemporaryDirectory() as d:
+            old_dir = ads.DIR
+            ads.DIR = d
+            try:
+                work = os.path.join(d, 'arbeit')
+                os.makedirs(work)
+                with open(os.path.join(work, 'x.edl'), 'w') as f:
+                    f.write('100.0 400.0 0\n')
+                with open(os.path.join(work, 'repeats.json'), 'w') as f:
+                    json.dump({'ads': [[100.0, 430.0]], 'repeats': [{'block': 0, 'from': 400.0, 'end': 430.0,
+                                                                     'len': 25.0, 'at': 405.0}]}, f)
+
+                class FakeApp:
+                    cfg = {'ads_mode': 'manual'}
+                    tvh = None
+                a = ads.Ads(FakeApp())
+                a.finish('u', 0, work, os.path.join(d, 'gibtsnicht.ts'))
+                r = a.summary()['results']['u']
+                self.assertEqual((r['ads'], r['repeats'][0]['end']), ([[100.0, 430.0]], 430.0))
+            finally:
+                ads.DIR = old_dir
+
+    def test_einfarbig_zaehlt_nicht(self):
+        self.assertIsNone(repeats.fingerprint(bytes([16]) * (repeats.W * repeats.H)))
+
+
 class WerbungWarteschlange(unittest.TestCase):
     """Auf Wunsch eingereihte Werbesuchen: die gerade laufende geht bei einem Neustart nicht verloren."""
     def test_laufende_bleibt_bis_zum_ergebnis(self):
@@ -755,9 +818,13 @@ class WerbungWarteschlange(unittest.TestCase):
                 with open(os.path.join(work, 'x.edl'), 'w') as f:
                     f.write('10.0 200.0 0\n')
                 a.after_run('u', 0, work, rec, True, 'retry')
+                self.assertEqual(runs[-1][1], 'repeat')  # danach Wiederholungen suchen – im Original
+                self.assertIn(rec, runs[-1][0])
+                self.assertIn('10.0:200.0', runs[-1][0])
+                a.after_run('u', 1, work, rec, True, 'repeat')  # gescheitert: EDL gilt wie sie ist
                 self.assertEqual(a.results['u']['ads'], [[10.0, 200.0]])
                 self.assertNotIn('error', a.results['u'])
-                self.assertEqual(len(runs), 2)
+                self.assertEqual(len(runs), 3)
             finally:
                 ads.DIR, ads.Ads.run, ads.fallback_audio = old_dir, old_run, old_fa
 

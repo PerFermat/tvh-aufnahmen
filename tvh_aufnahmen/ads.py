@@ -16,10 +16,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
-from . import idle
+from . import idle, repeats
 from .i18n import _
 from .tvh import entry_info
 
@@ -205,7 +206,7 @@ class Ads:
                         running=running, wanted=list(self.wanted), pending=self.pending,
                         results={} if s['mode'] == 'off' else
                         {u: {'ads': self.blocks(r), 'error': r.get('error'), 'cut': r.get('cut'),
-                                      'duration': r.get('duration')}
+                                      'duration': r.get('duration'), 'repeats': r.get('repeats') or []}
                                   for u, r in self.results.items()})
 
     def active(self):
@@ -219,7 +220,7 @@ class Ads:
             out = {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
                    'pending': self.pending, 'more': auto, 'paused': self.paused[0] if self.paused else None}
             now = self.paused[1] if self.paused else time.time()  # angehalten: Zeit steht
-            if self.proc[5] != 'remux':  # die Kopie für den zweiten Versuch (ffmpeg) meldet keinen Fortschritt
+            if self.proc[5] not in ('remux', 'repeat'):  # Kopie (ffmpeg) und Wiederholungssuche ohne Fortschritt
                 pct = log_percent(os.path.join(self.proc[2], 'comskip.log'), getattr(self, 'log_at', 0))
                 out['pct'] = pct
                 out['left'] = remaining(now - getattr(self, 'stage_at', now), pct)
@@ -387,6 +388,16 @@ class Ads:
                 self.run(uuid, comskip_cmd(copy, work), work, fn, wanted, 'retry')
                 return
             code = 'ffmpeg %s' % code
+        elif stage == 'repeat':  # Wiederholungssuche fertig (oder gescheitert – dann gilt die EDL wie sie ist)
+            self.finish(uuid, 0, work, fn)
+            return
+        edl = find_edl(work)
+        blocks = read_edl(edl) if edl else []
+        if blocks:  # nächster Schritt: nach den Blöcken Wiederholtes suchen (repeats.py)
+            self.run(uuid, ['nice', '-n', '19', 'ionice', '-c', '3', sys.executable, repeats.__file__, fn,
+                            os.path.join(work, 'repeats.json')] + ['%s:%s' % (a, b) for a, b in blocks],
+                     work, fn, wanted, 'repeat')
+            return
         self.finish(uuid, code, work, fn, retried=stage == 'retry')
 
     def next(self):
@@ -433,6 +444,13 @@ class Ads:
         duration, offset = probe(fn)[:2]
         ads = read_edl(edl) if edl else []
         res = {'at': int(time.time()), 'duration': duration, 'offset': offset, 'ads': ads}
+        try:  # von repeats.py verlängerte Blöcke
+            with open(os.path.join(work, 'repeats.json')) as f:
+                rep = json.load(f)
+            if ads and len(rep.get('ads') or []) == len(ads):
+                res['ads'], res['repeats'] = rep['ads'], rep.get('repeats') or []
+        except (OSError, ValueError):
+            pass
         if code not in (0, 1) and not edl:  # comskip endet mit 1, wenn es keine Werbung findet
             res['error'] = (_('srv.ads_no_room') if code == 'crash-noroom' else
                             code if isinstance(code, str) else 'comskip %s' % code)
