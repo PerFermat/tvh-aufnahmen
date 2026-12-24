@@ -256,15 +256,16 @@ async function downloadDialog(uuid){let d;try{d=await api('/api/download-names?u
   <div class="wide"><span class="muted">${L('dl.names')}</span>${d.names.map((n,i)=>`<label class="chk wide dlname"><input type="radio"
    name="pick" value="${esc(n)}" ${i?'':'checked'} onchange="this.form.name.value=this.value"> ${esc(n)}</label>`).join('')}</div>
   <label class="wide">${L('dl.name')}<input name="name" value="${esc(d.names[0])}" required></label>
-  ${d.marks?`<div class="wide" onchange="dlMode(this.closest('form'))"><label class="chk wide"><input type="radio" name="cut" value="1" checked> ✂ ${L('dl.cut')}</label>
+  ${d.marks||d.auto?`<div class="wide" onchange="dlMode(this.closest('form'),${!!d.auto})"><label class="chk wide"><input type="radio" name="cut" value="1" checked> ✂ ${L(
+   d.auto?'dl.cut_auto':'dl.cut')}</label>
    <label class="chk wide"><input type="radio" name="cut" value="0"> ${L('dl.original')}</label>
-   <label class="chk wide"><input type="radio" name="cut" value="2"> ✂ ${L('dl.replace')}</label>
+   ${d.auto?'':`<label class="chk wide"><input type="radio" name="cut" value="2"> ✂ ${L('dl.replace')}</label>`}
    <label class="chk wide" id="dlkeep" hidden style="margin-left:26px"><input type="checkbox" name="keep"> ${L('cut.keep')}</label>
-   <p class="muted small" id="dlhint" style="margin:4px 0 0">${L('dl.cut_hint')}</p></div>`:''}
+   <p class="muted small" id="dlhint" style="margin:4px 0 0">${L(d.auto?'dl.cut_auto_hint':'dl.cut_hint')}</p></div>`:''}
   <div class="wide" id="dlprog" hidden><div class="meter"><div style="width:0%"></div></div><span class="muted small"></span></div>
   <div class="wide bar" style="margin:0"><button class="b" id="dlgo">⤓ ${L('rec.download')}</button></div></form>`)}
-function dlMode(f){const v=f.cut.value;$('#dlkeep').hidden=v!='2';$('#dlhint').textContent=L(v=='2'?'dl.replace_hint':v=='1'?
- 'dl.cut_hint':'dl.original_hint');$('#dlgo').textContent=v=='2'?'✂ '+L('dl.replace_go'):'⤓ '+L('rec.download')}
+function dlMode(f,auto){const v=f.cut.value;$('#dlkeep').hidden=v!='2';$('#dlhint').textContent=L(v=='2'?'dl.replace_hint':v=='1'?
+ (auto?'dl.cut_auto_hint':'dl.cut_hint'):'dl.original_hint');$('#dlgo').textContent=v=='2'?'✂ '+L('dl.replace_go'):'⤓ '+L('rec.download')}
 async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
  const href=`/api/download?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}`;
  if(mode=='0'){location.href=href;return $('#dlg').close()}

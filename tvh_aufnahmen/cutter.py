@@ -20,7 +20,7 @@ from . import idle, keyindex
 from .ads import probe
 from .files import file_exists
 from .i18n import _
-from .marks import keep_parts, part_cmd, snap_parts
+from .marks import auto_marks, keep_parts, part_cmd, snap_parts
 from .player import STREAMS
 from .recordings import create_entry
 from .tvh import entry_info, file_moved, running_recordings
@@ -194,9 +194,10 @@ class Cutter:
             self.app.jobs.notify(_('srv.n_cut_failed', t=job.get('title') or ''), result.get('error') or '',
                                  'warning', 3)
 
-    def plan(self, uuid):
-        """Datei, Teile, Länge danach und Größe für eine Aufnahme mit Schnittmarken."""
-        m = self.app.marks.get(uuid)
+    def plan(self, uuid, auto=False):
+        """Datei, Teile, Länge danach und Größe für eine Aufnahme mit Schnittmarken – ohne gespeicherte Marken
+        für den Download nach der erkannten Werbung und Vor-/Nachlauf (auto=True, marks.auto_marks)."""
+        m = self.app.marks.get(uuid) or (auto_marks(self.app, uuid) if auto else None)
         if not m:
             raise ValueError(_('srv.cut_no_marks'))
         fn = entry_info(self.app.tvh, uuid).get('filename')
@@ -465,7 +466,7 @@ class Cutter:
         return os.path.join(recdir, PREP_DIRNAME)
 
     def prepare(self, uuid):
-        pl = self.plan(uuid)
+        pl = self.plan(uuid, auto=True)  # ohne eigene Marken: nach erkannter Werbung und Vor-/Nachlauf
         key = json.dumps(pl['marks'], sort_keys=True)
         with self.lock:
             p = self.prep.get(uuid)

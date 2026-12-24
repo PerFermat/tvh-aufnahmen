@@ -1105,6 +1105,8 @@
   "dl.names": "File name:",
   "dl.name": "File name (editable)",
   "dl.cut": "Apply edits (cut)",
+  "dl.cut_auto": "Without detected ads, pre- and post-padding (automatic)",
+  "dl.cut_auto_hint": "No cut marks of your own yet: the cut follows the automatically detected ads and the padding, unchecked. The version is created on the server first (no re-encoding) – this takes about a minute.",
   "dl.original": "Original, unchanged",
   "dl.cut_hint": "The cut version is first created on the server (no re-encoding, cut at keyframes) – this takes about a minute. Then the browser downloads it like any file; an interrupted download can be resumed.",
   "srv.marks_range": "A mark lies outside the recording",

@@ -342,6 +342,23 @@ def marks_info(app, uuid):
             'padding': padding_marks(e, duration)}
 
 
+def auto_marks(app, uuid):
+    """Ohne gespeicherte Marken: Schnittmarken aus der erkannten Werbung und Vor-/Nachlauf, auf I-Bilder gelegt
+    wie „Vorschlag übernehmen“ (suggest_keys) – für den Download „ohne Werbung“. None, wenn es nichts zu schneiden
+    gibt."""
+    if app.marks.get(uuid):
+        return None
+    e = rec_file(app, uuid)
+    r = app.ads.results.get(uuid) if getattr(app, 'ads', None) else None
+    ads = app.ads.blocks(r) if r and not r.get('cut') else []
+    duration = probe(e['filename'])[0]
+    pad = padding_marks(e, duration) if duration else {'start': None, 'end': None}
+    if not ads and pad['start'] is None and pad['end'] is None:
+        return None
+    m = suggest_keys(e['filename'], {'ads': ads, 'start': pad['start'], 'end': pad['end']})
+    return m if m['ads'] or m['start'] is not None or m['end'] is not None else None
+
+
 def download_names(app, uuid):
     e = rec_file(app, uuid)
     rec = {'title': e.get('disp_title'), 'subtitle': e.get('disp_subtitle'), 'description': e.get('disp_description'),
@@ -350,4 +367,5 @@ def download_names(app, uuid):
     se = (int(m.group(1)), int(m.group(2))) if m else None
     if not se and getattr(app, 'seasons', None):
         se = app.seasons.episode(rec, want=True, urgent=True)
-    return {'names': file_names(rec, se), 'marks': bool(app.marks.get(uuid))}
+    saved = bool(app.marks.get(uuid))
+    return {'names': file_names(rec, se), 'marks': saved, 'auto': not saved and auto_marks(app, uuid) is not None}

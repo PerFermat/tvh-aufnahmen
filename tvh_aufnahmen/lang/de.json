@@ -1105,6 +1105,8 @@
   "dl.names": "Dateiname:",
   "dl.name": "Dateiname (änderbar)",
   "dl.cut": "Bearbeitung berücksichtigen (geschnitten)",
+  "dl.cut_auto": "Ohne erkannte Werbung, Vor- und Nachlauf (automatisch)",
+  "dl.cut_auto_hint": "Noch keine eigenen Schnittmarken: geschnitten wird nach der automatisch erkannten Werbung und dem Vor-/Nachlauf, ungeprüft. Die Fassung wird zuerst auf dem Server erzeugt (ohne Neukodieren) – das dauert etwa eine Minute.",
   "dl.original": "Original, unverändert",
   "dl.cut_hint": "Die geschnittene Fassung wird zuerst auf dem Server erzeugt (ohne Neukodieren, Schnitt am Schlüsselbild) – das dauert etwa eine Minute. Danach lädt der Browser sie wie jede Datei, ein abgebrochener Download lässt sich fortsetzen.",
   "srv.marks_range": "Eine Marke liegt außerhalb der Aufnahme",

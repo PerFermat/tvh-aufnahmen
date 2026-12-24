@@ -625,6 +625,45 @@ class HtsImport(unittest.TestCase):
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
 
 
+class DownloadOhneWerbung(unittest.TestCase):
+    """Ohne eigene Marken: Download nach erkannter Werbung und Vor-/Nachlauf (marks.auto_marks)."""
+
+    def test_auto_marks(self):
+        old = marks.rec_file, marks.probe, marks.suggest_keys
+        e = {'filename': '/x.ts', 'start': 1000, 'stop': 4600, 'start_real': 100, 'stop_real': 5500}
+
+        class FakeAds:
+            results = {'u': {'ads': [[1200, 1500]]}, 'leer': {'ads': []}, 'geschnitten': {'ads': [], 'cut': True}}
+
+            @staticmethod
+            def blocks(r):
+                return r['ads']
+
+        class FakeMarks:
+            @staticmethod
+            def get(uuid):
+                return {'ads': [[1, 2]]} if uuid == 'eigene' else None
+
+        class FakeApp:
+            ads = FakeAds()
+            marks = FakeMarks()
+        try:
+            marks.rec_file = lambda app, uuid: e
+            marks.probe = lambda fn: (5370.0, 0, 0)
+            marks.suggest_keys = lambda fn, req: {'start': req['start'], 'end': req['end'], 'ads': req['ads']}
+            m = marks.auto_marks(FakeApp(), 'u')
+            self.assertEqual(m['ads'], [[1200, 1500]])
+            self.assertEqual((m['start'], m['end']), (870, 4470))  # Vorlauf 900 s minus 30 s Aufwärmzeit
+            self.assertIsNone(marks.auto_marks(FakeApp(), 'eigene'))  # eigene Marken gehen vor
+            m = marks.auto_marks(FakeApp(), 'leer')  # nur Vor-/Nachlauf
+            self.assertEqual((m['ads'], m['start']), ([], 870))
+            e.update(start_real=1000, stop_real=4600)  # kein Vor-/Nachlauf, keine Werbung
+            marks.probe = lambda fn: (3600.0, 0, 0)
+            self.assertIsNone(marks.auto_marks(FakeApp(), 'leer'))
+        finally:
+            marks.rec_file, marks.probe, marks.suggest_keys = old
+
+
 class Wiederholung(unittest.TestCase):
     """repeats.py: nach der Werbung Wiederholtes finden und den Block bis dorthin verlängern."""
 
