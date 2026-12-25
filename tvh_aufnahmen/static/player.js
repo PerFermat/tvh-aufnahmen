@@ -271,6 +271,30 @@ async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor
  if(done===undefined)done=recSeen(r,t);
  if(!done&&Math.abs(t-PLAST.saved)<5&&PLAST.uuid==uuid)return;PLAST.saved=t;
  try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
+// Vorschau auf der Zeitleiste: beim Überfahren ein kleines Bild über dem Zeiger, beim Ziehen groß im Player. Es lädt
+// immer nur ein Bild; kommt inzwischen eine neue Stelle dazu, zählt nur die letzte.
+let PPV=null;
+function ppvInit(uuid,dur){const s=$('#pseek'),w=s.parentElement,tip=document.createElement('div'),big=new Image();
+ tip.className='ptip';tip.hidden=true;tip.innerHTML='<img alt=""><b></b>';w.append(tip);
+ big.className='pbig';big.hidden=true;big.alt='';$('#pwrap').append(big);
+ const P=PPV={busy:false,want:null,drag:false,big};
+ const load=async()=>{if(P.busy||!P.want)return;P.busy=true;const {t,drag}=P.want;P.want=null;
+  const im=new Image();im.src=`/api/rec-frame?uuid=${uuid}&near=1&t=${t}`;
+  try{await im.decode();if(drag&&P.drag){big.src=im.src;big.hidden=false}else if(!drag){const i=tip.firstChild;i.src=im.src;i.hidden=false}}catch(e){}
+  P.busy=false;load()};
+ let wait;const ask=(t,drag)=>{P.want={t,drag};clearTimeout(wait);wait=setTimeout(load,drag?0:60)};
+ const hide=()=>{tip.hidden=true;if(P.want&&!P.want.drag)P.want=null};
+ w.addEventListener('pointermove',e=>{if(e.pointerType!='mouse'||e.buttons||P.drag)return hide();
+  const b=s.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-b.left-8)/(b.width-16))),t=x*dur,half=Math.min(84,b.width/2);
+  if(tip.hidden){tip.hidden=false;tip.firstChild.hidden=!tip.firstChild.src}
+  tip.style.left=Math.max(half,Math.min(b.width-half,e.clientX-b.left))+'px';tip.lastChild.textContent=hms(t);
+  const st=Math.max(2,dur/400);ask(Math.round(Math.round(t/st)*st),false)});  // gerundet: Bilder wiederverwenden
+ w.addEventListener('pointerleave',hide);
+ s.addEventListener('input',()=>{hide();P.drag=true;ask(Math.min(+s.value,Math.floor(dur)-1),true)});
+ // losgelassen, ohne die Stelle zu ändern (dann kommt kein change): zurück zum Film
+ ['pointerup','pointercancel'].forEach(n=>s.addEventListener(n,()=>setTimeout(()=>{if(!P.seek)ppvEnd()},200)))}
+// Das große Bild bleibt stehen, bis der Film an der neuen Stelle läuft
+function ppvEnd(){if(!PPV)return;PPV.drag=PPV.seek=false;PPV.big.hidden=true;if(PPV.want&&PPV.want.drag)PPV.want=null}
 async function playRec(uuid,from){await qualities();
  // Werbeblöcke und Marken frisch holen (sonst nur geladen, wenn die Aufnahmeliste offen war – oder veraltet)
  if(from===undefined||typeof ADS=='undefined'||!ADS)await Promise.all([loadAds(),loadMarks()]);
@@ -289,7 +313,7 @@ async function playRec(uuid,from){await qualities();
    'adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L(recMarks(uuid)?'mk.play':
    adOf(uuid)&&adOf(uuid).ads.length?'ads.skip_pad':'pad.skip')}</label>`:''}</div>`);
   // Nur während des Ziehens nicht nachführen – der Fokus bleibt danach am Regler, die Anzeige muss trotzdem weiterlaufen
-  $('#pseek').addEventListener('change',e=>{e.target.dataset.drag='';playRec(uuid,+e.target.value)});
+  $('#pseek').addEventListener('change',e=>{e.target.dataset.drag='';if(PPV)PPV.seek=true;playRec(uuid,+e.target.value)});ppvInit(uuid,dur);
   PLAST={uuid,t:POFF,saved:r.pos};
    $('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
   $('#pseek').addEventListener('input',e=>{e.target.dataset.drag='1';$('#ptime').textContent=hms(+e.target.value)});
@@ -301,11 +325,12 @@ async function playRec(uuid,from){await qualities();
   '#pv');playRec(uuid,POFF+(v?v.currentTime:0))});
  $('#pv').addEventListener('playing',()=>{if(!resume)$('#pmsg').textContent='';else setTimeout(()=>{if($('#pmsg'))$(
   '#pmsg').textContent=''},8000)},{once:true});
+ $('#pv').addEventListener('loadeddata',ppvEnd,{once:true});
  $('#pv').addEventListener('ended',()=>recSavePos(uuid,dur,true),{once:true});
  PTIMER=setInterval(()=>{const v=$('#pv');if(!v)return clearInterval(PTIMER);const t=POFF+v.currentTime,s=$('#pseek');
   if(v.currentTime>0){PLAST.t=t;if(Math.abs(t-PLAST.saved)>=30)recSavePos(uuid,t)}
   // Werbung überspringen: nur beim Hineinlaufen (nicht, wenn man selbst mitten hinein gesprungen ist)
-  if(store('adskip')!='off'&&v.currentTime>2){const b=adBlocks(uuid).find(([x,y])=>t>=x&&t<x+3&&y-t>5);if(
+  if(store('adskip')!='off'&&v.currentTime>2&&!s.dataset.drag){const b=adBlocks(uuid).find(([x,y])=>t>=x&&t<x+3&&y-t>5);if(
    b&&b[1]>=dur-2){clearInterval(PTIMER);v.pause();msg(L('mk.end_reached'),true);return recSavePos(uuid,dur,true)}  // Ende-Marke
    if(b){clearInterval(PTIMER);msg(L('ads.skipped',{m:Math.round((b[1]-b[0])/60)}),true);return playRec(uuid,b[1])}}
   if(!s.dataset.drag){s.value=t;$('#ptime').textContent=hms(t)}},500)}

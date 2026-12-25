@@ -1867,6 +1867,28 @@ class StandbilderVoraus(unittest.TestCase):
         self.assertEqual(frames.order_steps('k+')[:2], [('k', 1), ('k', -1)])
         self.assertEqual(len(frames.order_steps(None)), 2 * len(frames.STEPS))
 
+    def test_vorschau_zeitleiste(self):
+        old, calls = (frames.render, keyindex.INDEX), []
+
+        class Index:
+            keys = self.KEYS
+
+            def load(self, fn):
+                return self.keys
+        try:
+            frames.render = lambda fn, t, before, keys=None, nice=0, near=False: calls.append((t, near)) or b'jpg'
+            keyindex.INDEX = Index()
+            f = frames.Frames(None, start=False)
+            f.preview('/x', 10)
+            f.preview('/x', 10.1)  # dasselbe I-Bild: aus dem Zwischenspeicher
+            self.assertEqual(calls, [(9.6, True)])
+            Index.keys = None  # ohne Verzeichnis: direkt an der Stelle, nicht als genaues Bild merken
+            f.preview('/x', 20)
+            self.assertEqual(calls[-1], (20.0, True))
+            self.assertIsNone(f.cached(f.key('/x', 20, False)))
+        finally:
+            frames.render, keyindex.INDEX = old
+
     def test_ziele_wie_im_browser(self):
         k = self.KEYS
         self.assertEqual(frames.snap_target(k, 64.0, 60), 124.16)   # nächstgelegenes I-Bild zu 124,0

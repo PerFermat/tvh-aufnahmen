@@ -4,7 +4,9 @@ Je Position braucht der Dialog vier Bilder – das Bild vor dem Schnitt-I-Bild, 
 I-Bild davor bzw. danach. Nach jeder Anzeige werden die Bilder für die möglichen Knöpfe vorausberechnet: zuerst
 der zuletzt benutzte Knopf in seiner Richtung, dann die Sprünge nach Größe (I-Bild, 1 s, 5 s, …), jeweils zuerst in
 der Richtung der letzten Eingabe. Jede neue Anzeige ersetzt die Warteschlange (neu priorisiert).
-Vorausberechnet wird nur mit I-Bild-Verzeichnis (keyindex) und nicht, während geschnitten oder aufgenommen wird."""
+Vorausberechnet wird nur mit I-Bild-Verzeichnis (keyindex) und nicht, während geschnitten oder aufgenommen wird.
+
+Die Vorschau auf der Zeitleiste des Players (preview) nutzt denselben Zwischenspeicher, ohne Vorausberechnung."""
 import bisect
 import collections
 import os
@@ -17,7 +19,7 @@ from . import keyindex
 CACHE_MAX = 300          # Bilder im Speicher (je ~20–40 KB)
 STEPS = ('k', 1, 5, 15, 30, 60, 120, 240)  # Knöpfe im Dialog: I-Bild und Sprünge in Sekunden
 THREADS = 2
-SCALE = 'yadif,scale=640:-2'
+SCALE = 'yadif,scale=640:trunc(320/dar)*2,setsar=1'  # im Seitenverhältnis der Anzeige (SD hat keine quadratischen Pixel)
 
 
 def parse_last(last):
@@ -95,9 +97,10 @@ def images_for(keys, k):
     return out
 
 
-def render(fn, t, before, keys=None, nice=0):
+def render(fn, t, before, keys=None, nice=0, near=False):
     """Standbild als JPEG (640 Pixel breit). before: das letzte Bild vor t – dekodiert ab dem I-Bild davor (aus dem
-    Verzeichnis), sonst ab einer halben Sekunde vorher. Ein I-Bild selbst ohne die Bilder davor zu dekodieren."""
+    Verzeichnis), sonst ab einer halben Sekunde vorher. Ein I-Bild selbst ohne die Bilder davor zu dekodieren;
+    near: ein I-Bild in der Nähe genügt."""
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, 'f.jpg')
         if before and t > 0.05:
@@ -109,7 +112,7 @@ def render(fn, t, before, keys=None, nice=0):
             cmd = ['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % s, '-i', fn, '-t', '%.3f' % (t - s - 0.001),
                    '-vf', SCALE, '-q:v', '4', '-update', '1', out]
         else:
-            iframe = bool(keys) and any(abs(k - t) < 0.006 for k in keyindex.window(keys, t, 0.05))
+            iframe = near or bool(keys) and any(abs(k - t) < 0.006 for k in keyindex.window(keys, t, 0.05))
             cmd = ['ffmpeg', '-v', 'error', '-y'] + (['-skip_frame', 'nokey'] if iframe else []) + [
                 '-ss', '%.3f' % max(0.0, t), '-i', fn, '-frames:v', '1', '-vf', SCALE, '-q:v', '4', out]
         if nice:
@@ -167,6 +170,19 @@ class Frames:
             keys = keyindex.INDEX.load(fn) if keyindex.INDEX else None
             data = render(fn, float(t), before, keys)
             if data:
+                self.put(k, data)
+        return data
+
+    def preview(self, fn, t):
+        """Vorschau für die Zeitleiste: das I-Bild an der Stelle – schnell, weil nur dieses eine dekodiert wird."""
+        keys = keyindex.INDEX.load(fn) if keyindex.INDEX else None
+        at = around(keys, float(t))[0] if keys else None
+        at = float(t) if at is None else at
+        k = self.key(fn, at, False)
+        data = self.cached(k)
+        if data is None:
+            data = render(fn, at, False, keys, near=True)
+            if data and keys:  # ohne Verzeichnis ist es nicht genau das Bild bei t – nicht für den Dialog merken
                 self.put(k, data)
         return data
 

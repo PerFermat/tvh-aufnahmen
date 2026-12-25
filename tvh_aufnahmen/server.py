@@ -127,7 +127,8 @@ def make_handler(app):
         '/api/marks-all': lambda h, q: app.marks.all(),
         '/api/cut-status': lambda h, q: app.cutter.status(),
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
-        '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1'),
+        '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1',
+                                                    q.get('near') == '1'),
         '/api/rec-keyframes': lambda h, q: h.rec_keyframes(q['uuid'], float(q.get('t') or 0), q.get('last')),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
@@ -406,13 +407,13 @@ def make_handler(app):
         def thumb(self, uuid, size='small'):
             self.send_jpeg(thumbnail(entry_info(app.tvh, uuid).get('filename'), size), 604800)
 
-        def rec_frame(self, uuid, t, before=False):
+        def rec_frame(self, uuid, t, before=False, near=False):
             """Standbild für den Schnittmarken-Dialog – meist schon vorausberechnet (frames.py); für dieselbe Datei
-            und Zeit ändert es sich nicht, der Browser darf es behalten."""
+            und Zeit ändert es sich nicht, der Browser darf es behalten. near: Vorschau auf der Zeitleiste des Players."""
             fn = entry_info(app.tvh, uuid).get('filename')
             if not file_exists(fn):
                 raise ValueError(_('srv.file_not_found'))
-            data = app.frames.get(fn, t, before)
+            data = app.frames.preview(fn, t) if near else app.frames.get(fn, t, before)
             if not data:
                 return self.send(404, {'error': _('srv.no_thumb')})
             self.send_response(200)
