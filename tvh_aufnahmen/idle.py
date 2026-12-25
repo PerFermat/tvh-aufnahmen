@@ -70,3 +70,34 @@ def hold(p, check, every=CHECK):
     finally:
         resume(p.pid)
     return time.time() - t0
+
+
+def end_orphans(wait=5):
+    """Beim Start: Kindprozesse beenden, die einen Neustart per exec (updater.restart, dieselbe Prozessnummer)
+    überlebt haben – sonst liefe etwa die alte Werbesuche neben der neuen im selben Ordner weiter. Erst jetzt statt
+    vor dem exec, damit kein Thread den Abbruch noch als Ergebnis speichert."""
+    kids = family(os.getpid())[:-1]
+    for sig in (signal.SIGTERM, signal.SIGCONT):  # angehaltene bekommen SIGTERM erst nach dem Fortsetzen
+        for pid in kids:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+    end, killed = time.time() + wait, False
+    while True:
+        try:
+            pid, _status = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:  # keine mehr
+            return len(kids)
+        if pid:
+            continue
+        if time.time() > end:
+            if killed:
+                return len(kids)
+            killed, end = True, time.time() + wait
+            for k in kids:
+                try:
+                    os.kill(k, signal.SIGKILL)
+                except OSError:
+                    pass
+        time.sleep(0.05)

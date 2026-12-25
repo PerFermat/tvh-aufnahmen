@@ -63,6 +63,7 @@ def main():
     p.add_argument('--version', action='version', version='tvh-aufnahmen ' + __version__)
     p.add_argument('--bind', default='::', help=_('cli.bind'))
     a = p.parse_args()
+    idle.end_orphans()
 
     default_dir = os.path.expanduser('~/Tvheadend/Extern/Aufnahmen')
     cfg = {'tvh': 'http://localhost:9981', 'lang': 'ger', 'user': '', 'password': '',

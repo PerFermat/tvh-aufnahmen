@@ -625,6 +625,26 @@ class HtsImport(unittest.TestCase):
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
 
 
+class NeustartOhneWaisen(unittest.TestCase):
+    def test_kinder_enden_nach_exec(self):
+        """Nach einem Neustart per exec enden alte Kindprozesse – auch angehaltene."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        code = """if 1:
+            import os, signal, subprocess, sys
+            sys.path.insert(0, %r)
+            if len(sys.argv) > 1:
+                from tvh_aufnahmen import idle
+                print(idle.end_orphans(), [p for p in sys.argv[1:] if os.path.exists('/proc/' + p)])
+            else:
+                kids = [subprocess.Popen(['sleep', '60']) for _i in range(2)]
+                os.kill(kids[1].pid, signal.SIGSTOP)
+                os.execv(sys.executable, [sys.executable, '-c', os.environ['CODE']] + [str(k.pid) for k in kids])
+            """ % root
+        out = subprocess.run([sys.executable, '-c', code], env=dict(os.environ, CODE=code), capture_output=True,
+                             text=True, timeout=30)
+        self.assertEqual(out.stdout.strip(), '2 []', out.stderr)
+
+
 class Vorschaubilder(unittest.TestCase):
     """Gespeicherte Vorschaubilder der Zeitleiste (previews.py)."""
 
