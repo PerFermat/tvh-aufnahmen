@@ -41,7 +41,7 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
   <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><img class="mkpip" id="mkpipB" alt="" hidden onclick="mkPip(event,this)"><figcaption id="mkcapB"></figcaption></figure></div>
   <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
-  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
+  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="ppvEnd();mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
  <div class="mkjump">${[240,120,60,30,15,5,1,'k'].map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
   'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
@@ -59,7 +59,7 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
    `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>${mkAdNote(uuid)}`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
- mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
+ ppvInit($('#mkseek'),uuid,MK.dur);mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
 // Blöcke, die repeats.py angepasst hat: nach der Werbung wiederholte der Sender, was davor lief – geschnitten wird
 // in der Mitte der Doppelung (alter Block → neuer Block)
@@ -101,7 +101,7 @@ async function recCutNow(){const u=MK.uuid,keep=$('#mkkeep').checked,e=mkEff();
  try{const r=await api('/api/marks-save',{uuid:u,start:e.start,end:e.end,ads:e.ads});MARKS[u]=r.marks}catch(err){btn.disabled=false;return msg(err.message)}
  await cutNow(u,keep,(p,t)=>{bar.querySelector('.meter div').style.width=p+'%';bar.querySelector('span').textContent=t},()=>!!$('#cutprog'),
   ()=>{btn.disabled=false;bar.hidden=true})}
-// Bild folgt der Position laufend, auch beim Ziehen des Schiebers: immer nur ein Bild zugleich laden, danach gleich
+// Bild folgt der Position: immer nur ein Bild zugleich laden, danach gleich
 // das zur inzwischen erreichten Stelle (ein Standbild dauert gut 0,2 s)
 let MKIMG={busy:false,shown:null};
 // Klick aufs Bild: ab der aktuellen Stelle abspielen (wie im Player, mit Ton), nochmal Klick: anhalten – die
@@ -131,6 +131,7 @@ function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(
 function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;if(!how)MK.last=String(Math.round(t-from));
  MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*100)/100));$('#mktime').textContent=hms(MK.t);
  if(how!='slide')$('#mkseek').value=MK.t;
+ if(how=='slide')return;  // beim Ziehen nur das kleine Bild über dem Regler (ppvInit in player.js)
  if(how)return mkFrame();
  mkSnap(Math.sign(MK.t-from),from)}
 let MKSNAP=0;

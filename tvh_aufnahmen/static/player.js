@@ -273,11 +273,12 @@ async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor
  try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
 // Vorschau auf der Zeitleiste: beim Überfahren ein kleines Bild über dem Zeiger, beim Ziehen groß im Player. Es lädt
 // immer nur ein Bild; kommt inzwischen eine neue Stelle dazu, zählt nur die letzte.
+// Im Schnittmarken-Dialog (ohne box) auch beim Ziehen nur das kleine Bild über dem Regler.
 // Zuerst erscheint sofort das kleine gespeicherte Bild (previews.py), beim Verweilen während des Ziehens das scharfe.
 let PPV=null;
 // Gespeicherte Bilder holen (Aufbau der Datei: siehe previews.py); solange sie erst entstehen, alle 3 s den Rest
-async function ppvStrip(P,uuid){let pos=0,buf=new Uint8Array(0);
- while(PPV===P&&$('#pseek')){let r,d;try{r=await fetch(`/api/previews?uuid=${uuid}&from=${pos}`);if(!r.ok)return;d=new Uint8Array(await r.arrayBuffer())}catch(e){return}
+async function ppvStrip(P,uuid,s){let pos=0,buf=new Uint8Array(0);
+ while(PPV===P&&s.isConnected){let r,d;try{r=await fetch(`/api/previews?uuid=${uuid}&from=${pos}`);if(!r.ok)return;d=new Uint8Array(await r.arrayBuffer())}catch(e){return}
   if(PPV!==P)return;pos+=d.length;const b=new Uint8Array(buf.length+d.length);b.set(buf);b.set(d,buf.length);let o=0;
   if(!P.step){const nl=b.indexOf(10);if(nl>=0){P.step=JSON.parse(new TextDecoder().decode(b.subarray(0,nl))).step;o=nl+1}}
   if(P.step){const v=new DataView(b.buffer);while(o+8<=b.length){const k=v.getUint32(o),n=v.getUint32(o+4);if(o+8+n>b.length)break;
@@ -287,11 +288,11 @@ async function ppvStrip(P,uuid){let pos=0,buf=new Uint8Array(0);
 // Nächstgelegenes gespeichertes Bild, höchstens eine Minute (6 Bilder) entfernt; exact: genau das zuständige
 function ppvSmall(P,t){if(!P.step)return null;const k=Math.round(t/P.step);
  for(let i=0;i<=6;i++)for(const j of [k-i,k+i])if(P.small.has(j))return {url:P.small.get(j),exact:!i||P.full};return null}
-function ppvInit(uuid,dur){const s=$('#pseek'),w=s.parentElement,tip=document.createElement('div'),big=new Image();
+function ppvInit(s,uuid,dur,box){const w=s.parentElement,tip=document.createElement('div'),big=box&&new Image();
  tip.className='ptip';tip.hidden=true;tip.innerHTML='<img alt=""><b></b>';w.append(tip);
- big.className='pbig';big.hidden=true;big.alt='';$('#pwrap').append(big);
+ if(big){big.className='pbig';big.hidden=true;big.alt='';box.append(big)}
  if(PPV)PPV.small.forEach(u=>URL.revokeObjectURL(u));
- const P=PPV={busy:false,want:null,drag:false,big,small:new Map(),step:0,full:false};ppvStrip(P,uuid);
+ const P=PPV={busy:false,want:null,drag:false,big,tip,small:new Map(),step:0,full:false};ppvStrip(P,uuid,s);
  const load=async()=>{if(P.busy||!P.want)return;P.busy=true;const {t,drag}=P.want;P.want=null;
   const im=new Image();im.src=`/api/rec-frame?uuid=${uuid}&near=1&t=${t}`;
   try{await im.decode();if(drag&&P.drag&&!P.want){big.src=im.src;big.hidden=false}else if(!drag&&!P.want&&!tip.hidden){const i=tip.firstChild;i.src=im.src;i.hidden=false}}catch(e){}
@@ -300,17 +301,18 @@ function ppvInit(uuid,dur){const s=$('#pseek'),w=s.parentElement,tip=document.cr
   if(m){const i=drag?big:tip.firstChild;i.src=m.url;i.hidden=false;if(!drag&&m.exact)return}
   P.want={t,drag};wait=setTimeout(load,drag?(m?250:0):60)};
  const hide=()=>{tip.hidden=true;if(P.want&&!P.want.drag)P.want=null};
- w.addEventListener('pointermove',e=>{if(e.pointerType!='mouse'||e.buttons||P.drag)return hide();
-  const b=s.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-b.left-8)/(b.width-16))),t=x*dur,half=Math.min(84,b.width/2);
+ const show=(x,t)=>{const b=s.getBoundingClientRect(),half=Math.min(84,b.width/2);
   if(tip.hidden){tip.hidden=false;tip.firstChild.hidden=!tip.firstChild.src}
-  tip.style.left=Math.max(half,Math.min(b.width-half,e.clientX-b.left))+'px';tip.lastChild.textContent=hms(t);
-  const st=Math.max(2,dur/400);ask(Math.round(Math.round(t/st)*st),false)});  // gerundet: Bilder wiederverwenden
- w.addEventListener('pointerleave',hide);
- s.addEventListener('input',()=>{hide();P.drag=true;ask(Math.min(+s.value,Math.floor(dur)-1),true)});
+  tip.style.left=Math.max(half,Math.min(b.width-half,x))+'px';tip.lastChild.textContent=hms(t);
+  const st=Math.max(2,dur/400);ask(Math.round(Math.round(t/st)*st),false)};  // gerundet: Bilder wiederverwenden
+ w.addEventListener('pointermove',e=>{if(!big&&P.drag)return;if(e.pointerType!='mouse'||e.buttons||P.drag)return hide();
+  const b=s.getBoundingClientRect(),x=e.clientX-b.left;show(x,Math.max(0,Math.min(1,(x-8)/(b.width-16)))*dur)});
+ w.addEventListener('pointerleave',()=>{if(big||!P.drag)hide()});
+ s.addEventListener('input',()=>{P.drag=true;if(!big)return show(8+(s.getBoundingClientRect().width-16)*s.value/s.max,+s.value);hide();ask(Math.min(+s.value,Math.floor(dur)-1),true)});
  // losgelassen, ohne die Stelle zu ändern (dann kommt kein change): zurück zum Film
  ['pointerup','pointercancel'].forEach(n=>s.addEventListener(n,()=>setTimeout(()=>{if(!P.seek)ppvEnd()},200)))}
 // Das große Bild bleibt stehen, bis der Film an der neuen Stelle läuft
-function ppvEnd(){if(!PPV)return;PPV.drag=PPV.seek=false;PPV.big.hidden=true;if(PPV.want&&PPV.want.drag)PPV.want=null}
+function ppvEnd(){if(!PPV)return;if(PPV.big)PPV.big.hidden=true;else if(PPV.drag)PPV.tip.hidden=true;PPV.drag=PPV.seek=false;if(PPV.want&&PPV.want.drag)PPV.want=null}
 async function playRec(uuid,from){await qualities();
  // Werbeblöcke und Marken frisch holen (sonst nur geladen, wenn die Aufnahmeliste offen war – oder veraltet)
  if(from===undefined||typeof ADS=='undefined'||!ADS)await Promise.all([loadAds(),loadMarks()]);
@@ -329,7 +331,7 @@ async function playRec(uuid,from){await qualities();
    'adskip')!='off'?'checked':''} onchange="store('adskip',this.checked?'on':'off')"> ${L(recMarks(uuid)?'mk.play':
    adOf(uuid)&&adOf(uuid).ads.length?'ads.skip_pad':'pad.skip')}</label>`:''}</div>`);
   // Nur während des Ziehens nicht nachführen – der Fokus bleibt danach am Regler, die Anzeige muss trotzdem weiterlaufen
-  $('#pseek').addEventListener('change',e=>{e.target.dataset.drag='';if(PPV)PPV.seek=true;playRec(uuid,+e.target.value)});ppvInit(uuid,dur);
+  $('#pseek').addEventListener('change',e=>{e.target.dataset.drag='';if(PPV)PPV.seek=true;playRec(uuid,+e.target.value)});ppvInit($('#pseek'),uuid,dur,$('#pwrap'));
   PLAST={uuid,t:POFF,saved:r.pos};
    $('#dlg').addEventListener('close',()=>{if(PLAST.uuid==uuid&&PLAST.t>30)recSavePos(uuid,PLAST.t);if(cur=='rec')fillRecordings()},{once:true});
   $('#pseek').addEventListener('input',e=>{e.target.dataset.drag='1';$('#ptime').textContent=hms(+e.target.value)});
