@@ -17,6 +17,7 @@ from .frames import Frames
 from .marks import Marks
 from .posters import Posters
 from .power import Power
+from .previews import Previews
 from .programme import Programme
 from .seasons import Seasons
 from .reception import Reception
@@ -85,6 +86,7 @@ def main():
     app.seasons = Seasons(client_id=lambda: app.cfg.get('trakt_id'))
     app.archive = EpgArchive()
     app.reception = Reception()
+    app.previews = Previews(app)  # Vorschaubilder für die Zeitleiste
     app.ads = Ads(app)
     app.marks = Marks(app)
     app.programme = Programme(app)  # Beginn/Ende der Sendung aus dem Sendersignal

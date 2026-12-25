@@ -48,7 +48,7 @@ def active_jobs(app):
     out = []
     a = app.ads.active()
     if a:
-        out.append(dict(a, kind='ads', title=entry_info(app.tvh, a['uuid']).get('disp_title') or ''))
+        out.append(dict(a, kind='previews' if a['stage'] == 'preview' else 'ads', title=entry_info(app.tvh, a['uuid']).get('disp_title') or ''))
     c = app.cutter
     if c.running:
         pr = c.progress()
@@ -69,7 +69,7 @@ def active_jobs(app):
     return out
 
 
-JOB_PROC = {'ads': 'comskip', 'cut': 'ffmpeg', 'prep': 'ffmpeg'}  # welcher Kindprozess die Arbeit erledigt
+JOB_PROC = {'ads': 'comskip', 'cut': 'ffmpeg', 'prep': 'ffmpeg', 'previews': 'ffmpeg'}  # welcher Kindprozess die Arbeit erledigt
 
 
 def with_job_cpu(st):
@@ -129,6 +129,7 @@ def make_handler(app):
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1',
                                                     q.get('near') == '1'),
+        '/api/previews': lambda h, q: h.previews(q['uuid'], int(q.get('from') or 0)),
         '/api/rec-keyframes': lambda h, q: h.rec_keyframes(q['uuid'], float(q.get('t') or 0), q.get('last')),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
@@ -422,6 +423,11 @@ def make_handler(app):
             self.send_header('Cache-Control', 'private, max-age=3600')
             self.end_headers()
             self.wfile.write(data)
+
+        def previews(self, uuid, start):
+            """Vorschaubilder der Zeitleiste ab Byte start; der Kopf X-State sagt, ob noch welche kommen (previews.py)."""
+            state, data = app.previews.read(uuid, rec_file(app, uuid)['filename'], max(0, start))
+            self.send(200, data, 'application/octet-stream', {'X-State': state, 'Cache-Control': 'no-store'})
 
         def rec_keyframes(self, uuid, t, last):
             """I-Bilder um die Position; danach die Bilder für die Knöpfe vorausberechnen (neu priorisiert)."""

@@ -212,6 +212,8 @@ class Programme:
         with self.lock:
             for u in [u for u in self.known if u not in uuids]:
                 del self.known[u]
+        if getattr(self.app, 'previews', None):
+            self.app.previews.clean(uuids)
         for e in entries:
             if file_exists(e.get('filename')) and self.cached(e['uuid'], e['filename']) is False:
                 self.hold()

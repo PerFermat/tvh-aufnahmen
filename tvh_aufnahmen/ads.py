@@ -202,7 +202,7 @@ class Ads:
         s = self.settings()
         with self.lock:
             running = self.proc[0] if self.proc else None
-            return dict(s, comskip=self.available(), available=self.available() and s['mode'] != 'off',
+            return dict(s, previews=bool(self.app.cfg.get('previews', True)), comskip=self.available(), available=self.available() and s['mode'] != 'off',
                         running=running, wanted=list(self.wanted), pending=self.pending,
                         results={} if s['mode'] == 'off' else
                         {u: {'ads': self.blocks(r), 'error': r.get('error'), 'cut': r.get('cut'),
@@ -220,7 +220,8 @@ class Ads:
             out = {'uuid': self.proc[0], 'since': int(getattr(self, 'started', 0)), 'wanted': self.proc[4],
                    'pending': self.pending, 'more': auto, 'paused': self.paused[0] if self.paused else None}
             now = self.paused[1] if self.paused else time.time()  # angehalten: Zeit steht
-            if self.proc[5] not in ('remux', 'repeat'):  # Kopie (ffmpeg) und Wiederholungssuche ohne Fortschritt
+            out['stage'] = self.proc[5]
+            if self.proc[5] not in ('remux', 'repeat', 'preview'):  # diese Schritte ohne Fortschritt
                 pct = log_percent(os.path.join(self.proc[2], 'comskip.log'), getattr(self, 'log_at', 0))
                 out['pct'] = pct
                 out['left'] = remaining(now - getattr(self, 'stage_at', now), pct)
@@ -243,6 +244,8 @@ class Ads:
         if not 0 <= gap <= MAX_GAP:
             raise ValueError(_('srv.ads_gap', n=MAX_GAP))
         days = max(1, min(365, int(req.get('days') if req.get('days') is not None else self.settings()['days'])))
+        if req.get('previews') is not None:
+            self.app.change(previews=bool(req['previews']))
         self.app.change(ads_mode=mode, ads_start=start, ads_end=end, ads_gap=gap, ads_days=days)
         self.idle_since = 0  # mit den neuen Einstellungen gleich wieder nachsehen
         if mode == 'off':
@@ -327,7 +330,7 @@ class Ads:
             if self.proc:
                 uuid, p, work, fn, wanted, stage = self.proc
                 if p.poll() is None:
-                    if not (self.wanted and not wanted):
+                    if not self.wanted or wanted or stage == 'preview':
                         self.hold(p)
                         return
                     self.kill(p)
@@ -390,6 +393,11 @@ class Ads:
             code = 'ffmpeg %s' % code
         elif stage == 'repeat':  # Wiederholungssuche fertig (oder gescheitert – dann gilt die EDL wie sie ist)
             self.finish(uuid, 0, work, fn)
+            return
+        elif stage == 'preview':  # Vorschaubilder fertig (oder gescheitert – dann erzeugt sie der Player)
+            from . import keyindex
+            shutil.rmtree(work, ignore_errors=True)
+            keyindex.build_async(fn)
             return
         edl = find_edl(work)
         blocks = read_edl(edl) if edl else []
@@ -476,10 +484,20 @@ class Ads:
         with open(os.path.join(DIR, uuid + '.json'), 'w') as f:
             json.dump(res, f)
         shutil.rmtree(work, ignore_errors=True)
-        from . import keyindex  # zusammen mit der Werbesuche: I-Bild-Verzeichnis für den Schnittmarken-Dialog
-        keyindex.build_async(fn)
         with self.lock:
             self.results[uuid] = res
             if self.current == uuid:
                 self.current = None
                 self.save_wanted()
+        from . import keyindex  # zusammen mit der Werbesuche: I-Bild-Verzeichnis für den Schnittmarken-Dialog
+        if not self.preview(uuid, work, fn, duration):  # nacheinander, die Platte soll nicht springen
+            keyindex.build_async(fn)
+
+    def preview(self, uuid, work, fn, duration):
+        """Letzter Schritt: Vorschaubilder für die Zeitleiste (previews.py)."""
+        pv = getattr(self.app, 'previews', None)
+        if not pv or not duration or not pv.enabled() or pv.ready(uuid, fn):
+            return False
+        os.makedirs(work, exist_ok=True)
+        self.run(uuid, pv.command(uuid, fn, duration, 4, '.neu'), work, fn, False, 'preview')
+        return True

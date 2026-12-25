@@ -273,16 +273,32 @@ async function recSavePos(uuid,t,done){const r=R(uuid);if(!r)return;t=Math.floor
  try{const x=await api('/api/playpos',{uuid,pos:done?0:t,done});r.pos=x.pos;r.played=x.played}catch(e){warn('playpos',e)}}
 // Vorschau auf der Zeitleiste: beim Überfahren ein kleines Bild über dem Zeiger, beim Ziehen groß im Player. Es lädt
 // immer nur ein Bild; kommt inzwischen eine neue Stelle dazu, zählt nur die letzte.
+// Zuerst erscheint sofort das kleine gespeicherte Bild (previews.py), beim Verweilen während des Ziehens das scharfe.
 let PPV=null;
+// Gespeicherte Bilder holen (Aufbau der Datei: siehe previews.py); solange sie erst entstehen, alle 3 s den Rest
+async function ppvStrip(P,uuid){let pos=0,buf=new Uint8Array(0);
+ while(PPV===P&&$('#pseek')){let r,d;try{r=await fetch(`/api/previews?uuid=${uuid}&from=${pos}`);if(!r.ok)return;d=new Uint8Array(await r.arrayBuffer())}catch(e){return}
+  if(PPV!==P)return;pos+=d.length;const b=new Uint8Array(buf.length+d.length);b.set(buf);b.set(d,buf.length);let o=0;
+  if(!P.step){const nl=b.indexOf(10);if(nl>=0){P.step=JSON.parse(new TextDecoder().decode(b.subarray(0,nl))).step;o=nl+1}}
+  if(P.step){const v=new DataView(b.buffer);while(o+8<=b.length){const k=v.getUint32(o),n=v.getUint32(o+4);if(o+8+n>b.length)break;
+   if(n)P.small.set(k,URL.createObjectURL(new Blob([b.subarray(o+8,o+8+n)],{type:'image/jpeg'})));o+=8+n}}
+  buf=b.slice(o);const st=r.headers.get('X-State');if(st!='running'){P.full=st=='done';return}
+  await new Promise(z=>setTimeout(z,3000))}}
+// Nächstgelegenes gespeichertes Bild, höchstens eine Minute (6 Bilder) entfernt; exact: genau das zuständige
+function ppvSmall(P,t){if(!P.step)return null;const k=Math.round(t/P.step);
+ for(let i=0;i<=6;i++)for(const j of [k-i,k+i])if(P.small.has(j))return {url:P.small.get(j),exact:!i||P.full};return null}
 function ppvInit(uuid,dur){const s=$('#pseek'),w=s.parentElement,tip=document.createElement('div'),big=new Image();
  tip.className='ptip';tip.hidden=true;tip.innerHTML='<img alt=""><b></b>';w.append(tip);
  big.className='pbig';big.hidden=true;big.alt='';$('#pwrap').append(big);
- const P=PPV={busy:false,want:null,drag:false,big};
+ if(PPV)PPV.small.forEach(u=>URL.revokeObjectURL(u));
+ const P=PPV={busy:false,want:null,drag:false,big,small:new Map(),step:0,full:false};ppvStrip(P,uuid);
  const load=async()=>{if(P.busy||!P.want)return;P.busy=true;const {t,drag}=P.want;P.want=null;
   const im=new Image();im.src=`/api/rec-frame?uuid=${uuid}&near=1&t=${t}`;
-  try{await im.decode();if(drag&&P.drag){big.src=im.src;big.hidden=false}else if(!drag){const i=tip.firstChild;i.src=im.src;i.hidden=false}}catch(e){}
+  try{await im.decode();if(drag&&P.drag&&!P.want){big.src=im.src;big.hidden=false}else if(!drag&&!P.want&&!tip.hidden){const i=tip.firstChild;i.src=im.src;i.hidden=false}}catch(e){}
   P.busy=false;load()};
- let wait;const ask=(t,drag)=>{P.want={t,drag};clearTimeout(wait);wait=setTimeout(load,drag?0:60)};
+ let wait;const ask=(t,drag)=>{const m=ppvSmall(P,t);clearTimeout(wait);P.want=null;
+  if(m){const i=drag?big:tip.firstChild;i.src=m.url;i.hidden=false;if(!drag&&m.exact)return}
+  P.want={t,drag};wait=setTimeout(load,drag?(m?250:0):60)};
  const hide=()=>{tip.hidden=true;if(P.want&&!P.want.drag)P.want=null};
  w.addEventListener('pointermove',e=>{if(e.pointerType!='mouse'||e.buttons||P.drag)return hide();
   const b=s.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-b.left-8)/(b.width-16))),t=x*dur,half=Math.min(84,b.width/2);

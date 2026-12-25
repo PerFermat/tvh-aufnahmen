@@ -11,7 +11,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, programme, reception, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, previews, programme, reception, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -623,6 +623,78 @@ class HtsImport(unittest.TestCase):
             os.makedirs(os.path.join(d, '.versteckt'))
             r = hts_import.subdirs(d)
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
+
+
+class Vorschaubilder(unittest.TestCase):
+    """Gespeicherte Vorschaubilder der Zeitleiste (previews.py)."""
+
+    def test_reihenfolge(self):
+        o = previews.order(20)
+        self.assertEqual(o[:4], [0, 6, 12, 18])
+        self.assertEqual(sorted(o), list(range(20)))
+
+    def test_erzeugen_und_lesen(self):
+        with tempfile.TemporaryDirectory() as d:
+            fn = os.path.join(d, 'a.ts')
+            with open(fn, 'w') as f:
+                f.write('film')
+
+            class FakeApp:
+                cfg = {}
+            p = previews.Previews(FakeApp(), d)
+            self.assertFalse(p.ready('u', fn))
+            previews.build(fn, p.path('u'), p.path('u', '.part'), 95, 2, lambda fn, t: b'' if t == 30 else b'j%d' % t)
+            self.assertTrue(p.ready('u', fn))
+            state, data = p.read('u', fn)
+            self.assertEqual(state, 'done')
+            head, rest = data.split(b'\n', 1)
+            self.assertEqual(json.loads(head), {'size': 4, 'step': 10, 'n': 9})
+            got, o = {}, 0
+            while o < len(rest):
+                k, n = int.from_bytes(rest[o:o + 4], 'big'), int.from_bytes(rest[o + 4:o + 8], 'big')
+                got[k] = rest[o + 8:o + 8 + n]
+                o += 8 + n
+            self.assertEqual((len(got), got[8], got[3]), (9, b'j80', b''))
+            self.assertEqual(p.read('u', fn, 5)[1], data[5:])
+            with open(fn, 'a') as f:  # geschnitten: andere Datei
+                f.write('x')
+            self.assertFalse(p.ready('u', fn))
+            FakeApp.cfg = {'previews': False}
+            self.assertEqual(p.read('u', fn), ('off', b''))
+            p.clean({'u'})
+            self.assertTrue(os.path.exists(p.path('u')))
+            p.clean(set())
+            self.assertFalse(os.path.exists(p.path('u')))
+            self.assertTrue(os.path.exists(fn))  # frische fremde Dateien bleiben
+
+    def test_schritt_nach_der_werbesuche(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = ads.DIR, ads.Ads.run, ads.probe, keyindex.build_async
+            ads.DIR, runs, index = d, [], []
+            ads.Ads.run = lambda self, uuid, cmd, w, fn, wanted, stage: runs.append((cmd, stage))
+            ads.probe = lambda fn: (100.0, 0, 0)
+            keyindex.build_async = index.append
+            try:
+                fn = os.path.join(d, 'a.ts')
+                open(fn, 'w').close()
+
+                class FakeApp:
+                    cfg = {}
+                app = FakeApp()
+                app.previews = previews.Previews(app, os.path.join(d, 'v'))
+                a = ads.Ads(app)
+                work = os.path.join(d, 'arbeit')
+                a.finish('u', 0, work, fn)
+                self.assertEqual(runs[0][1], 'preview')
+                self.assertIn('u', a.results)  # das Ergebnis der Werbesuche steht schon vorher fest
+                self.assertEqual(index, [])
+                a.after_run('u', 0, work, fn, False, 'preview')
+                self.assertEqual(index, [fn])
+                app.cfg = {'previews': False}
+                a.finish('u', 0, work, fn)
+                self.assertEqual((len(runs), len(index)), (1, 2))
+            finally:
+                ads.DIR, ads.Ads.run, ads.probe, keyindex.build_async = old
 
 
 class Sendersignal(unittest.TestCase):
