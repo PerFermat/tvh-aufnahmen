@@ -201,6 +201,18 @@ def cut_key(fn, t):
     return keyframes_around(fn, t)['cut']
 
 
+START_AD = 60  # so bald nach dem erkannten Beginn darf eine Werbung anfangen, damit sie noch davor gehört (Sekunden)
+
+
+def start_after_ad(start, ads):
+    """Fängt gleich nach dem erkannten Beginn eine Werbung an (oder läuft sie dort schon), liegt der Beginn noch in der
+    Werbepause vor der Sendung: Dann beginnt sie erst am Werbeende. Der Block muss länger sein als das Stück davor –
+    sonst fiele wegen eines kurzen Fehlalarms der echte Anfang weg. Wie startAfterAd in player.js."""
+    if start is None:
+        return None
+    return max([start] + [b for a, b in ads if a <= start + START_AD and b > start and b - a > a - start])
+
+
 def suggest_keys(fn, req):
     """Vorschlag (erkannte Werbung, Vor-/Nachlauf) auf I-Bilder legen, so dass keine Werbung übrig bleibt:
     Werbebeginn und Ende auf das I-Bild an/vor der Stelle (lieber ein paar Bilder Film zu wenig), Werbeende und
@@ -222,9 +234,13 @@ def suggest_keys(fn, req):
     def num(v):
         return None if v in (None, '') else float(v)
     start, end = num(req.get('start')), num(req.get('end'))
+    found = [(float(a), float(b)) for a, b in req.get('ads') or []]
+    start = start_after_ad(start, found)
     ads = []
-    for a, b in req.get('ads') or []:
-        a, b = before(float(a)), after(float(b))
+    for a, b in found:
+        if start is not None and b <= start:
+            continue
+        a, b = before(a), after(b)
         if b > a:
             ads.append([a, b])
     return {'start': after(start) if start is not None else None, 'end': before(end) if end is not None else None,

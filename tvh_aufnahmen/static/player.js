@@ -254,7 +254,10 @@ const recDur=r=>{const a=typeof adOf=='function'&&adOf(r.uuid),span=(r.stop_real
  return Math.max(60,a&&a.duration?a.duration:span>r.stop-r.start+60?span-30:r.stop-r.start)};
 // Beginn und Ende der Sendung in der Datei aus Sendersignal (r.signal), sonst aus Vor- und Nachlauf – wie
 // programme_marks in marks.py
-function recPad(r){const dur=recDur(r),span=(r.stop_real||r.stop)-(r.start_real||r.start);let warm=span-dur;
+function recPad(r){const p=recPadRaw(r),a=typeof adOf=='function'&&adOf(r.uuid);return {start:startAfterAd(p.start,(a&&a.ads)||[]),end:p.end}}
+// Werbung gleich nach dem erkannten Beginn gehört noch zur Pause davor – wie start_after_ad in marks.py
+const startAfterAd=(s,ads)=>s==null?s:Math.max(s,...ads.filter(([a,b])=>a<=s+60&&b>s&&b-a>a-s).map(x=>x[1]));
+function recPadRaw(r){const dur=recDur(r),span=(r.stop_real||r.stop)-(r.start_real||r.start);let warm=span-dur;
  if(!(warm>=0&&warm<=120))warm=30;const a=(r.start-(r.start_real||r.start))-warm,b=a+(r.stop-r.start);
  const p={start:a>45?a:null,end:a+60<b&&b<dur-45?b:null},s=r.signal;if(!s)return p;
  const start=s.start??p.start;if(s.end==null)return {start,end:null};

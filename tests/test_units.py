@@ -2120,6 +2120,14 @@ class StandbilderVoraus(unittest.TestCase):
         self.assertEqual(t[:3], [64.64, 63.36, 65.28])  # I-Bild vor, zurück, dann +1 s
         self.assertEqual(frames.images_for(k, 64.64), [(64.64, True), (64.64, False), (64.0, False), (65.28, False)])
 
+    def test_beginn_in_der_werbung(self):
+        f = marks.start_after_ad
+        self.assertEqual(f(971, [[983, 1078], [2000, 2300]]), 1078)  # 12 s nach dem Beginn: Beginn = Werbeende
+        self.assertEqual(f(971, [[900, 1078]]), 1078)  # Beginn mitten im Block
+        self.assertEqual(f(971, [[1040, 1200]]), 971)  # erst später: echte Unterbrechung
+        self.assertEqual(f(971, [[1000, 1002]]), 971)  # kurzer Fehlalarm
+        self.assertEqual((f(971, [[100, 900]]), f(None, [[0, 50]])), (971, None))
+
     def test_vorschlag_auf_ibilder(self):
         orig = marks.keyframes
         marks.keyframes = lambda fn, t, base, window=8: [k for k in self.KEYS if abs(k - t) <= window]
