@@ -46,10 +46,10 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
   'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
   onclick="mkGo(MK.t-${s})">−${mkStep(s)}</button></div>`).join('')}</div>
- <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],null,['adB',L('mk.ad_end'),'b warn','A'],
-  ['end','⏹ '+L('mk.end'),'b','B']].map(x=>{if(!x)return `<button class="b sec" id="mkundo" onclick="mkUndo()" title="${L('mk.undo_tip')}" disabled>↶ ${
-   L('mk.undo')}</button>`;const [w,label,cls,side]=x;return `<button class="${cls}" onclick="mkSet('${w}')"
-  onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`}).join('')}</div>
+ <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],['adB',L('mk.ad_end'),'b warn','A'],
+  ['end','⏹ '+L('mk.end'),'b','B']].map(([w,label,cls,side])=>`<button class="${cls}" onclick="mkSet('${w}')"
+  onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`).join('')}<button class="b sec" id="mkundo" style="margin-left:auto"
+  onclick="mkUndo()" title="${L('mk.undo_tip')}" aria-label="${L('mk.undo_tip')}" disabled>↶</button></div>
  <div id="mklist"></div>
  ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
