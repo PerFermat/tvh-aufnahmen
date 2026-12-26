@@ -81,11 +81,13 @@ def slim(e):
     if not files:
         return None
     num = lambda k: int(e.get(k) or 0) if str(e.get(k) or 0).lstrip('-').isdigit() else 0  # noqa: E731
+    ep = e.get('episode')
     return {'name': os.path.basename(files[0]['filename']), 'size': files[0].get('size') or 0,
             'title': text(e.get('title')), 'subtitle': text(e.get('subtitle')),
             'description': text(e.get('description')), 'channelname': e.get('channelname') or '',
             'start': num('start'), 'stop': num('stop'), 'start_extra': num('start_extra'),
-            'stop_extra': num('stop_extra'), 'playcount': num('playcount'), 'playposition': num('playposition')}
+            'stop_extra': num('stop_extra'), 'playcount': num('playcount'), 'playposition': num('playposition'),
+            'episode': ep if isinstance(ep, dict) else None}  # Staffel/Folge
 
 
 def load(path):

@@ -22,7 +22,7 @@ from .files import file_exists
 from .i18n import _
 from .marks import auto_marks, keep_parts, part_cmd, snap_parts
 from .player import STREAMS
-from .recordings import create_entry
+from .recordings import copy_conf, create_copy, episode_text
 from .tvh import entry_info, file_moved, running_recordings
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/schneiden.json')
@@ -158,6 +158,10 @@ class Cutter:
     # ---------- Takt (jede Minute aus jobs.py) ----------
     def step(self):
         self.resume()
+        try:
+            self.fix_episodes()
+        except OSError:  # TVHeadend noch nicht bereit – beim nächsten Takt wieder
+            pass
         self.cleanup()
         with self.lock:
             if self.running or not self.state['queue']:
@@ -397,6 +401,24 @@ class Cutter:
                 fixed.append(d.get('title'))
         return {'fixed': fixed, 'failed': failed}
 
+    def fix_episodes(self):
+        """Einmalig: Bis Version 1.9 ging beim Schneiden Staffel/Folge verloren – aus dem Programmarchiv nachtragen
+        (nur, wo das Feld leer ist)."""
+        if self.state.get('episodes_fixed'):
+            return
+        for uuid in list(self.state['done']):
+            try:
+                e = entry_info(self.app.tvh, uuid)
+            except ValueError:  # inzwischen gelöscht
+                continue
+            ev = self.app.archive.at(e.get('channel') or '', e.get('start') or 0) or {}
+            if ev.get('episodeOnscreen') and not e.get('episode_disp') and ev.get('title') == e.get('disp_title'):
+                self.app.tvh.call('idnode/save', node=json.dumps(
+                    {'uuid': uuid, 'episode_disp': episode_text(ev['episodeOnscreen'])}))
+        with self.lock:
+            self.state['episodes_fixed'] = True
+            self.save()
+
     def set_length(self, uuid, seconds, playcount=None):
         """Die neue Länge in TVHeadend eintragen, damit Kodi & Co. sie anzeigen. Bei einer fertigen Aufnahme lässt
         TVHeadend Beginn und Ende nicht mehr ändern – der Eintrag wird deshalb mit denselben Angaben und der neuen
@@ -416,14 +438,12 @@ class Cutter:
             file_moved(self.app.tvh, fn, alias)
             if entry_info(self.app.tvh, uuid).get('filename') != alias:
                 raise ValueError(_('srv.cut_relink'))
-            conf = {k: e[k] for k in ('title', 'subtitle', 'description', 'summary', 'channel', 'channelname',
-                                      'comment', 'pri', 'retention', 'removal', 'owner', 'creator', 'config_name',
-                                      'episode_disp') if e.get(k) not in (None, '', {}, [])}
+            conf = copy_conf(self.app.tvh, uuid, e)
             # Vor-/Nachlauf: 0 hieße „Standard aus den Einstellungen“ – ein negativer Wert gilt dagegen als gesetzt
             # und wird auf 0 begrenzt (TVHeadend dvr_entry_get_extra_time_pre/post)
             conf.update(enabled=True, start=start, stop=start + int(round(seconds)), start_extra=NO_EXTRA,
                         stop_extra=NO_EXTRA, files=[{'filename': fn}])
-            new = create_entry(self.app.tvh, conf)
+            new = create_copy(self.app.tvh, conf, uuid)
             if not new:
                 raise ValueError(_('srv.cut_relink'))
         except Exception:

@@ -7,11 +7,12 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, previews, programme, reception, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -1631,6 +1632,68 @@ class Benachrichtigungen(unittest.TestCase):
         self.assertEqual((ev.boxid, ev.alive, ev.dvr_changed.is_set(), calls), ('abc', True, False, []))
         ev.handle({'messages': [{'notificationClass': 'dvrentry', 'change': ['u1']}]})
         self.assertEqual((ev.boxid, ev.dvr_changed.is_set(), calls), ('abc', True, [1]))
+
+class StaffelFolge(unittest.TestCase):
+    """Wird ein Eintrag neu angelegt (Schneiden, Beschreibung ändern), bleiben Staffel/Folge und Serienaufnahme."""
+    class FakeTvh:
+        """Verhält sich beim Anlegen wie TVHeadend 4.3: „episode_disp“ zählt nicht, Dubletten werden abgelehnt."""
+        def __init__(self, dedup=True, admin=True, reject=False):
+            self.dedup, self.admin, self.reject, self.created = dedup, admin, reject, []
+            self.e = {'uuid': 'alt', 'title': {'ger': 'Serie'}, 'disp_title': 'Serie', 'autorec': 'ar',
+                      'episode_disp': 'Staffel 2.Folge 5/10', 'channelname': 'ZDF', 'start': 1, 'stop': 2}
+
+        def call(self, path, **kw):
+            if path == 'raw/export':
+                if not self.admin:
+                    raise urllib.error.HTTPError('', 403, '', None, None)
+                return [{'episode': {'enum': 5, 'ecnt': 10, 'snum': 2}}]
+            if path == 'idnode/load':
+                return {'entries': [{'params': [{'id': k, 'value': v} for k, v in self.e.items()]}]}
+            if path == 'idnode/save':
+                self.e.update(json.loads(kw['node']))
+                return {}
+            conf = json.loads(kw['conf'])
+            if self.reject or conf.get('autorec') and self.dedup and self.e['disp_title'] == conf['title']['ger']:
+                return {}
+            self.created.append(conf)
+            return {'uuid': 'neu'}
+
+    def test_schreibweise(self):
+        for s, want in (('Staffel 2.Folge 5/10', 'Season 2.Episode 5/10'), ('Season 2.Episode 5', 'Season 2.Episode 5'),
+                        ('s02.e05', 'Season 2.Episode 5'), ('Folge 7', 'Episode 7'), ('e10', 'Episode 10'),
+                        ('Staffel 3', 'Staffel 3'), ('S02E05 frei', 'S02E05 frei'), ('', '')):
+            self.assertEqual(recordings.episode_text(s), want)
+
+    def test_kopie(self):
+        for admin, want in ((True, {'enum': 5, 'ecnt': 10, 'snum': 2}), (False, 'Season 2.Episode 5/10')):
+            t = self.FakeTvh(admin=admin)
+            conf = recordings.copy_conf(t, 'alt', dict(t.e))
+            self.assertEqual(recordings.create_copy(t, conf, 'alt'), 'neu')
+            self.assertEqual((t.created[0]['episode'], t.created[0]['autorec']), (want, 'ar'))
+            self.assertNotIn('episode_disp', t.created[0])
+
+    def test_abgelehnt_titel_zurueck(self):
+        t = self.FakeTvh(reject=True)
+        self.assertIsNone(recordings.create_copy(t, recordings.copy_conf(t, 'alt', dict(t.e)), 'alt'))
+        self.assertEqual(t.e['disp_title'], 'Serie')
+
+    def test_nachtragen(self):
+        t = self.FakeTvh()
+        t.e.update(episode_disp='', channel='zdf')
+        c = cutter.Cutter.__new__(cutter.Cutter)
+        c.lock, c.state, c.save = threading.Lock(), {'done': {'alt': {}}}, lambda: None
+
+        class App:
+            tvh = t
+
+            class archive:
+                @staticmethod
+                def at(ch, start):
+                    return {'title': 'Serie', 'episodeOnscreen': 's02.e05'}
+        c.app = App
+        c.fix_episodes()
+        self.assertEqual((t.e['episode_disp'], c.state['episodes_fixed']), ('Season 2.Episode 5', True))
+
 
 class SchnittEinsetzen(unittest.TestCase):
     """Die geschnittene Datei ersetzt die Aufnahme absturzsicher: entweder das ganze Original oder die ganze neue

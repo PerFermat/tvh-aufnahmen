@@ -1,8 +1,10 @@
 """Änderungen an Aufnahmen: importieren, bearbeiten, Datei ersetzen, löschen, bereinigen."""
 import json
 import os
+import re
 import shutil
 import time
+import urllib.error
 
 from .files import VIDEO_EXT, file_exists
 from .i18n import _
@@ -17,6 +19,76 @@ def create_entry(tvh, conf):
     if not conf.get('channel') and not conf.get('channelname'):
         conf = dict(conf, channelname=UNKNOWN_CHANNEL)
     return tvh.call('dvr/entry/create', conf=json.dumps(conf)).get('uuid')
+
+
+# „Season 2.Episode 5/10“, übersetzt („Staffel 2.Folge 5“) oder kurz wie im EPG („s02.e05“); auch nur eines davon
+EPISODE_RE = re.compile(r'([^\d.]+?)\s*(\d+(?:/\d+)?)(?:\.[^\d.]+?(\d+(?:/\d+)?))?$')
+
+
+def episode_text(s):
+    """Staffel/Folge in der Schreibweise, die TVHeadend versteht („Season 2.Episode 5“) – die Anzeige ist übersetzt
+    und käme sonst nur als freier Text an. Anderes bleibt, wie es ist."""
+    s = (s or '').strip()
+    m = EPISODE_RE.match(s)
+    if not m:
+        return s
+    word, first, second = m.groups()
+    first, second = (re.sub(r'\b0+(?=\d)', '', x or '') for x in (first, second))
+    if second:
+        return 'Season %s.Episode %s' % (first, second)
+    if word[0].lower() in 'st':  # Season, Staffel, Saison, Temporada … – ohne Folge kennt TVHeadend nur Text
+        return s
+    return 'Episode ' + first
+
+
+def episode_of(tvh, uuid, info):
+    """Staffel/Folge eines Eintrags für create_entry. Dort heißt das Feld „episode“; das angezeigte „episode_disp“
+    nimmt TVHeadend beim Anlegen nicht an. Genau steht es nur in der Rohfassung (braucht Admin-Rechte)."""
+    if not info.get('episode_disp'):
+        return None
+    try:
+        raw = tvh.call('raw/export', uuid=uuid)
+        if raw and isinstance(raw, list) and raw[0].get('episode'):
+            return raw[0]['episode']
+    except (urllib.error.HTTPError, ValueError):
+        pass
+    return episode_text(info['episode_disp'])
+
+
+def copy_conf(tvh, uuid, info):
+    """Alle Angaben eines Eintrags, um ihn mit create_copy neu anzulegen."""
+    conf = {k: info[k] for k in COPY_FIELDS + ('title', 'subtitle', 'description', 'autorec')
+            if info.get(k) not in (None, '', [], {})}
+    episode = episode_of(tvh, uuid, info)
+    if episode:
+        conf['episode'] = episode
+    return conf
+
+
+def create_linked(tvh, conf):
+    """Wie create_entry; lehnt TVHeadend den Eintrag als Dublette seiner Serienaufnahme ab, dann ohne diese."""
+    new = create_entry(tvh, conf)
+    if not new and conf.get('autorec'):
+        new = create_entry(tvh, {k: v for k, v in conf.items() if k != 'autorec'})
+    return new
+
+
+def create_copy(tvh, conf, old):
+    """Neuer Eintrag anstelle von old, der danach gelöscht wird. Gehört er zu einer Serienaufnahme mit
+    Dublettenprüfung, hielte TVHeadend ihn für eine Dublette von old – der bekommt deshalb vorher einen anderen
+    Titel (den alten zurück, falls es nicht klappt)."""
+    if not conf.get('autorec'):
+        return create_entry(tvh, conf)
+    title = entry_info(tvh, old).get('disp_title') or ''
+    rename = lambda t: tvh.call('idnode/save', node=json.dumps({'uuid': old, 'disp_title': t}))  # noqa: E731
+    new = None
+    try:
+        rename('.tvha-alt-' + old)
+        new = create_linked(tvh, conf)
+        return new
+    finally:
+        if not new:
+            rename(title)
 
 
 IMPORT_EXTRA = ('start_extra', 'stop_extra', 'playcount', 'playposition')
@@ -48,6 +120,8 @@ def do_import(tvh, recdir, lang, req):
     for key in IMPORT_EXTRA:  # aus einer Sicherung (hts_import): Vor-/Nachlauf und Angesehen-Stand
         if isinstance(req.get(key), int) and req[key] >= 0:
             conf[key] = req[key]
+    if isinstance(req.get('episode'), dict) and req['episode']:  # Staffel/Folge, ebenfalls aus der Sicherung
+        conf['episode'] = req['episode']
     uuid = create_entry(tvh, conf)
     if not uuid:
         raise ValueError(_('srv.entry_not_created', f=os.path.basename(path)))
@@ -105,7 +179,7 @@ def do_move(tvh, moves):
 COPY_FIELDS = ('channel', 'channelname', 'start', 'stop', 'start_extra', 'stop_extra', 'comment',
                'config_name', 'owner', 'creator', 'pri', 'retention', 'removal', 'summary',
                'genre', 'image', 'fanart_image', 'copyright_year', 'age_rating', 'category',
-               'keyword', 'credits', 'first_aired', 'content_type', 'playcount', 'playposition')
+               'keyword', 'credits', 'first_aired', 'content_type', 'playcount', 'playposition', 'uri')
 
 
 def do_edit(tvh, lang, req):
@@ -131,7 +205,9 @@ def recreate_entry(tvh, uuid, info, lang, title, subtitle, desc):
     fn = info.get('filename')
     if not file_exists(fn):
         raise ValueError(_('srv.edit_no_file'))
-    conf = {k: info[k] for k in COPY_FIELDS if info.get(k) not in (None, '', [], {})}
+    conf = copy_conf(tvh, uuid, info)
+    for k in ('subtitle', 'description'):
+        conf.pop(k, None)
     conf.update(enabled=True, title={lang: title}, files=[{'filename': fn}])
     if subtitle:
         conf['subtitle'] = {lang: subtitle}
@@ -144,7 +220,7 @@ def recreate_entry(tvh, uuid, info, lang, title, subtitle, desc):
         file_moved(tvh, fn, placeholder)
         if entry_info(tvh, uuid).get('filename') != placeholder:
             raise ValueError(_('srv.edit_old_failed'))
-        new = create_entry(tvh, conf)
+        new = create_copy(tvh, conf, uuid)
         if not new:
             raise ValueError(_('srv.edit_new_failed'))
         tvh.call('idnode/delete', uuid=json.dumps([uuid]))

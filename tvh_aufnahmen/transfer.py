@@ -7,7 +7,7 @@ import time
 
 from .files import file_exists
 from .i18n import _
-from .recordings import COPY_FIELDS, create_entry
+from .recordings import COPY_FIELDS, create_linked, episode_of
 from .tvh import entry_info
 
 FORMAT = 'tvh-aufnahmen-export'
@@ -91,6 +91,9 @@ def export_all(tvh, recdir):
         # Sender und Serien-Timer über Namen bzw. alte uuid – die uuids ändern sich bei Neuinstallation
         rec = {k: info.get(k) for k in COPY_FIELDS + ('title', 'subtitle', 'description', 'autorec')
                if k != 'channel' and info.get(k) not in (None, '', [], {})}
+        episode = episode_of(tvh, e['uuid'], info)
+        if episode:
+            rec['episode'] = episode
         rec['filename'] = fn
         out['recordings'].append(rec)
     return out
@@ -220,7 +223,7 @@ def plan_recording(tvh, t, rec, recdir, data, autorec_map, apply):
             conf.pop('config_name', None)
         if autorec_map.get(rec.get('autorec')):
             conf['autorec'] = autorec_map[rec['autorec']]
-        if not create_entry(tvh, conf):
+        if not create_linked(tvh, conf):
             return item(label, 'error', _('srv.imp_entry_failed'))
         t.known_files.add(os.path.realpath(fn))
         return item(label, 'created')

@@ -31,7 +31,7 @@ function edit(i){const row=$('#ed'+i);if(!row.hidden){row.hidden=true;return}
  <div class="wide" style="display:flex;gap:10px"><button class="b">${L('unk.add')}</button>
   <button type="button" class="b sec" onclick="$('#ed${i}').hidden=true">${L('common.close')}</button></div></form>`}
 function payload(u,f){const ch=S.channels.find(c=>c.name===f.channelname),m=htsMatch(u.path,u.size);
- return {...(m?{start_extra:m.start_extra,stop_extra:m.stop_extra,playcount:m.playcount,playposition:m.playposition}:{}),path:u.path,title:f.title,subtitle:f.subtitle,description:f.description,comment:f.comment,
+ return {...(m?{start_extra:m.start_extra,stop_extra:m.stop_extra,playcount:m.playcount,playposition:m.playposition,episode:m.episode}:{}),path:u.path,title:f.title,subtitle:f.subtitle,description:f.description,comment:f.comment,
   channelname:f.channelname,channel:ch?ch.uuid:'',start:Math.floor(new Date(f.start).getTime()/1000),stop:Math.floor(
    new Date(f.stop).getTime()/1000)}}
 async function save(i,form){const f=Object.fromEntries(new FormData(form));
@@ -70,7 +70,7 @@ function htsSlim(e){const f=(e.files||[]).find(x=>x&&x.filename);if(!f)return nu
  const t=v=>v&&typeof v=='object'?Object.values(v).find(x=>typeof x=='string'&&x)||'':typeof v=='string'?v:'',n=k=>parseInt(e[k])||0;
  const r={name:f.filename.split('/').pop(),size:f.size||0,title:t(e.title),subtitle:t(e.subtitle),description:t(e.description),
   channelname:e.channelname||'',start:n('start'),stop:n('stop'),start_extra:n('start_extra'),stop_extra:n('stop_extra'),
-  playcount:n('playcount'),playposition:n('playposition')};return r.title?r:null}
+  playcount:n('playcount'),playposition:n('playposition'),episode:e.episode&&typeof e.episode=='object'?e.episode:null};return r.title?r:null}
 async function htsFolder(inp,ctx){const files=[...inp.files].filter(f=>HTSRX.test(f.webkitRelativePath||f.name)&&f.size<1048576);
  const out=[];for(const f of files){try{const e=htsSlim(JSON.parse(await f.text()));if(e)out.push(e)}catch(e){}}
  htsLoaded({entries:out},(inp.files[0]&&inp.files[0].webkitRelativePath||'').split('/')[0],ctx)}
