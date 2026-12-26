@@ -25,6 +25,12 @@ class Werbung(unittest.TestCase):
         self.assertEqual(ads.shifted(blocks, 8821.0, 5, 20),
                          [[0.0, 314.6], [2533.96, 3103.36], [8805.0, 8821.0]])
 
+    def test_versatz_nicht_bei_wiederholung(self):
+        a = ads.Ads.__new__(ads.Ads)
+        a.settings = lambda: {'start': 5, 'end': 20, 'gap': 0}
+        r = {'ads': [[100.0, 200.0], [500.0, 800.0]], 'duration': 1000.0, 'repeats': [{'block': 1}]}
+        self.assertEqual(a.blocks(r), [[105.0, 220.0], [500.0, 800.0]])
+
     def test_mindestabstand(self):
         # 40 s Vorschau mit Logo mitten in der Werbung: bei 60 s Mindestabstand ein Block, 0 = aus
         blocks = [[1000.0, 1300.0], [1340.0, 1500.0], [3000.0, 3200.0]]

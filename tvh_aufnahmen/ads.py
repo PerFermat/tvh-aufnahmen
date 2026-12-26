@@ -194,7 +194,12 @@ class Ads:
 
     def blocks(self, r):
         s = self.settings()
-        return merged(shifted(r.get('ads', []), r.get('duration', 0), s['start'], s['end']), s['gap'])
+        # An einer Wiederholung ausgerichtete Blöcke (repeats.py) sitzen schon genau – verschoben liefe etwas doppelt
+        exact = {x.get('block') for x in r.get('repeats') or []}
+        out = []
+        for n, block in enumerate(r.get('ads', [])):
+            out += shifted([block], r.get('duration', 0), *((0, 0) if n in exact else (s['start'], s['end'])))
+        return merged(out, s['gap'])
 
     def summary(self):
         """Für die Oberfläche: je Aufnahme Werbeblöcke (mit Zeitversatz), dazu was gerade läuft und was wartet.
