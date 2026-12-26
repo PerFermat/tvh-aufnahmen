@@ -29,7 +29,7 @@ const mkStep=s=>s>=60?s/60+' min':s+' s';
 async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
-  open:null,sel:null,detected:d.detected||[],repeats:d.repeats||[],pad:d.padding||{},saved:JSON.stringify(m)};
+  open:null,sel:null,detected:d.detected||[],repeats:d.repeats||[],pad:d.padding||{},undo:[],saved:JSON.stringify(m)};
  MKIMG={busy:false,shown:null};
  dialog(`<h2 style="margin:0 90px 4px 0">${L('ed.title')}</h2><div class="muted">${esc(r.title)}${r.subtitle?' – '+esc(
   r.subtitle.split('\n')[0]):''}</div>
@@ -46,9 +46,10 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
   'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
   onclick="mkGo(MK.t-${s})">−${mkStep(s)}</button></div>`).join('')}</div>
- <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],['adB',L('mk.ad_end'),'b warn','A'],
-  ['end','⏹ '+L('mk.end'),'b','B']].map(([w,label,cls,side])=>`<button class="${cls}" onclick="mkSet('${w}')"
-  onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`).join('')}</div>
+ <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],null,['adB',L('mk.ad_end'),'b warn','A'],
+  ['end','⏹ '+L('mk.end'),'b','B']].map(x=>{if(!x)return `<button class="b sec" id="mkundo" onclick="mkUndo()" title="${L('mk.undo_tip')}" disabled>↶ ${
+   L('mk.undo')}</button>`;const [w,label,cls,side]=x;return `<button class="${cls}" onclick="mkSet('${w}')"
+  onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`}).join('')}</div>
  <div id="mklist"></div>
  ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
@@ -224,8 +225,14 @@ async function mkRepFix(i){const r=MK.repeats[i],u=MK.uuid;let n=[r.start??[].co
  if(!MK||MK.uuid!==u)return;
  MK.ads=MK.ads.filter(([a,b])=>b<=n[0]||a>=n[1]);MK.ads.push(n);MK.ads.sort((p,q)=>p[0]-q[0]);MK.sel=null;
  mkList();mkGo(n[0],'exact')}
+// Rückgängig: mkList läuft nach jeder Änderung – weichen die Marken vom letzten Stand ab, kommt dieser auf den Stapel.
+// Zurückgeholt werden nur Marken und Auswahl, die Stelle im Film bleibt.
+function mkRemember(){if(MK.hold)return;const s=JSON.stringify([MK.start,MK.end,MK.ads,MK.open]);
+ if(MK.last&&MK.last[0]!==s)MK.undo.push(MK.last);
+ MK.last=[s,MK.sel];if($('#mkundo'))$('#mkundo').disabled=!MK.undo.length}
+function mkUndo(){const u=MK.undo.pop();if(!u)return;[MK.start,MK.end,MK.ads,MK.open]=JSON.parse(u[0]);MK.sel=u[1];MK.last=u;mkList()}
 // Liste der Marken und die Zeitleiste: was übersprungen wird, rot
-function mkList(){const rows=[];
+function mkList(){mkRemember();const rows=[];
  if(MK.start!=null)rows.push([MK.start,'⏵ '+L('mk.start'),'start']);
  MK.ads.forEach(([a,b],i)=>rows.push([a,`📺 ${L('mk.ad')} <a onclick="mkPick(${i},${a})">${hms(a)}</a> – <a onclick="mkPick(${i},${
   b})">${hms(b)}</a> (${hms(b-a)})${mkRepNote([a,b])}`,'ad',i]));
@@ -248,9 +255,10 @@ function mkList(){const rows=[];
 async function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
  let r={ads:MK.detected,start:MK.pad.start,end:MK.pad.end};
  try{r=await api('/api/marks-suggest',{uuid:MK.uuid,ads:MK.detected,start:MK.pad.start,end:MK.pad.end})}catch(e){}
+ MK.hold=true;  // zählt beim Rückgängigmachen als ein Schritt
  MK.ads=r.ads.map(x=>[...x]);MK.sel=null;MK.open=null;MK.start=MK.end=null;const t=MK.t;
  if(r.start!=null){MK.t=r.start;mkSet('start')}if(r.end!=null){MK.t=r.end;mkSet('end')}
- MK.t=t;mkList();mkGo(MK.start??MK.t,'exact')}
+ MK.t=t;MK.hold=false;mkList();mkGo(MK.start??MK.t,'exact')}
 async function mkSave(){const e=mkEff();
  try{const r=await api('/api/marks-save',{uuid:MK.uuid,start:e.start,end:e.end,ads:e.ads});
   if(r.marks)MARKS[MK.uuid]=r.marks;else delete MARKS[MK.uuid];$('#dlg').close();msg(L('mk.saved'),true);
