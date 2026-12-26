@@ -9,10 +9,11 @@ import time
 import unittest
 import urllib.error
 from datetime import datetime
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, player, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -630,6 +631,62 @@ class HtsImport(unittest.TestCase):
             os.makedirs(os.path.join(d, '.versteckt'))
             r = hts_import.subdirs(d)
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
+
+
+class MetadatenDatei(unittest.TestCase):
+    """Metadaten zum Download (metafile.py): schreiben, neben der Datei finden, in einer anderen Installation eintragen."""
+    def test_hin_und_zurueck(self):
+        with tempfile.TemporaryDirectory() as d:
+            fn = os.path.join(d, 'Tatort2023.ts')
+            with open(fn, 'wb') as f:
+                f.write(b'1234')
+            e = {'uuid': 'u', 'filename': fn, 'disp_title': 'Tatort', 'disp_subtitle': 'Der Fall', 'channelname': 'Das Erste',
+                 'disp_description': 'Krimi.', 'start': 1700000000, 'stop': 1700005400, 'start_real': 1699999670,
+                 'stop_real': 1700005400, 'playposition': 12, 'episode_disp': 'Staffel 2.Folge 5', 'copyright_year': 2023,
+                 'image': 'imagecache/7', 'fanart_image': 'https://x/y.jpg', 'channel': 'altuuid'}
+            created = []
+
+            class FakeTvh:
+                @staticmethod
+                def call(path, **kw):
+                    if path == 'dvr/entry/create':
+                        created.append(json.loads(kw['conf']))
+                        return {'uuid': 'neu'}
+                    return {} if path == 'raw/export' else {'entries': [e]}
+
+            class FakeCutter:
+                prep = {}
+                prepared = staticmethod(lambda uuid: None)
+                plan = staticmethod(lambda uuid, auto: {'want': 3000.4})
+
+            class FakeApp:
+                tvh, cutter = FakeTvh(), FakeCutter()
+            with mock.patch.object(metafile, 'rec_file', lambda app, uuid: e):
+                name, m = metafile.export(FakeApp(), 'u', 'S02E05 - Tatort')
+                cut_name, c = metafile.export(FakeApp(), 'u', 'Film.mkv', cut=True)
+            self.assertEqual((name, m['name'], m['size']), ('S02E05 - Tatort.json', 'S02E05 - Tatort.ts', 4))
+            self.assertEqual((m['start_extra'], m['stop_extra'], m['playposition']), (6, -2, 12))  # 0 = wirklich keiner
+            self.assertEqual(m['extra'], {'fanart_image': 'https://x/y.jpg', 'copyright_year': 2023})
+            self.assertEqual((c['stop'] - c['start'], c['start_extra'], c['playposition'], c['size']), (3000, -2, 0, 0))
+            self.assertTrue(cut_name.endswith('.json') and c['name'].endswith('.ts'))
+            new = os.path.join(d, m['name'])  # „andere Installation“: Film und Datei nebeneinander
+            os.rename(fn, new)
+            self.assertIsNone(metafile.sidecar(new))
+            with open(os.path.join(d, name), 'w') as f:
+                json.dump(m, f)
+            s = metafile.sidecar(new)
+            self.assertEqual((s['title'], s['channelname'], s['episode']), ('Tatort', 'Das Erste', 'Season 2.Episode 5'))
+            recordings.do_import(FakeTvh(), d, 'ger', dict(s, path=new, extra=dict(s['extra'], files='böse')))
+            conf = created[0]
+            self.assertEqual((conf['title'], conf['start_extra'], conf['stop_extra'], conf['episode'], conf['copyright_year']),
+                             ({'ger': 'Tatort'}, 6, -2, 'Season 2.Episode 5', 2023))
+            self.assertEqual(conf['files'], [{'filename': new}])  # nur bekannte Felder
+
+    def test_fremde_dateien(self):
+        good = {'format': metafile.FORMAT, 'title': 'A', 'start': 1, 'stop': 2}
+        self.assertEqual(metafile.parse(dict(good, start_extra='x', subtitle=5))['subtitle'], '')
+        for bad in (None, [], {}, {'title': 'A'}, dict(good, title=''), dict(good, stop=1), dict(good, title={'ger': 'A'})):
+            self.assertIsNone(metafile.parse(bad))
 
 
 class NeustartOhneWaisen(unittest.TestCase):

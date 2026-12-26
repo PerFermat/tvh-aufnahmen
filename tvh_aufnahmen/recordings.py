@@ -91,7 +91,11 @@ def create_copy(tvh, conf, old):
             rename(title)
 
 
+NO_EXTRA = -2  # Vor-/Nachlauf „keiner“ (0 hieße „Standard aus den Einstellungen“, siehe cutter.set_length)
 IMPORT_EXTRA = ('start_extra', 'stop_extra', 'playcount', 'playposition')
+# Weitere Angaben aus einer Metadaten-Datei (metafile.py), soweit sie in jeder Installation gelten
+EXTRA_FIELDS = ('summary', 'genre', 'image', 'fanart_image', 'copyright_year', 'age_rating', 'category', 'keyword',
+                'credits', 'first_aired', 'content_type', 'uri')
 
 
 def do_import(tvh, recdir, lang, req):
@@ -118,10 +122,12 @@ def do_import(tvh, recdir, lang, req):
         conf['channel'] = req['channel']
     conf['channelname'] = (req.get('channelname') or '').strip()
     for key in IMPORT_EXTRA:  # aus einer Sicherung (hts_import): Vor-/Nachlauf und Angesehen-Stand
-        if isinstance(req.get(key), int) and req[key] >= 0:
+        if isinstance(req.get(key), int) and (req[key] >= 0 or req[key] == NO_EXTRA and key.endswith('_extra')):
             conf[key] = req[key]
-    if isinstance(req.get('episode'), dict) and req['episode']:  # Staffel/Folge, ebenfalls aus der Sicherung
+    if isinstance(req.get('episode'), (dict, str)) and req['episode']:  # Staffel/Folge, ebenfalls aus der Sicherung
         conf['episode'] = req['episode']
+    if isinstance(req.get('extra'), dict):
+        conf.update({k: v for k, v in req['extra'].items() if k in EXTRA_FIELDS and v not in (None, '', [], {})})
     uuid = create_entry(tvh, conf)
     if not uuid:
         raise ValueError(_('srv.entry_not_created', f=os.path.basename(path)))

@@ -182,6 +182,7 @@ Recommended procedure after a reinstall:
 2. Restore the full backup – done.
 3. If that is not possible (different hardware/version): set up the tuners in Tvheadend and run a scan, then import the JSON file.
 4. If there is only your own copy of the Tvheadend folder (.hts or .config/hts, as folder or archive): choose it under “Unregistered files” – for each video file the entry with the same file name is looked up, “Edit” fills in title, subtitle, description, channel and times. For recordings already registered, the “Metadata” tab of the edit dialog brings back title and description the same way.
+5. Just single films: in the “Download” window get the film and also “Metadata (.json)”, put both together into the recordings folder of the other installation. Under “Unregistered files” title, subtitle, description, channel and times are then already filled in.
 
 ## Structure
 
@@ -223,6 +224,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/programme.py` | Start and end of the programme from the broadcaster's signal (EIT) in the recording |
 | `tvh_aufnahmen/logo.py` | Drop false alarms of the ad detection: blocks in which the channel logo is visible |
 | `tvh_aufnahmen/repeats.py` | Find repeats after an ad break (grey-image comparison), extend the ad block |
+| `tvh_aufnahmen/metafile.py` | Metadata file (.json) for a download, for another Tvheadend installation |
 | `tvh_aufnahmen/hts_import.py` | Read recording data from an old backup of the Tvheadend folder (dvr/log) |
 | `tvh_aufnahmen/server.py` | HTTP routes, download, playlist, serving the interface |
 | `tvh_aufnahmen/auth.py` | Sign-in: users, passwords (scrypt), sessions, home network detection, lockout after failed attempts, signed links |

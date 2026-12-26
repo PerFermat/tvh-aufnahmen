@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cable, hts_import, i18n, rss, settings_backup
+from . import cable, hts_import, i18n, metafile, rss, settings_backup
 from .ads import remaining
 from .autorec import autorec_delete, autorec_load, autorec_preview, autorec_save, autorecs, class_form
 from .backup import check_password, restore, write_backup
@@ -18,8 +18,7 @@ from .epg import check_uuid, epg_channel, epg_day, epg_marks, epg_search, event_
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import (download_names, keyframes_around, marks_info, rec_file, safe_name, step_keyframe,
-                    suggest_keys)
+from .marks import download_names, keyframes_around, marks_info, rec_file, step_keyframe, suggest_keys
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -122,6 +121,7 @@ def make_handler(app):
         '/api/update': lambda h, q: app.updater.status(),
         '/api/config': lambda h, q: app.public(),
         '/api/download': lambda h, q: h.download(q['uuid'], q.get('name'), q.get('cut') == '1'),
+        '/api/download-meta': lambda h, q: metafile.export(app, q['uuid'], q.get('name'), q.get('cut') == '1')[1],
         '/api/download-names': lambda h, q: download_names(app, q['uuid']),
         '/api/marks': lambda h, q: marks_info(app, q['uuid']),
         '/api/marks-all': lambda h, q: app.marks.all(),
@@ -341,14 +341,11 @@ def make_handler(app):
             fn = entry_info(app.tvh, uuid).get('filename')
             if not file_exists(fn):
                 raise ValueError(_('srv.file_not_found'))
-            ext = os.path.splitext(fn)[1]
-            name = safe_name(name or '')
-            name = (name if name.lower().endswith(ext.lower()) else name + ext) if name else os.path.basename(fn)
+            name = metafile.video_name(name, fn, cut)
             if cut:  # geschnittene Fassung: vorher vorbereitet (cutter.prepare), immer MPEG-TS
                 fn = app.cutter.prepared(uuid)
                 if not fn:
                     raise ValueError(_('srv.cut_not_prepared'))
-                name = os.path.splitext(name)[0] + '.ts'
             size = os.path.getsize(fn)
             start, end = 0, size - 1
             rng = re.match(r'bytes=(\d*)-(\d*)$', self.headers.get('Range') or '')

@@ -9,14 +9,15 @@ function renderUnknown(){
  <label><input type="checkbox" onchange="document.querySelectorAll('.cu').forEach(c=>c.checked=this.checked)"> ${L('common.select_all')}</label></div>
  <table><tr><th></th><th>${L('common.file')}</th><th>${L('unk.suggestion')}</th><th>${L('common.size')}</th><th></th></tr>`;
  S.unknown.forEach((u,i)=>{h+=`<tr><td><input type="checkbox" class="cu" data-i="${i}"></td><td class="f">${esc(u.rel)}</td>
- <td>${(m=>m?`<span class="tag ok">📂 ${L('hts.from')}</span> ${esc(m.title)}${m.subtitle?' – '+esc(m.subtitle):''}<br><span class="muted">${esc(
+ <td>${(m=>m?`<span class="tag ok">📂 ${L(m.meta?'hts.from_meta':'hts.from')}</span> ${esc(m.title)}${m.subtitle?' – '+esc(m.subtitle):''}<br><span class="muted">${esc(
   m.channelname||L('unk.channel_unknown'))} · ${fmt(m.start)}</span>`:`${esc(u.suggest.title)}<br><span class="muted">${esc(u.suggest.channelname||L(
-  'unk.channel_unknown'))} · ${fmt(u.suggest.start)}${u.suggest.duration_known?'':' · '+L('unk.duration_guessed')}</span>`)(htsMatch(u.path,u.size))}</td>
+  'unk.channel_unknown'))} · ${fmt(u.suggest.start)}${u.suggest.duration_known?'':' · '+L('unk.duration_guessed')}</span>`)(unkMeta(u))}</td>
  <td>${gb(u.size)}</td><td class="acts"><button class="b" onclick="edit(${i})">${L(
   'common.edit')}</button> <button class="b bad" onclick="unkDelete([${i}])">${L('common.delete')}</button></td></tr><tr id="ed${i}" hidden><td colspan="5"></td></tr>`});
  $('#main').innerHTML=h+'</table>'}
-// Vorschlag: aus der Sicherung (falls geladen und gefunden), sonst aus Dateiname und Ordner
-const unkSug=u=>{const m=htsMatch(u.path,u.size);return m?{title:m.title,subtitle:m.subtitle,description:m.description,
+// Vorschlag: aus der Sicherung (falls geladen und gefunden) oder der Metadaten-Datei daneben, sonst aus Dateiname und Ordner
+const unkMeta=u=>htsMatch(u.path,u.size)||(u.meta?{...u.meta,meta:true}:null);
+const unkSug=u=>{const m=unkMeta(u);return m?{title:m.title,subtitle:m.subtitle,description:m.description,
  channelname:m.channelname,start:m.start,stop:m.stop,hts:m}:u.suggest};
 function edit(i){const row=$('#ed'+i);if(!row.hidden){row.hidden=true;return}
  const u=S.unknown[i],s=unkSug(u);row.hidden=false;
@@ -30,8 +31,8 @@ function edit(i){const row=$('#ed'+i);if(!row.hidden){row.hidden=true;return}
  <label class="wide">${L('common.comment')}<input name="comment" value="${L('unk.imported')}"></label>
  <div class="wide" style="display:flex;gap:10px"><button class="b">${L('unk.add')}</button>
   <button type="button" class="b sec" onclick="$('#ed${i}').hidden=true">${L('common.close')}</button></div></form>`}
-function payload(u,f){const ch=S.channels.find(c=>c.name===f.channelname),m=htsMatch(u.path,u.size);
- return {...(m?{start_extra:m.start_extra,stop_extra:m.stop_extra,playcount:m.playcount,playposition:m.playposition,episode:m.episode}:{}),path:u.path,title:f.title,subtitle:f.subtitle,description:f.description,comment:f.comment,
+function payload(u,f){const ch=S.channels.find(c=>c.name===f.channelname),m=unkMeta(u);
+ return {...(m?{start_extra:m.start_extra,stop_extra:m.stop_extra,playcount:m.playcount,playposition:m.playposition,episode:m.episode,extra:m.extra}:{}),path:u.path,title:f.title,subtitle:f.subtitle,description:f.description,comment:f.comment,
   channelname:f.channelname,channel:ch?ch.uuid:'',start:Math.floor(new Date(f.start).getTime()/1000),stop:Math.floor(
    new Date(f.stop).getTime()/1000)}}
 async function save(i,form){const f=Object.fromEntries(new FormData(form));
@@ -58,8 +59,10 @@ async function unkDelete(idx){const sel=(idx||[...document.querySelectorAll('.cu
 let HTSB=null;  // {entries:[{name,size,title,subtitle,description,channelname,start,stop,…}], src}
 const HTSRX=/(^|\/)[0-9a-f]{32}$/;  // wie hts_import.ENTRY_RE: Dateiname = uuid, ob unter dvr/log oder einzeln
 function htsMatch(path,size){if(!HTSB)return null;const n=(path||'').split('/').pop(),c=HTSB.entries.filter(e=>e.name==n);
+ if(!c.length&&size)return HTSB.entries.find(e=>e.size==size)||null;  // umbenannt, z. B. „Film (1).ts“ – auf das Byte gleich groß
  return c.length>1&&size?(c.find(e=>e.size==size)||c[0]):c[0]||null}
 function htsSourceHtml(ctx){return `<div class="ed htsb">
+ <label class="wide">${L('hts.meta_file')}<input type="file" accept=".json" multiple onchange="htsMeta(this,'${ctx}')"></label>
  <label>${L('hts.folder')}<input type="file" webkitdirectory onchange="htsFolder(this,'${ctx}')"></label>
  <label>${L('hts.archive')}<input type="file" accept=".zip,.gz,.tgz,.tar" onchange="htsArchive(this,'${ctx}')"></label>
  <label class="wide">${L('hts.server')}<span class="bar" style="margin:0;flex-wrap:nowrap"><input id="htspath-${ctx}" placeholder="${L(
@@ -74,6 +77,11 @@ function htsSlim(e){const f=(e.files||[]).find(x=>x&&x.filename);if(!f)return nu
 async function htsFolder(inp,ctx){const files=[...inp.files].filter(f=>HTSRX.test(f.webkitRelativePath||f.name)&&f.size<1048576);
  const out=[];for(const f of files){try{const e=htsSlim(JSON.parse(await f.text()));if(e)out.push(e)}catch(e){}}
  htsLoaded({entries:out},(inp.files[0]&&inp.files[0].webkitRelativePath||'').split('/')[0],ctx)}
+// Metadaten-Dateien aus dem Download-Dialog (metafile.py; geprüft wie dort in parse)
+async function htsMeta(inp,ctx){const out=[],files=[...inp.files];if(!files.length)return;
+ for(const f of files){try{const d=JSON.parse(await f.text());
+  if(d.format=='tvh-aufnahmen-metadaten'&&d.title&&d.stop>d.start)out.push({...d,meta:true})}catch(e){}}
+ if(!out.length)return msg(L('hts.meta_bad'));htsLoaded({entries:out},files.map(f=>f.name).join(', '),ctx)}
 async function htsArchive(inp,ctx){const f=inp.files[0];if(!f)return;$('#htsinfo-'+ctx).textContent=L('hts.reading');
  try{const r=await fetch('/api/hts-read',{method:'POST',body:f}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);
   htsLoaded(j,f.name,ctx)}catch(e){$('#htsinfo-'+ctx).textContent='';msg(e.message)}}
@@ -87,7 +95,7 @@ function htsLoaded(r,src,ctx){if(!r.entries.length){$('#htsinfo-'+ctx).textConte
  hit.slice(0,20).forEach(i=>edit(i));
  msg(hit.length?L('hts.found',{n:hit.length,m:S.unknown.length}):L('hts.no_match',{n:r.entries.length}),!!hit.length)}
 // Reiter „Metadaten“: Titel, Untertitel und Beschreibung aus der Sicherung in das Formular – gespeichert wird mit „Speichern“
-function htsFillMeta(u){const r=R(u),m=htsMatch(r.rel,r.size),f=$('#rt-meta form');
+function htsFillMeta(u){const r=R(u),one=HTSB.entries.length==1&&HTSB.entries[0],m=htsMatch(r.rel,r.size)||(one&&one.meta?one:null),f=$('#rt-meta form');
  if($('#htsinfo-'+u))$('#htsinfo-'+u).textContent=L('hts.loaded',{n:HTSB.entries.length,src:HTSB.src});
  if(!m)return msg(L('hts.not_found',{f:r.rel.split('/').pop()}));
  f.title.value=m.title;f.subtitle.value=m.subtitle;f.description.value=m.description;msg(L('hts.filled'),true)}

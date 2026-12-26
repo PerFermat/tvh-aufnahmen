@@ -4,6 +4,7 @@ import shutil
 import time
 
 from .files import file_exists, scan, suggest
+from .metafile import sidecar
 from .tvh import skipped
 
 
@@ -29,7 +30,7 @@ def build_state(tvh, recdir, signal=lambda uuid, fn: None):
         counts = dir_channels.get(os.path.dirname(path))
         sug['channelname'] = max(counts, key=counts.get) if counts else ''
         unknown.append({'path': path, 'rel': os.path.relpath(path, recdir), 'size': st.st_size,
-                        'mtime': int(st.st_mtime), 'suggest': sug})
+                        'mtime': int(st.st_mtime), 'suggest': sug, 'meta': sidecar(path)})
 
     by_name = {}
     for u in unknown:

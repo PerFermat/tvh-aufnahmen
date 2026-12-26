@@ -180,6 +180,7 @@ Empfohlener Ablauf nach einer Neuinstallation:
 2. Komplettsicherung einspielen – fertig.
 3. Geht das nicht (andere Hardware/Version): in TVHeadend Tuner einrichten und Suchlauf machen, dann die JSON-Datei importieren.
 4. Gibt es nur eine eigene Kopie des TVHeadend-Ordners (.hts bzw. .config/hts, als Ordner oder Archiv): unter „Nicht eingetragene Dateien“ die Kopie wählen – zu jeder Videodatei wird der Eintrag mit gleichem Dateinamen gesucht, „Bearbeiten“ füllt Titel, Untertitel, Beschreibung, Sender und Zeiten aus. Für schon eingetragene Aufnahmen holt der Reiter „Metadaten“ im Bearbeiten-Dialog Titel und Beschreibung auf dieselbe Weise zurück.
+5. Nur einzelne Filme: im Fenster „Herunterladen“ den Film und dazu „Metadaten (.json)“ laden, beides in der anderen Installation zusammen in den Aufnahmeordner legen. Unter „Nicht eingetragene Dateien“ sind Titel, Untertitel, Beschreibung, Sender und Zeiten dann schon ausgefüllt.
 
 ## Aufbau
 
@@ -221,6 +222,7 @@ Empfohlener Ablauf nach einer Neuinstallation:
 | `tvh_aufnahmen/programme.py` | Beginn und Ende der Sendung aus dem Sendersignal (EIT) in der Aufnahme |
 | `tvh_aufnahmen/logo.py` | Fehlalarme der Werbesuche aussortieren: Blöcke, in denen das Senderlogo zu sehen ist |
 | `tvh_aufnahmen/repeats.py` | Wiederholung nach der Werbung finden (Graubild-Vergleich), Werbeblock verlängern |
+| `tvh_aufnahmen/metafile.py` | Metadaten-Datei (.json) zum Download, für eine andere TVHeadend-Installation |
 | `tvh_aufnahmen/hts_import.py` | Daten von Aufnahmen aus einer alten Sicherung des TVHeadend-Ordners lesen (dvr/log) |
 | `tvh_aufnahmen/server.py` | HTTP-Routen, Download, Playlist, Auslieferung der Oberfläche |
 | `tvh_aufnahmen/auth.py` | Anmeldung: Benutzer, Passwörter (scrypt), Sitzungen, Heimnetz-Erkennung, Sperre nach Fehlversuchen, signierte Links |

@@ -22,7 +22,7 @@ from .files import file_exists
 from .i18n import _
 from .marks import auto_marks, keep_parts, part_cmd, snap_parts
 from .player import STREAMS
-from .recordings import copy_conf, create_copy, episode_text
+from .recordings import NO_EXTRA, copy_conf, create_copy, episode_text
 from .tvh import entry_info, file_moved, running_recordings
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/schneiden.json')
@@ -30,7 +30,6 @@ TOLERANCE = 3.0  # Sekunden: so weit darf die Länge der neuen Datei von der Sum
 HEADROOM = 200 * 1024 * 1024  # so viel muss auf der Platte zusätzlich frei bleiben
 THROTTLE = 20 * 1024 * 1024  # Byte/s beim Schneiden, solange eine Aufnahme läuft
 PREP_KEEP = 6 * 3600  # vorbereitete geschnittene Fassungen so lange aufheben
-NO_EXTRA = -2  # Vor-/Nachlauf „keiner“ (siehe set_length)
 
 
 TMP_SUFFIX = '.schnitt-tmp.ts'

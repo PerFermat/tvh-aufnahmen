@@ -285,8 +285,17 @@ async function downloadDialog(uuid){let d;try{d=await api('/api/download-names?u
    <label class="chk wide" id="dlkeep" hidden style="margin-left:26px"><input type="checkbox" name="keep"> ${L('cut.keep')}</label>
    <p class="muted small" id="dlhint" style="margin:4px 0 0">${L(d.auto?'dl.cut_auto_hint':'dl.cut_hint')}</p></div>`:''}
   <div class="wide" id="dlprog" hidden><div class="meter"><div style="width:0%"></div></div><span class="muted small"></span></div>
-  <div class="wide bar" style="margin:0"><button class="b" id="dlgo">⤓ ${L('rec.download')}</button></div></form>`)}
-function dlMode(f,auto){const v=f.cut.value;$('#dlkeep').hidden=v!='2';$('#dlhint').textContent=L(v=='2'?'dl.replace_hint':v=='1'?
+  <div class="wide bar" style="margin:0"><button class="b" id="dlgo">⤓ ${L('rec.download')}</button>
+   <button type="button" class="b sec" id="dlmeta" onclick="downloadMeta(this.form,'${uuid}')" title="${L('dl.meta_tip')}">${L('dl.meta')}</button></div>
+   <p class="wide muted small" id="dlmetahint" style="margin:0">${L('dl.meta_hint')}</p></form>`)}
+// Metadaten-Datei (metafile.py) zum gewählten Namen, passend zu Original oder geschnittener Fassung. Eigener Knopf:
+// zwei Downloads mit einem Klick fragen Browser erst nach
+async function downloadMeta(f,uuid){const b=$('#dlmeta');b.disabled=true;
+ try{const d=await api(`/api/download-meta?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}&cut=${f.cut&&f.cut.value=='1'?1:0}`);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
+  a.download=d.name.replace(/\.[^.]*$/,'')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}catch(e){msg(e.message)}
+ b.disabled=false}
+function dlMode(f,auto){const v=f.cut.value;$('#dlkeep').hidden=v!='2';$('#dlmeta').hidden=$('#dlmetahint').hidden=v=='2';$('#dlhint').textContent=L(v=='2'?'dl.replace_hint':v=='1'?
  (auto?'dl.cut_auto_hint':'dl.cut_hint'):'dl.original_hint');$('#dlgo').textContent=v=='2'?'✂ '+L('dl.replace_go'):'⤓ '+L('rec.download')}
 async function downloadGo(f,uuid){const mode=f.cut?f.cut.value:'0';
  const href=`/api/download?uuid=${uuid}&name=${encodeURIComponent(f.name.value)}`;
