@@ -69,19 +69,42 @@ def probe_video(src):
 STREAM_WEIGHT = 100
 
 
+def iptv_full(inputs, limits, svcs):
+    """Lässt sich der Sender über keinen seiner IPTV-Dienste (svcs) abspielen? Dann (Netz, Grenze) eines vollen Netzes,
+    sonst None. TVHeadend führt nur laufende IPTV-Streams als Eingang auf, freie gibt es dort nicht zu sehen – es zählt
+    allein „Maximum # input streams“ des Netzes (limits, 0 = unbegrenzt); ein schon laufender Sender geht immer."""
+    streams = [(i.get('stream') or '') for i in inputs if (i.get('weight') or 0) >= STREAM_WEIGHT and i.get('subs')]
+    full = None
+    for s in svcs:
+        net, limit = s.get('network'), limits[s.get('network')]
+        used = [x for x in streams if x.endswith(' in ' + (net or ''))]
+        if not limit or len(used) < limit or '%s in %s' % (s.get('multiplex'), net) in used:
+            return None
+        full = full or (net, limit)
+    return full
+
+
 def tuners_busy(tvh, channel_uuid):
     """Kann der Sender gerade nicht abgespielt werden, weil alle Tuner belegt sind (und keiner schon auf seinem
-    Transponder steht)? Dann eine Meldung, was die Tuner belegt und bis wann – sonst None."""
+    Transponder steht) bzw. sein IPTV-Netz voll ist? Dann eine Meldung, was sie belegt und bis wann – sonst None."""
     inputs = tvh.call('status/inputs').get('entries', [])
-    if not inputs or any(not i.get('subs') or (i.get('weight') or 0) < STREAM_WEIGHT for i in inputs):
+    is_iptv = lambda i: str(i.get('input') or '').upper().startswith('IPTV')  # noqa: E731
+    dvb = [i for i in inputs if not is_iptv(i)]
+    dvb_free = not dvb or any(not i.get('subs') or (i.get('weight') or 0) < STREAM_WEIGHT for i in dvb)
+    if dvb_free and not any(is_iptv(i) for i in inputs):
         return None
-    tuned = {mux_name(i.get('stream')) for i in inputs}
     chan = next((c for c in tvh.call('channel/grid', limit=100000).get('entries', []) if c['uuid'] == channel_uuid), {})
-    svcs = set(chan.get('services') or [])
-    muxes = {s.get('multiplex') for s in tvh.call('mpegts/service/grid', limit=100000).get('entries', [])
-             if s['uuid'] in svcs}
-    if muxes & tuned:
-        return None  # liegt auf einem schon abgestimmten Transponder – geht trotzdem
+    uuids = set(chan.get('services') or [])
+    svcs = [s for s in tvh.call('mpegts/service/grid', limit=100000).get('entries', []) if s['uuid'] in uuids]
+    limits = {n.get('networkname'): int(n.get('max_streams') or 0)
+              for n in tvh.call('mpegts/network/grid', limit=1000).get('entries', []) if 'max_streams' in n}
+    iptv = [s for s in svcs if s.get('network') in limits]
+    full = iptv_full([i for i in inputs if is_iptv(i)], limits, iptv) if iptv else None
+    if iptv and not full:
+        return None
+    if len(iptv) < len(svcs) or not svcs:  # auch (oder nur) über DVB zu empfangen
+        if dvb_free or {s.get('multiplex') for s in svcs} & {mux_name(i.get('stream')) for i in dvb}:
+            return None  # liegt auf einem schon abgestimmten Transponder – geht trotzdem
     busy = [_('srv.busy_rec', t=e.get('disp_title') or '', ch=e.get('channelname') or '',
               time=time.strftime('%H:%M', time.localtime(e.get('stop_real') or e.get('stop') or 0)))
             for e in running_recordings(tvh)]
@@ -89,6 +112,8 @@ def tuners_busy(tvh, channel_uuid):
                  if not (s.get('title') or '').startswith('DVR') and s.get('title') not in ('epggrab', 'scan'))
     if others:
         busy.append(_('srv.busy_streams', n=others))
+    if full and len(iptv) == len(svcs):
+        return _('srv.iptv_busy', net=full[0], n=full[1], list=', '.join(busy) or '–')
     return _('srv.tuners_busy', list=', '.join(busy) or '–')
 
 

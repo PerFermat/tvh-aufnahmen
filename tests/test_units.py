@@ -12,7 +12,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -1697,6 +1697,43 @@ class Benachrichtigungen(unittest.TestCase):
         self.assertEqual((ev.boxid, ev.alive, ev.dvr_changed.is_set(), calls), ('abc', True, False, []))
         ev.handle({'messages': [{'notificationClass': 'dvrentry', 'change': ['u1']}]})
         self.assertEqual((ev.boxid, ev.dvr_changed.is_set(), calls), ('abc', True, [1]))
+
+class TunerFrei(unittest.TestCase):
+    """Live-TV: Meldung „kein Tuner frei“ nur, wenn es wirklich nicht geht – IPTV zählt nach der Grenze des Netzes."""
+    @staticmethod
+    def busy(inputs, chan, limit=0):
+        svc = [{'uuid': 's1', 'multiplex': 'Eins', 'network': 'IPTV'}, {'uuid': 's2', 'multiplex': 'Zwei', 'network': 'IPTV'},
+               {'uuid': 's3', 'multiplex': '10817.5V', 'network': 'DVB-S'}, {'uuid': 's4', 'multiplex': '11111H', 'network': 'DVB-S'}]
+        data = {'status/inputs': inputs, 'mpegts/service/grid': svc,
+                'channel/grid': [{'uuid': 'c%d' % n, 'services': ['s%d' % n]} for n in range(1, 5)]
+                + [{'uuid': 'beide', 'services': ['s2', 's4']}],
+                'mpegts/network/grid': [{'networkname': 'IPTV', 'max_streams': limit}, {'networkname': 'DVB-S'}]}
+
+        class FakeTvh:
+            @staticmethod
+            def call(path, **kw):
+                return {'entries': data.get(path, [])}
+        return player.tuners_busy(FakeTvh(), chan)
+
+    def test_iptv(self):
+        rec = [{'input': 'IPTV #1', 'stream': 'Eins in IPTV', 'subs': 1, 'weight': 300}]
+        self.assertIsNone(self.busy(rec, 'c2'))  # unbegrenzt – trotz laufender Aufnahme
+        self.assertIsNone(self.busy(rec, 'c2', 2))
+        self.assertIn('IPTV', self.busy(rec, 'c2', 1))  # Grenze erreicht
+        self.assertIsNone(self.busy(rec, 'c1', 1))  # läuft schon
+        self.assertIsNone(self.busy([dict(rec[0], weight=4)], 'c2', 1))  # EPG-Sammler wird verdrängt
+        dvb = {'input': 'M88 #0', 'stream': '10817.5V in DVB-S', 'subs': 1, 'weight': 300}
+        self.assertIsNone(self.busy(rec + [dvb], 'c2'))  # DVB voll: für IPTV egal
+        self.assertIsNone(self.busy(rec + [dvb], 'beide', 2))
+
+    def test_dvb(self):
+        dvb = {'input': 'M88 #0', 'stream': '10817.5V in DVB-S', 'subs': 1, 'weight': 300}
+        iptv = {'input': 'IPTV #1', 'stream': 'Eins in IPTV', 'subs': 1, 'weight': 300}
+        self.assertTrue(self.busy([dvb], 'c4'))
+        self.assertIsNone(self.busy([dvb], 'c3'))  # gleicher Transponder
+        self.assertIsNone(self.busy([dvb, {'input': 'M88 #1', 'subs': 0}, iptv], 'c4'))
+        self.assertTrue(self.busy([dvb, iptv], 'beide', 1))
+
 
 class StaffelFolge(unittest.TestCase):
     """Wird ein Eintrag neu angelegt (Schneiden, Beschreibung ändern), bleiben Staffel/Folge und Serienaufnahme."""

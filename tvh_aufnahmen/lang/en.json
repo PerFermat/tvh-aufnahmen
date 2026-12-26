@@ -868,6 +868,7 @@
   "srv.fav_rec_many_text": "Not recorded automatically. Narrow the favourite down.",
   "srv.fav_n_title": "★ {term}: {n} new programmes",
   "srv.tuners_busy": "No tuner free – all are in use: {list}. Channels on the same transponders can still be played.",
+  "srv.iptv_busy": "The IPTV network “{net}” already runs as many streams as allowed ({n}): {list}.",
   "srv.busy_rec": "recording “{t}” ({ch}, until {time})",
   "srv.busy_streams": "{n} other playback(s)",
   "tn.today": "Today",

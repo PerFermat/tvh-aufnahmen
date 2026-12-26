@@ -868,6 +868,7 @@
   "srv.fav_rec_many_text": "Nicht automatisch aufgenommen. Favorit enger fassen.",
   "srv.fav_n_title": "★ {term}: {n} neue Sendungen",
   "srv.tuners_busy": "Kein Tuner frei – alle sind belegt: {list}. Sender auf denselben Transpondern lassen sich trotzdem abspielen.",
+  "srv.iptv_busy": "Im IPTV-Netz „{net}“ laufen schon so viele Streams wie erlaubt ({n}): {list}.",
   "srv.busy_rec": "Aufnahme „{t}“ ({ch}, bis {time})",
   "srv.busy_streams": "{n} weitere Wiedergabe(n)",
   "tn.today": "Heute",
