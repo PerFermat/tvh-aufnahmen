@@ -49,7 +49,7 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
  <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],['adB',L('mk.ad_end'),'b warn','A'],
   ['end','⏹ '+L('mk.end'),'b','B']].map(([w,label,cls,side])=>`<button class="${cls}" onclick="mkSet('${w}')"
   onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`).join('')}</div>
- <div id="mkrep"></div><div id="mklist"></div>
+ <div id="mklist"></div>
  ${cutState(uuid)=='queued'||cutState(uuid)=='running'?`<p class="alert" style="margin-top:10px">${L(cutState(uuid)=='running'?
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
  <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>
@@ -78,7 +78,7 @@ function recMetaHtml(u){const r=R(u);return `<form class="ed" onsubmit="event.pr
 // Reiter „Datei ersetzen“: nach den (auch noch ungespeicherten) Marken schneiden – im Hintergrund oder sofort –
 // oder eine andere Videodatei hochladen
 function recFileHtml(u){const e=mkEff(),has=e.ads.length||e.start!=null||e.end!=null,st=cutState(u);
- return `<h3>✂ ${L('ed.cut_section')}</h3>${has?mkRepHtml(true):''}${st=='queued'||st=='running'?`<p class="alert">${L(st=='running'?'cut.running':
+ return `<h3>✂ ${L('ed.cut_section')}</h3>${st=='queued'||st=='running'?`<p class="alert">${L(st=='running'?'cut.running':
   'cut.queued')} <button class="b sec sm" onclick="cutCancel('${u}')">${L('cut.cancel')}</button></p>`:has?
   `<p class="muted">${L('cut.hint')}</p><label class="chk"><input type="checkbox" id="mkkeep"> ${L('cut.keep')}</label>
   <div class="bar" style="margin:8px 0 0"><button class="b" onclick="cutRequest()">${L('ed.cut_bg')}</button>
@@ -207,32 +207,28 @@ function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
 function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkGo(t,'exact');mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
 // Doppelungen (repeats.py): Nach der Werbung wiederholt der Sender, was davor lief. Richtig geschnitten wird in der
-// Mitte – also vor dem sichtbaren Werbebeginn. Das muss deutlich dastehen, sonst schiebt man die Marke dorthin und
-// das Stück läuft doppelt. n: so viele Sekunden laufen mit den jetzigen Marken doppelt bzw. (negativ) fehlen;
-// null = noch keine Werbemarke dort. Bis MKREP Sekunden sind in Ordnung (Abstand der I-Bilder).
+// Mitte – also vor dem sichtbaren Werbebeginn. Kurze Info beim Werbeblock, sonst schiebt man die Marke dorthin und das
+// Stück läuft doppelt. n: so viele Sekunden laufen mit diesem Block doppelt bzw. (negativ) fehlen; bis MKREP Sekunden
+// sind in Ordnung (Abstand der I-Bilder).
 const MKREP=3;
-function mkRepState(r){const e=mkEff(),w=[].concat(r.from)[0],x=r.start??w,y=r.end,d=y-x,o1=r.src,o2=r.src+r.len;
- if(e.end!=null&&e.end<=x||e.start!=null&&e.start>=y)return null;  // liegt außerhalb von Beginn und Ende
- const part=([a,b])=>Math.min(b,y)-Math.max(a,x),hit=e.ads.filter(b=>part(b)>0).sort((p,q)=>part(q)-part(p))[0];
- if(!hit)return {x,y,w,n:null};
- const [a,b]=[hit[0],hit[1]-d],dbl=Math.min(a,o2)-Math.max(b,o1),gap=Math.min(b,o2)-Math.max(a,o1);
- return {x,y,w,n:dbl>MKREP?dbl:gap>MKREP?-gap:0}}
-function mkRepHtml(badOnly){return (MK.repeats||[]).map((r,i)=>{const z=mkRepState(r);if(!z||badOnly&&!z.n)return '';
- const v={x:hms(z.x),y:hms(z.y),w:hms(z.w),s:Math.round(r.len),n:Math.round(Math.abs(z.n||0))};
- return `<div class="mkrep ${z.n==null?'':z.n?'bad':'ok'}"><span>↻ <b>${L(z.n==null?'mk.rep_new':z.n>0?'mk.rep_double':z.n?'mk.rep_gap':
-  'mk.rep_ok',v)}</b> ${L(z.n===0?'mk.rep_keep':'mk.rep_why',v)}</span>${z.n===0?'':`<button class="b sm" onclick="mkRepFix(${i})">${L(
-  'mk.rep_fix',v)}</button>`}</div>`}).join('')}
-async function mkRepFix(i){const {x,y}=mkRepState(MK.repeats[i])||{};if(x==null)return;const u=MK.uuid;let n=[x,y];
+function mkRepState(r,[a0,b0]){const x=r.start??[].concat(r.from)[0],y=r.end,o1=r.src,o2=r.src+r.len,a=a0,b=b0-(y-x);
+ if(b0<=x||a0>=y)return null;
+ const dbl=Math.min(a,o2)-Math.max(b,o1),gap=Math.min(b,o2)-Math.max(a,o1);
+ return {x,y,n:dbl>MKREP?dbl:gap>MKREP?-gap:0}}
+function mkRepNote(ad){return (MK.repeats||[]).map((r,i)=>{const z=mkRepState(r,ad);if(!z)return '';
+ const v={x:hms(z.x),y:hms(z.y),w:hms([].concat(r.from)[0]),s:Math.round(r.len),n:Math.round(Math.abs(z.n))};
+ return `<div class="small ${z.n?'bad-t':'muted'}" title="${L('mk.rep_tip',v)}">↻ ${L(z.n>0?'mk.rep_double':z.n?'mk.rep_gap':'mk.rep_ok',v)}${
+  z.n?` <a onclick="mkRepFix(${i})">${L('mk.rep_fix',v)}</a>`:''}</div>`}).join('')}
+async function mkRepFix(i){const r=MK.repeats[i],u=MK.uuid;let n=[r.start??[].concat(r.from)[0],r.end];
  try{n=(await api('/api/marks-suggest',{uuid:u,ads:[n]})).ads[0]||n}catch(e){}
  if(!MK||MK.uuid!==u)return;
- if(MK.open!=null&&MK.open<y&&MK.open>=x-MK.repeats[i].len)MK.open=null;  // die begonnene Werbung ist diese hier
  MK.ads=MK.ads.filter(([a,b])=>b<=n[0]||a>=n[1]);MK.ads.push(n);MK.ads.sort((p,q)=>p[0]-q[0]);MK.sel=null;
- mkList();mkGo(n[0],'exact');if(!$('#rt-file').hidden)recTab('file')}
+ mkList();mkGo(n[0],'exact')}
 // Liste der Marken und die Zeitleiste: was übersprungen wird, rot
-function mkList(){const rows=[];$('#mkrep').innerHTML=mkRepHtml();
+function mkList(){const rows=[];
  if(MK.start!=null)rows.push([MK.start,'⏵ '+L('mk.start'),'start']);
  MK.ads.forEach(([a,b],i)=>rows.push([a,`📺 ${L('mk.ad')} <a onclick="mkPick(${i},${a})">${hms(a)}</a> – <a onclick="mkPick(${i},${
-  b})">${hms(b)}</a> (${hms(b-a)})`,'ad',i]));
+  b})">${hms(b)}</a> (${hms(b-a)})${mkRepNote([a,b])}`,'ad',i]));
  if(MK.open!=null)rows.push([MK.open,`📺 ${L('mk.ad_open')}`,'open']);
  if(MK.end!=null)rows.push([MK.end,'⏹ '+L('mk.end'),'end']);
  rows.sort((x,y)=>x[0]-y[0]);

@@ -219,6 +219,7 @@ Empfohlener Ablauf nach einer Neuinstallation:
 | `tvh_aufnahmen/transfer.py` | JSON-Export/-Import von Tags, Sendern, Serien-Timern und Aufnahmen |
 | `tvh_aufnahmen/previews.py` | Kleine Vorschaubilder für die Zeitleiste des Players, erzeugt nach der Werbesuche |
 | `tvh_aufnahmen/programme.py` | Beginn und Ende der Sendung aus dem Sendersignal (EIT) in der Aufnahme |
+| `tvh_aufnahmen/logo.py` | Fehlalarme der Werbesuche aussortieren: Blöcke, in denen das Senderlogo zu sehen ist |
 | `tvh_aufnahmen/repeats.py` | Wiederholung nach der Werbung finden (Graubild-Vergleich), Werbeblock verlängern |
 | `tvh_aufnahmen/hts_import.py` | Daten von Aufnahmen aus einer alten Sicherung des TVHeadend-Ordners lesen (dvr/log) |
 | `tvh_aufnahmen/server.py` | HTTP-Routen, Download, Playlist, Auslieferung der Oberfläche |

@@ -221,6 +221,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/transfer.py` | JSON export/import of tags, channels, series timers and recordings |
 | `tvh_aufnahmen/previews.py` | Small preview pictures for the player's timeline, created after the ad detection |
 | `tvh_aufnahmen/programme.py` | Start and end of the programme from the broadcaster's signal (EIT) in the recording |
+| `tvh_aufnahmen/logo.py` | Drop false alarms of the ad detection: blocks in which the channel logo is visible |
 | `tvh_aufnahmen/repeats.py` | Find repeats after an ad break (grey-image comparison), extend the ad block |
 | `tvh_aufnahmen/hts_import.py` | Read recording data from an old backup of the Tvheadend folder (dvr/log) |
 | `tvh_aufnahmen/server.py` | HTTP routes, download, playlist, serving the interface |

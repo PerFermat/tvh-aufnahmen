@@ -12,7 +12,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -869,6 +869,62 @@ class DownloadAutomatischVorbereitet(unittest.TestCase):
             self.assertIsNone(c.prepared('u'))  # inzwischen eigene Marken: passt nicht mehr
 
 
+class LogoPruefung(unittest.TestCase):
+    """logo.py: Werbeblöcke, in denen das Senderlogo zu sehen ist, sind Fehlalarme."""
+
+    @staticmethod
+    def leser(with_logo):
+        """Verrauschte Bilder, je Zeit anders; oben links ein Rahmen als Logo – in echter Werbung (1000–1300) nicht."""
+        import random
+
+        def read(fn, t):
+            rnd = random.Random(t)
+            img = bytearray(rnd.randbytes(logo.W * logo.H))
+            for i, v in enumerate(img):
+                img[i] = 60 + v % 8
+            if with_logo(t):
+                for y in range(20, 45):
+                    for x in range(40, 90):
+                        if y < 24 or y > 40 or x < 44 or x > 85:
+                            img[y * logo.W + x] = 220
+            return bytes(img)
+        return read
+
+    def test_fehlalarm(self):
+        ads_, dropped, shares = logo.check('x.ts', 3600, [[1000, 1300], [2000, 2060]],
+                                           self.leser(lambda t: not 1000 <= t <= 1300))
+        self.assertEqual((ads_, shares), ([[1000, 1300]], [0, 1]))
+        self.assertEqual(dropped, [{'start': 2000, 'end': 2060, 'share': 1}])
+
+    def test_ohne_logo_unveraendert(self):
+        blocks = [[1000, 1300]]
+        self.assertEqual(logo.check('x.ts', 3600, blocks, self.leser(lambda t: False)), (blocks, [], None))
+        self.assertEqual(logo.check('x.ts', 3600, blocks, lambda fn, t: None), (blocks, [], None))
+
+    def test_verteilt(self):
+        for hits, want in (([1] * 6 + [0] * 6, False), ([0] * 12, False), ([1] + [0] * 11, False), ([], False),
+                           ([1, 0, 1, 1, 0, 1, 0, 0], True), ([1, 1, 0, 0, 0, 0, 1, 1], False)):
+            self.assertEqual(logo.false_alarm(hits), want, hits)
+
+    def test_ablauf(self):
+        """comskip → Logo → Wiederholung; bleibt kein Block übrig, gleich zum Ergebnis."""
+        a = ads.Ads.__new__(ads.Ads)
+        runs, done = [], []
+        a.run = lambda uuid, cmd, work, fn, wanted, stage: runs.append((stage, cmd[-1]))
+        a.finish = lambda uuid, code, work, fn, retried=False: done.append(code)
+        a.programme = lambda uuid, fn: []
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'x.edl'), 'w') as f:
+                f.write('100 200 0\n500 800 0\n')
+            a.after_run('u', 0, d, 'x.ts', False, None)
+            a.after_run('u', 1, d, 'x.ts', False, 'logo')  # gescheitert: alle Blöcke
+            for keep in ([[100, 200]], []):
+                with open(os.path.join(d, 'logo.json'), 'w') as f:
+                    json.dump({'ads': keep}, f)
+                a.after_run('u', 0, d, 'x.ts', False, 'logo')
+        self.assertEqual((runs, done), ([('logo', '500.0:800.0'), ('repeat', '500.0:800.0'), ('repeat', '100:200')], [0]))
+
+
 class Wiederholung(unittest.TestCase):
     """repeats.py: nach der Werbung Wiederholtes finden und den Block bis dorthin verlängern."""
 
@@ -1106,13 +1162,16 @@ class WerbungWarteschlange(unittest.TestCase):
                 with open(os.path.join(work, 'x.edl'), 'w') as f:
                     f.write('10.0 200.0 0\n')
                 a.after_run('u', 0, work, rec, True, 'retry')
-                self.assertEqual(runs[-1][1], 'repeat')  # danach Wiederholungen suchen – im Original
+                self.assertEqual(runs[-1][1], 'logo')  # danach Logo prüfen und Wiederholungen suchen – im Original
+                self.assertIn(rec, runs[-1][0])
+                a.after_run('u', 0, work, rec, True, 'logo')
+                self.assertEqual(runs[-1][1], 'repeat')
                 self.assertIn(rec, runs[-1][0])
                 self.assertIn('10.0:200.0', runs[-1][0])
                 a.after_run('u', 1, work, rec, True, 'repeat')  # gescheitert: EDL gilt wie sie ist
                 self.assertEqual(a.results['u']['ads'], [[10.0, 200.0]])
                 self.assertNotIn('error', a.results['u'])
-                self.assertEqual(len(runs), 3)
+                self.assertEqual(len(runs), 4)
             finally:
                 ads.DIR, ads.Ads.run, ads.fallback_audio = old_dir, old_run, old_fa
 

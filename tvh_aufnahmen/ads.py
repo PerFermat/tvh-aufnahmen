@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 
-from . import idle, repeats
+from . import idle, logo, repeats
 from .i18n import _
 from .tvh import entry_info
 
@@ -226,7 +226,7 @@ class Ads:
                    'pending': self.pending, 'more': auto, 'paused': self.paused[0] if self.paused else None}
             now = self.paused[1] if self.paused else time.time()  # angehalten: Zeit steht
             out['stage'] = self.proc[5]
-            if self.proc[5] not in ('remux', 'repeat', 'preview'):  # diese Schritte ohne Fortschritt
+            if self.proc[5] not in ('remux', 'logo', 'repeat', 'preview'):  # diese Schritte ohne Fortschritt
                 pct = log_percent(os.path.join(self.proc[2], 'comskip.log'), getattr(self, 'log_at', 0))
                 out['pct'] = pct
                 out['left'] = remaining(now - getattr(self, 'stage_at', now), pct)
@@ -396,6 +396,9 @@ class Ads:
                 self.run(uuid, comskip_cmd(copy, work), work, fn, wanted, 'retry')
                 return
             code = 'ffmpeg %s' % code
+        elif stage == 'logo':  # Fehlalarme sind aussortiert (oder die Prüfung scheiterte – dann gilt die EDL)
+            self.repeat(uuid, self.logo_result(work).get('ads', read_edl(find_edl(work))), work, fn, wanted)
+            return
         elif stage == 'repeat':  # Wiederholungssuche fertig (oder gescheitert – dann gilt die EDL wie sie ist)
             self.finish(uuid, 0, work, fn)
             return
@@ -406,12 +409,29 @@ class Ads:
             return
         edl = find_edl(work)
         blocks = read_edl(edl) if edl else []
-        if blocks:  # nächster Schritt: nach den Blöcken Wiederholtes suchen (repeats.py)
-            self.run(uuid, ['nice', '-n', '19', 'ionice', '-c', '3', sys.executable, repeats.__file__, fn,
-                            os.path.join(work, 'repeats.json')] + self.programme(uuid, fn)
-                     + ['%s:%s' % (a, b) for a, b in blocks], work, fn, wanted, 'repeat')
+        if blocks:  # nächster Schritt: Ist in einem Block das Senderlogo zu sehen, war es keine Werbung (logo.py)
+            self.run(uuid, ['nice', '-n', '19', 'ionice', '-c', '3', sys.executable, logo.__file__, fn,
+                            os.path.join(work, 'logo.json'), str(probe(fn)[0])]
+                     + ['%s:%s' % (a, b) for a, b in blocks], work, fn, wanted, 'logo')
             return
         self.finish(uuid, code, work, fn, retried=stage == 'retry')
+
+    def repeat(self, uuid, blocks, work, fn, wanted):
+        """Nächster Schritt: nach den Blöcken Wiederholtes suchen (repeats.py)."""
+        if not blocks:
+            self.finish(uuid, 0, work, fn)
+            return
+        self.run(uuid, ['nice', '-n', '19', 'ionice', '-c', '3', sys.executable, repeats.__file__, fn,
+                        os.path.join(work, 'repeats.json')] + self.programme(uuid, fn)
+                 + ['%s:%s' % (a, b) for a, b in blocks], work, fn, wanted, 'repeat')
+
+    @staticmethod
+    def logo_result(work):
+        try:
+            with open(os.path.join(work, 'logo.json')) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
 
     def programme(self, uuid, fn):
         """Beginn und Ende der Sendung in der Datei (ohne Vor-/Nachlauf) als Angabe für repeats.py."""
@@ -464,8 +484,11 @@ class Ads:
     def finish(self, uuid, code, work, fn, retried=False):
         edl = find_edl(work)
         duration, offset = probe(fn)[:2]
-        ads = read_edl(edl) if edl else []
+        checked = self.logo_result(work)
+        ads = checked.get('ads', read_edl(edl) if edl else [])
         res = {'at': int(time.time()), 'duration': duration, 'offset': offset, 'ads': ads}
+        if checked.get('dropped'):
+            res['dropped'] = checked['dropped']  # Fehlalarme, nur zum Nachsehen
         try:  # von repeats.py verlängerte Blöcke
             with open(os.path.join(work, 'repeats.json')) as f:
                 rep = json.load(f)
