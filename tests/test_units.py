@@ -1798,15 +1798,14 @@ class Schnittmarken(unittest.TestCase):
 
     def test_schnitt_auf_rechtes_ibild(self):
         """Geschnitten wird genau am I-Bild der Marke: Teile beginnen mit ihm (Beginn, Werbung endet) und enden mit
-        dem Bild davor (Ende, Werbung beginnt); mitten in der Datei um SNAP_AFTER verschoben (ffmpeg zählt ab dem
-        I-Bild). Liegt die Marke auf einem I-Bild, ist es genau dieses."""
+        dem Bild davor (Ende, Werbung beginnt); genau ausgesiebt wird in part_cmd. Liegt die Marke auf einem I-Bild, ist es genau dieses."""
         self.assertEqual(marks.first_key([10.0, 10.64, 11.28], 10.64), 10.64)
         self.assertEqual(marks.first_key([10.0, 10.64, 11.28], 10.7), 11.28)
         orig = marks.keyframes_around
         marks.keyframes_around = lambda fn, t: {'prev': t - 0.3, 'next': t + 0.2, 'cut': t + 0.2}
         try:
             self.assertEqual(marks.snap_parts('x', [[0, 50], [80, 100], [110, 120]], 120),
-                             [[0, 49.95], [80.22, 99.97], [110.22, 120]])
+                             [[0, 50.2], [80.2, 100.2], [110.2, 120]])
         finally:
             marks.keyframes_around = orig
 
@@ -1827,20 +1826,28 @@ class Schnittmarken(unittest.TestCase):
         base = mock.patch.object(marks, 'file_base', lambda fn: 5000.5)
         base.start()
         self.addCleanup(base.stop)
+        lead = mock.patch.object(marks, 'key_lead', lambda fn, t: 0.5)
+        lead.start()
+        self.addCleanup(lead.stop)
+        val = lambda c, o: c[c.index(o) + 1]
         with mock.patch.object(marks, 'can_drop', lambda: True):
-            cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
-            self.assertEqual(cmd[cmd.index('-bsf:v') + 1], 'noise=drop=lt(pts\\,startpts)')
-            self.assertNotIn('-bsf:v', marks.part_cmd('/a/b.ts', 0, 2500, 0))  # Dateianfang: nichts weglassen
+            cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)  # 1 s früher angesetzt, davor ausgesiebt
+            self.assertEqual(val(cmd, '-bsf:v'), 'noise=drop=lt(pts*tb\\,0.990)+gte(dts*tb\\,1720.495)')
+            self.assertEqual(val(cmd, '-bsf:a'), 'noise=drop=lt(pts*tb\\,0.990)')
+            self.assertEqual((val(cmd, '-ss'), val(cmd, '-t'), val(cmd, '-output_ts_offset')),
+                             ('780.000', '1721.000', '504.000'))  # die Zeiten beginnen 1 s vor dem Dateianfang
+            start = marks.part_cmd('/a/b.ts', 0, 2500, 0)  # Dateianfang: vorne nichts weglassen
+            self.assertEqual(val(start, '-bsf:v'), 'noise=drop=gte(dts*tb\\,2499.495)')
+            self.assertNotIn('-bsf:a', start)
         with mock.patch.object(marks, 'can_drop', lambda: False):  # altes ffmpeg
-            self.assertNotIn('-bsf:v', marks.part_cmd('/a/b.ts', 780, 2500, 505))
-        self.assertEqual(cmd[cmd.index('-ss') + 1], '781.000')  # die Zeiten beginnen 1 s vor dem Dateianfang
+            cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
+            self.assertNotIn('-bsf:v', cmd)
+            self.assertEqual((val(cmd, '-ss'), val(cmd, '-t')), ('781.020', '1719.750'))
         # gelesen wird höchstens bis kurz hinter dem Ende (sonst wartet ffmpeg auf seltene Untertitel)
         src = marks.part_cmd("/a/Terminator's.ts", 780, 2500, 0)
         text = base64.b64decode(src[src.index('-i') + 1].split(',', 1)[1]).decode()
         self.assertIn("file 'file:/a/Terminator'\\''s.ts'", text)
         self.assertIn('inpoint 4999.500000\noutpoint 7505.500000', text)
-        self.assertEqual(cmd[cmd.index('-t') + 1], '1720.000')
-        self.assertEqual(cmd[cmd.index('-output_ts_offset') + 1], '505.000')
 
     def test_dateinamen(self):
         rec = {'title': 'Die Simpsons', 'subtitle': 'Hochzeit auf klingonisch', 'channel': 'ProSieben',

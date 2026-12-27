@@ -135,11 +135,6 @@ class Marks:
         return {'marks': None}
 
 
-# Nach dem ersten I-Bild eines Teils stehen in der Datei oft Bilder, die davor gezeigt werden (B-Bilder) – sie gehören
-# noch zur Werbung und wären ohne ihre Vorgänger auch nicht sauber darstellbar: weglassen
-DROP_LEADING = 'noise=drop=lt(pts\\,startpts)'
-
-
 @functools.lru_cache(maxsize=1)
 def can_drop():
     """Kann dieses ffmpeg einzelne Bilder beim Kopieren weglassen (ab 5.0)?"""
@@ -150,6 +145,7 @@ def can_drop():
     return ' -drop ' in out
 
 
+SEEK_BEFORE = 1.0  # so weit vor dem I-Bild ansetzen (es steht in der Datei bis ½ s früher, als es gezeigt wird)
 READ_AFTER = 5.0  # so weit hinter dem Ende weiterlesen: der Ton steht in der Datei etwas später als das Bild
 
 
@@ -168,15 +164,45 @@ def part_input(fn, a, b):
             '-i', 'data:text/plain;base64,' + base64.b64encode(text.encode()).decode()]
 
 
+def key_lead(fn, t):
+    """Wie viel früher das I-Bild bei t in der Datei steht, als es gezeigt wird (pts − dts, je nach Sender 0–½ s)."""
+    base = file_base(fn)
+    try:
+        out = subprocess.run(['ffprobe', '-v', 'quiet', '-select_streams', 'v:0', '-read_intervals',
+                              '%.3f%%+3' % max(0.0, base + t - 1.5), '-show_entries', 'packet=pts_time,dts_time,flags',
+                              '-of', 'csv=p=0', fn], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ''
+    for line in out.splitlines():
+        x = line.split(',')
+        if len(x) > 2 and 'K' in x[2] and 'N/A' not in x[:2] and abs(float(x[0]) - base - t) < 0.02:
+            return max(0.0, float(x[0]) - float(x[1]))
+    return None
+
+
 def part_cmd(fn, a, b, offset, nice=10):
-    """ffmpeg für einen Teil: ab a (ab dem Schlüsselbild davor) bis b, ohne Neukodieren,
-    nur Bild, Ton und Untertitel (DVB-Aufnahmen haben z. B. noch einen EPG-Datenstrom, den ffmpeg nicht
-    kopieren kann). Die Zeitstempel laufen über alle Teile fort (offset), damit Spieler die Datei als ein Stück
-    sehen und darin springen können."""
-    clean = ['-bsf:v', DROP_LEADING] if a > 0.5 and can_drop() else []
-    return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', *part_input(fn, a, b), '-t', '%.3f' % (b - a),
-            '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', *clean, '-output_ts_offset',
-            '%.3f' % offset, '-f', 'mpegts', 'pipe:1']
+    """ffmpeg für einen Teil, ohne Neukodieren: vom I-Bild a bis vor das I-Bild b (snap_parts) – nur Bild, Ton und
+    Untertitel (DVB-Aufnahmen haben z. B. noch einen EPG-Datenstrom, den ffmpeg nicht kopieren kann). Die Zeitstempel
+    laufen über alle Teile fort (offset), damit Spieler die Datei als ein Stück sehen und darin springen können.
+
+    Bilder stehen nicht in der Reihenfolge in der Datei, in der sie gezeigt werden: Hinter dem I-Bild a kommen noch
+    welche, die davor gehören (Werbung), und vor b steht das I-Bild schon früher. Deshalb wird etwas früher angesetzt
+    und genau ausgesiebt: alles vor a, und beim Bild alles, was in der Datei ab dem I-Bild b steht."""
+    drop, early, length = [], 0.0, b - a
+    if can_drop():
+        early = min(SEEK_BEFORE, a) if a > 0.5 else 0.0
+        first = 'lt(pts*tb\\,%.3f)' % (early - 0.01) if early else ''
+        lead = key_lead(fn, b)
+        last = '' if lead is None else 'gte(dts*tb\\,%.3f)' % (early + length - lead - 0.005)
+        if first or last:
+            drop += ['-bsf:v', 'noise=drop=' + '+'.join(x for x in (first, last) if x)]
+        if first:
+            drop += ['-bsf:a', 'noise=drop=' + first, '-bsf:s', 'noise=drop=' + first]
+    else:  # ffmpeg vor 5.0: so gut es geht
+        a, length = a + SNAP_AFTER if a > 0.5 else a, length - END_BEFORE
+    return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', *part_input(fn, a - early, b),
+            '-t', '%.3f' % (early + length), '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', *drop,
+            '-output_ts_offset', '%.3f' % (offset - early), '-f', 'mpegts', 'pipe:1']
 
 
 def keyframes(fn, t, base, window=8):
@@ -201,8 +227,7 @@ def keyframes(fn, t, base, window=8):
 
 
 SNAP_AFTER = 0.02  # s hinter dem Schlüsselbild ansetzen (weniger als ein Bild) – sonst nähme ffmpeg das davor
-END_BEFORE = 0.25  # Teil-Ende so weit vor dem I-Bild: ffmpeg zählt -t nach der Reihenfolge in der Datei, nicht der
-#                    Anzeige – knapp davor kämen das I-Bild und bis zu drei Bilder dahinter (Werbung!) noch mit
+END_BEFORE = 0.25  # nur für ffmpeg vor 5.0 (part_cmd): so weit vor dem I-Bild aufhören, damit nichts dahinter mitkommt
 PLAY_END_BEFORE = 0.01  # Player: so kurz vor dem I-Bild anhalten bzw. springen
 SNAP_VERSION = 3  # 3: beide Schnittarten genau am I-Bild der Marke (cut_key)
 BASES = {}  # (Datei, Änderungszeit) → Zeitstempel des Dateianfangs – ffprobe nicht bei jedem Schritt
@@ -380,19 +405,14 @@ def snap_marks(fn, m, duration):
 
 def snap_parts(fn, parts, duration):
     """Geschnitten wird genau am I-Bild der Marke (cut_key) – so wie der Dialog es zeigt (links das Bild davor,
-    rechts das I-Bild):
-    - Beginn und Werbung endet: der Teil beginnt mit dem I-Bild (ffmpeg setzt beim Kopieren an dem Schlüsselbild
-      an/vor -ss an – deshalb knapp dahinter);
-    - Ende und Werbung beginnt: der Teil endet kurz vor dem I-Bild (END_BEFORE), es fällt weg.
-    ffmpeg zählt -t ab dem I-Bild, an dem es ansetzt (SNAP_AFTER vor a) – das Ende verschiebt sich entsprechend.
-    Dateianfang und -ende bleiben, wie sie sind."""
+    rechts das I-Bild): Ein Teil beginnt mit dem I-Bild der Marke „Beginn“ bzw. „Werbung endet“ und hört vor dem
+    I-Bild der Marke „Ende“ bzw. „Werbung beginnt“ auf (part_cmd). Dateianfang und -ende bleiben, wie sie sind."""
     out = []
     for a, b in parts:
-        shift = 0.0
         if a > 0.5:
-            a, shift = cut_key(fn, a) + SNAP_AFTER, SNAP_AFTER
+            a = cut_key(fn, a)
         if b < duration - 0.5:
-            b = cut_key(fn, b) - END_BEFORE + shift
+            b = cut_key(fn, b)
         if b - a > 0.5:
             out.append([round(a, 3), round(min(b, duration), 3)])
     return out
