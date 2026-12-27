@@ -152,7 +152,7 @@ async function mkKey(dir){MK.step='k';MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(t
 // ---------- Bilderbogen ----------
 // Druck auf den Knopf des Schiebers (ohne zu ziehen): eigenes Fenster mit mehreren Zeilen Bildern, zeilenweise zu
 // lesen, die Stelle genau in der Mitte, im Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten. Die Tasten darunter ändern den Abstand, ein Klick
-// auf ein Bild macht es zur Mitte, „Übernehmen“ setzt den Schieber dorthin.
+// auf ein Bild macht es zur Mitte und den Abstand eine Stufe kleiner, „Übernehmen“ setzt den Schieber dorthin.
 let FILM=null,FILMTAP=null;
 const mkFiner=s=>s==null?30:MKSTEPS[Math.min(MKSTEPS.indexOf(s)+1,MKSTEPS.length-1)];
 function filmInit(s){let x0=0;
@@ -177,7 +177,7 @@ function filmHead(){$('#filmt').textContent=filmTime(FILM.t,true)+(MK.start?` ${
 // Kleine Dreiecke über und unter dem Bogen: alles um eine Zeile verschieben, die Mitte wandert mit
 const filmRowBtn=d=>`<button class="filmup" data-d="${d}" onclick="filmRow(${d})" title="${L(d<0?'film.up':'film.down')}" aria-label="${L(d<0?'film.up':'film.down')}">${d<0?'▲':'▼'}</button>`;
 function filmTo(d){const F=FILM;for(let i=F.cols;i;i--){const t=F.times[F.n+d*i];if(t!=null)return t}return null}
-function filmRow(d){const t=filmTo(d);if(t!=null)filmPick(t)}
+function filmRow(d){const t=filmTo(d);if(t!=null){FILM.t=t;filmShow()}}
 function filmStep(s){MK.step=FILM.step=s;filmShow()}
 async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelector('.filmrow');
  F.d.querySelectorAll('.filmsteps button').forEach(b=>b.classList.toggle('sec',b.dataset.s!=F.step));filmHead();
@@ -195,7 +195,8 @@ async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelect
  const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const [,t,img]=todo.shift(),im=new Image();
   im.src=`/api/rec-frame?uuid=${u}&t=${t}${r.near?'&near=1':''}`;try{await im.decode();img.src=im.src;F.img.set(t,img)}catch(e){}img.classList.remove('wait')}};
  next();next();next()}
-function filmPick(t){FILM.t=t;filmShow()}
+// Klick auf ein Bild: es wird die Mitte, der Abstand eine Stufe kleiner (30 s → 15 s → 5 s …)
+function filmPick(t){FILM.t=t;FILM.step=mkFiner(FILM.step);filmShow()}
 function filmTake(){const F=FILM;F.d.close();if(MK)mkGo(F.t,F.near?undefined:'exact')}
 function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
 // Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
