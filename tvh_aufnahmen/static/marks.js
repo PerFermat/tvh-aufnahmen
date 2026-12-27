@@ -26,7 +26,13 @@ const MKSTEPS=[240,120,60,30,15,5,1,'k'];
 // Klick auf eine Zeit: genau dorthin. Wie beim Ziehen des Schiebers zählt danach keine Sprungtaste mehr – der
 // Bilderbogen beginnt dann mit 30 s Abstand (mkFiner)
 // edge: angeklickte Grenze ('start', 'end' oder 'adA'/'adB' des ausgewählten Blocks) – der Bilderbogen setzt sie beim Übernehmen neu
-function mkAt(t,edge){MK.edge=edge||null;MK.step=null;MK.last='';mkGo(t,'exact')}
+function mkAt(t,edge){MK.edge=edge||null;MK.step=null;MK.last='';
+ // Grenze einer kurzen Werbung: gleich so fein, dass der Bogen höchstens bis zu ihrer anderen Grenze reicht –
+ // als wäre zuletzt die Sprungtaste eine Stufe darüber benutzt worden (danach rechnet auch der Server voraus)
+ const a=(edge=='adA'||edge=='adB')&&MK.sel!=null&&MK.ads[MK.sel];
+ if(a){const [c,z]=filmGrid(),len=a[1]-a[0],i=MKSTEPS.findIndex(s=>s=='k'||s<=30&&s*(c*z-1)/2<=len);
+  if(MKSTEPS[i]!=30){MK.step=MKSTEPS[i-1];MK.last=(edge=='adB'?'-':'')+MK.step}}
+ mkGo(t,'exact')}
 function mkJump(s,d){MK.step=s;mkGo(MK.t+d*s)}
 const mkStep=s=>s>=60?s/60+' min':s+' s';
 // Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
@@ -164,9 +170,10 @@ document.addEventListener('keydown',e=>{if((e.key!='b'&&e.key!='B')||e.ctrlKey||
  const w=$('#rt-marks');if(!w||w.hidden||e.target.matches('textarea,select,input:not([type=range])'))return;e.preventDefault();filmOpen()});
 // Zeit der angeklickten Grenze, null: keine
 function mkEdgeAt(e=MK.edge){if(e=='start'||e=='end')return MK.sel==null?MK[e]:null;const a=e&&MK.sel!=null&&MK.ads[MK.sel];return a?a[e=='adA'?0:1]:null}
+// Spalten und Zeilen: ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
+function filmGrid(){const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h);return [c,c==3||z>=5?5:3]}
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
- // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
- const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h),rows=c==3||z>=5?5:3;
+ const [c,rows]=filmGrid();
  FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map(),hist:[],urls:[],edge:mkEdgeAt()==null?null:MK.edge};
  d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${FILM.edge?`<p class="filmedge">${L('film.edge_'+FILM.edge)}</p>`:''}${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
  <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
