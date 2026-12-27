@@ -195,8 +195,9 @@ async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelect
  const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const [,t,img]=todo.shift(),im=new Image();
   im.src=`/api/rec-frame?uuid=${u}&t=${t}${r.near?'&near=1':''}`;try{await im.decode();img.src=im.src;F.img.set(t,img)}catch(e){}img.classList.remove('wait')}};
  next();next();next()}
-// Klick auf ein Bild: es wird die Mitte, der Abstand eine Stufe kleiner (30 s → 15 s → 5 s …)
-function filmPick(t){FILM.t=t;FILM.step=mkFiner(FILM.step);filmShow()}
+// Klick auf ein Bild: es wird die Mitte, der Abstand eine Stufe kleiner (30 s → 15 s → 5 s …).
+// Feiner als I-Bild für I-Bild geht es nicht: dort übernimmt der Klick die Stelle und schließt das Fenster
+function filmPick(t){FILM.t=t;if(FILM.step=='k')return filmTake();FILM.step=mkFiner(FILM.step);filmShow()}
 function filmTake(){const F=FILM;F.d.close();if(MK)mkGo(F.t,F.near?undefined:'exact')}
 function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
 // Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
