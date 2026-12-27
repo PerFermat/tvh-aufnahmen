@@ -195,7 +195,10 @@ async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelect
  if(FILM!==F||F.run!==run)return;
  F.t=r.times[F.n]??F.t;F.near=r.near;F.times=r.times;F.d.querySelectorAll('.filmup').forEach(b=>b.disabled=filmTo(+b.dataset.d)==null);filmHead();
  // bis das scharfe Bild da ist, das kleine gespeicherte (nur eine ungefähre Stelle, deshalb blass)
- const cut=filmCut()||[],gone=t=>cut.some(([a,b])=>t>=a-.02&&t<b-.02);
+ // Angeklickt wird immer ein Bild des Films: das letzte vor bzw. das erste nach der Werbung. Geschnitten wird genau an
+ // diesem I-Bild – das letzte Filmbild fällt mit weg, dafür kann bis zum nächsten I-Bild keine Werbung stehen bleiben.
+ // Rot ist deshalb erst das Bild daneben
+ const cut=filmCut()||[],gone=t=>cut.some(([a,b])=>(t>a+.02||!a)&&t<b-.02);
  row.innerHTML=r.times.map((t,i)=>{if(t==null)return '<figure></figure>';const m=PPV&&ppvSmall(PPV,t);
   return `<figure class="${i==F.n?'on':''}${gone(t)?' gone':''}" onclick="filmPick(${t})"><img alt="" class="wait"${m?` src="${m.url}"`:''}><figcaption>${
    filmTime(t,F.step=='k'||F.step==1)}</figcaption></figure>`}).join('');
