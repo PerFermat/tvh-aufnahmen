@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -631,6 +631,91 @@ class HtsImport(unittest.TestCase):
             os.makedirs(os.path.join(d, '.versteckt'))
             r = hts_import.subdirs(d)
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
+
+
+class Lernen(unittest.TestCase):
+    """Aus eigenen Marken lernen (learn.py): gleiche Tonfolge an den Marken finden und anderswo wiedererkennen."""
+    N = int(2 * learn.SIDE / learn.STEP) - 1
+
+    def setUp(self):
+        import random
+        self.rnd = random.Random(7)
+        self.jingle = self.noise(100)
+
+    def noise(self, n):
+        return [self.rnd.getrandbits(32) for _i in range(n)]
+
+    def with_jingle(self, n, at):
+        """Rauschen mit der Tonfolge ab at, ein Achtel der Bits verfälscht."""
+        p = self.noise(n)
+        for i, x in enumerate(self.jingle):
+            p[at + i] = x ^ (self.rnd.getrandbits(32) & self.rnd.getrandbits(32) & self.rnd.getrandbits(32))
+        return p
+
+    def items(self, n, deltas=(100, 80, 130, 95)):
+        return [{'uuid': str(i % 2), 'delta': deltas[i], 'sound': self.with_jingle(self.N, 100 + 3 * i)} for i in range(n)]
+
+    def test_erkennen(self):
+        self.assertIsNone(learn.make_rule(self.items(2)))  # zu wenige Marken
+        self.assertIsNone(learn.make_rule([dict(x, sound=self.noise(self.N)) for x in self.items(4)]))  # nichts gemeinsam
+        self.assertIsNone(learn.make_rule([dict(x, sound=[0] * self.N) for x in self.items(4)]))  # Stille
+        r = learn.make_rule(self.items(4))
+        self.assertEqual((len(r['sounds']), r['shift'], r['from'], r['to']), (1, 0, 65, 145))
+        at = 1500  # die Marke liegt SIDE s − 100…109 Zeitpunkte nach dem Beginn der Tonfolge
+        t = learn.locate(r, self.with_jingle(3000, at), 1000, 1050)
+        self.assertAlmostEqual(t, 1000 + at * learn.STEP + learn.SIDE - 104 * learn.STEP, delta=0.4)
+        self.assertIsNone(learn.locate(r, self.noise(3000), 1000, 1050))
+
+    def test_fester_versatz(self):
+        items = [dict(x, sound=self.noise(self.N)) for x in self.items(3, (20.0, 21.5, 19.5))]
+        self.assertEqual(learn.make_rule(items)['shift'], 20.0)
+        self.assertIsNone(learn.make_rule([dict(x, uuid='a') for x in items]))  # nur eine Aufnahme
+
+    def test_ablauf(self):
+        with tempfile.TemporaryDirectory() as d:
+            fn = os.path.join(d, 'a.ts')
+            open(fn, 'w').close()
+            e = {'uuid': 'u', 'filename': fn, 'channelname': 'RTL', 'start': 0, 'stop': 9000}
+
+            class App:
+                cfg = {'marks': {}}
+
+                class tvh:
+                    entries = staticmethod(lambda: [e])
+
+                class programme:
+                    raw = staticmethod(lambda uuid, fn: {'start': 900, 'end': None})
+            app = App()
+            app.ads = ads.Ads.__new__(ads.Ads)
+            app.ads.app, app.ads.lock = app, threading.Lock()
+            app.ads.results = {'u': {'duration': 9000, 'ads': [[400, 800], [2000, 2300], [4000, 4300], [6000, 6300], [7500, 7800]]}}
+            lr = learn.Learn(app, os.path.join(d, 'g.json'), start=False)
+            ends = [2400, 4380, 6430, 7900]  # Marken des Nutzers; an der letzten Pause wird nur gesucht
+
+            def sound(fn, start, dur):
+                p = self.noise(int(dur / learn.STEP) - 1)
+                for t in ends:
+                    i = int((t - 4 - start) / learn.STEP)
+                    if 0 <= i < len(p) - 100:
+                        p[i:i + 100] = self.jingle
+                return p
+            with mock.patch.object(learn, 'sound', sound), mock.patch.object(learn, 'entry_info', lambda t, u: e), \
+                    mock.patch.object(learn.idle, 'busy', lambda t: None), mock.patch.object(ads, 'DIR', d):
+                lr.learn('u', {'start': None, 'end': None, 'ads': [[2000, 2400], [4000, 4380], [6000, 6430]]})
+                self.assertEqual(lr.queue, [('apply', 'u')])
+                lr.apply('u')
+                r = app.ads.results['u']
+                self.assertEqual(r['ads'][4], [7500, 7800])  # Erkanntes bleibt daneben erhalten
+                self.assertEqual(r['learned']['ads'][0], [400, 800])  # vor der Sendung: nicht anfassen
+                for (_a, b), t in zip(r['learned']['ads'][1:], ends):
+                    self.assertAlmostEqual(b, t, delta=0.2)
+                app.settings = None
+                with mock.patch.object(ads.Ads, 'settings', lambda s: {'start': 0, 'end': 5, 'gap': 0}):
+                    self.assertAlmostEqual(app.ads.blocks(r)[4][1], 7900, delta=0.2)  # ohne den eingestellten Versatz
+                self.assertEqual(learn.Learn(app, os.path.join(d, 'g.json'), start=False).info(), {'RTL': 6})
+                lr.forget()
+                self.assertNotIn('learned', app.ads.results['u'])
+                self.assertEqual(lr.info(), {})
 
 
 class VorschlagVorrang(unittest.TestCase):

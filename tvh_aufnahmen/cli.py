@@ -15,6 +15,7 @@ from .i18n import _
 from .jobs import Jobs
 from .cutter import Cutter
 from .frames import Frames
+from .learn import Learn
 from .marks import Marks
 from .posters import Posters
 from .power import Power
@@ -96,6 +97,7 @@ def main():
     keyindex.IDLE = lambda: idle.busy(app.tvh)
     keyindex.INDEX = keyindex.KeyIndex()  # I-Bild-Verzeichnisse (Schnittmarken-Dialog, Schneiden)
     threading.Thread(target=keyindex.catch_up, args=(app,), daemon=True).start()
+    app.learn = Learn(app)  # aus eigenen Schnittmarken lernen, je Sender
     app.frames = Frames(app)  # Standbilder des Schnittmarken-Dialogs: Zwischenspeicher, Vorausberechnung
     app.events = TvhEvents(app)
     app.events.on_dvr_change(lambda: setattr(app.ads, 'idle_since', 0))  # Werbeerkennung: neue Arbeit?

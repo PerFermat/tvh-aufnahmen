@@ -270,6 +270,8 @@ class Cutter:
         Absturzsicher: Bis zum Umschalten bleibt das Original unberührt; umgeschaltet wird mit einem einzigen
         Umbenennen (os.replace). Davor steht ein Vermerk in STATE – nach einem Neustart führt resume() einen
         halb erledigten Austausch zu Ende, statt die schon geschnittene Datei mit den alten Marken neu zu schneiden."""
+        if getattr(self.app, 'learn', None):
+            self.app.learn.wait(uuid)  # erst die Marken an der alten Datei merken
         fn = pl['fn']
         base, ext = os.path.splitext(fn)
         dst = fn if ext.lower() == '.ts' else base + '.ts'

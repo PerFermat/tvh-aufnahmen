@@ -118,9 +118,14 @@ class Marks:
                 pass
             allm[uuid] = m
         self.app.change(marks=allm)
+        if getattr(self.app, 'learn', None):
+            self.app.learn.note(uuid, m) if uuid in allm else self.app.learn.forget(uuid)
         return {'marks': allm.get(uuid)}
 
-    def delete(self, uuid):
+    def delete(self, uuid, user=False):
+        """user: vom Nutzer verworfen – dann zählen sie auch nicht mehr als gelernt (nach dem Schneiden schon)."""
+        if user and getattr(self.app, 'learn', None):
+            self.app.learn.forget(uuid)
         allm = self.all()
         allm.pop(uuid, None)
         self.app.change(marks=allm)
@@ -390,7 +395,8 @@ def programme_marks(app, uuid, e, duration):
     sig = app.programme.get(uuid, e, duration) if duration and getattr(app, 'programme', None) else None
     pad = padding_marks(e, duration)
     p = with_signal(pad, sig, int(e.get('stop') or 0) - int(e.get('start') or 0), duration)
-    return dict(p, plan=None not in (p['start'], pad['start']) and abs(p['start'] - pad['start']) <= PLAN_DIFF)
+    return dict(p, plan=None not in (p['start'], pad['start']) and abs(p['start'] - pad['start']) <= PLAN_DIFF
+                and not (sig or {}).get('exact'))
 
 
 def with_signal(pad, sig, length, duration):

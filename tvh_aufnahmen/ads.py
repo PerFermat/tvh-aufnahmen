@@ -196,8 +196,10 @@ class Ads:
         s = self.settings()
         # An einer Wiederholung ausgerichtete Blöcke (repeats.py) sitzen schon genau – verschoben liefe etwas doppelt
         exact = {x.get('block') for x in r.get('repeats') or []}
+        own = r.get('learned') or {}  # aus den eigenen Marken gelernte Grenzen (learn.py)
+        exact |= set(own.get('moved') or [])
         out = []
-        for n, block in enumerate(r.get('ads', [])):
+        for n, block in enumerate(own.get('ads') or r.get('ads', [])):
             out += shifted([block], r.get('duration', 0), *((0, 0) if n in exact else (s['start'], s['end'])))
         return merged(out, s['gap'])
 
@@ -207,7 +209,7 @@ class Ads:
         s = self.settings()
         with self.lock:
             running = self.proc[0] if self.proc else None
-            return dict(s, previews=bool(self.app.cfg.get('previews', True)), comskip=self.available(), available=self.available() and s['mode'] != 'off',
+            return dict(s, learned=self.app.learn.info() if getattr(self.app, 'learn', None) else {}, previews=bool(self.app.cfg.get('previews', True)), comskip=self.available(), available=self.available() and s['mode'] != 'off',
                         running=running, wanted=list(self.wanted), pending=self.pending,
                         results={} if s['mode'] == 'off' else
                         {u: {'ads': self.blocks(r), 'error': r.get('error'), 'cut': r.get('cut'),
@@ -290,6 +292,19 @@ class Ads:
             self.stage_at, self.started = self.stage_at + gap, self.started + gap
             self.paused = None
             print('Werbesuche fortgesetzt', flush=True)
+
+    def set_learned(self, uuid, learned):
+        """Ergebnis von learn.py festhalten ({} = nachgesehen, nichts zu ändern; None = wieder offen)."""
+        with self.lock:
+            r = self.results.get(uuid)
+            if not r:
+                return
+            r = {k: v for k, v in r.items() if k != 'learned'}
+            if learned is not None:
+                r['learned'] = learned
+            self.results[uuid] = r
+            with open(os.path.join(DIR, uuid + '.json'), 'w') as f:
+                json.dump(r, f)
 
     def forget(self, uuid):
         """Ergebnis und ausstehende Suche einer Aufnahme verwerfen (die Datei wurde geschnitten)."""
@@ -517,6 +532,8 @@ class Ads:
             if self.current == uuid:
                 self.current = None
                 self.save_wanted()
+        if ads and getattr(self.app, 'learn', None):
+            self.app.learn.scanned(uuid)
         from . import keyindex  # zusammen mit der Werbesuche: I-Bild-Verzeichnis für den Schnittmarken-Dialog
         if not self.preview(uuid, work, fn, duration):  # nacheinander, die Platte soll nicht springen
             keyindex.build_async(fn)

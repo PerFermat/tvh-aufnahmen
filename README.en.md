@@ -224,6 +224,7 @@ Recommended procedure after a reinstall:
 | `tvh_aufnahmen/programme.py` | Start and end of the programme from the broadcaster's signal (EIT) in the recording |
 | `tvh_aufnahmen/logo.py` | Drop false alarms of the ad detection: blocks in which the channel logo is visible |
 | `tvh_aufnahmen/repeats.py` | Find repeats after an ad break (grey-image comparison), extend the ad block |
+| `tvh_aufnahmen/learn.py` | Learn from your own cut marks: recognise the sounds of each channel |
 | `tvh_aufnahmen/metafile.py` | Metadata file (.json) for a download, for another Tvheadend installation |
 | `tvh_aufnahmen/hts_import.py` | Read recording data from an old backup of the Tvheadend folder (dvr/log) |
 | `tvh_aufnahmen/server.py` | HTTP routes, download, playlist, serving the interface |

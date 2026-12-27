@@ -231,7 +231,7 @@ def make_handler(app):
         '/api/marks-save': lambda h, req: app.marks.save(req.get('uuid'), req, marks_info(app, req.get('uuid'))[
             'duration']),
         '/api/marks-suggest': lambda h, req: suggest(rec_file(app, req.get('uuid'))['filename'], req),
-        '/api/marks-delete': lambda h, req: app.marks.delete(req.get('uuid')),
+        '/api/marks-delete': lambda h, req: app.marks.delete(req.get('uuid'), user=True),
         '/api/cut-request': lambda h, req: app.cutter.request(req.get('uuid'), req.get('keep')),
         '/api/cut-cancel': lambda h, req: app.cutter.cancel(req.get('uuid')),
         '/api/cut-prepare': lambda h, req: app.cutter.prepare(req.get('uuid')),
@@ -239,6 +239,7 @@ def make_handler(app):
         '/api/cut-fix-lengths': lambda h, req: app.cutter.fix_lengths(),
         '/api/fav-bulk': lambda h, req: app.favorites.bulk_update(req.get('ids'), req.get('fields')),
         '/api/fav-bulk-delete': lambda h, req: app.favorites.bulk_delete(req.get('ids')),
+        '/api/learn-reset': lambda h, req: app.learn.forget() or app.ads.summary(),
         '/api/ads-config': lambda h, req: app.ads.configure(req),
         '/api/fav-config': lambda h, req: app.favorites.configure(req),
         '/api/update-config': lambda h, req: app.updater.configure(req.get('channel')),

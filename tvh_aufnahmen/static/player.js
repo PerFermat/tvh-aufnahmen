@@ -264,7 +264,7 @@ const startAfterAd=(s,ads,plan)=>{if(s==null)return s;const late=ads.filter(([a,
 function recPadRaw(r){const dur=recDur(r),span=(r.stop_real||r.stop)-(r.start_real||r.start);let warm=span-dur;
  if(!(warm>=0&&warm<=120))warm=30;const a=(r.start-(r.start_real||r.start))-warm,b=a+(r.stop-r.start);
  const p={start:a>45?a:null,end:a+60<b&&b<dur-45?b:null,plan:a>45},s=r.signal;if(!s)return p;
- const start=s.start??p.start,plan=start!=null&&p.start!=null&&Math.abs(start-p.start)<=6;if(s.end==null)return {start,end:null,plan};
+ const start=s.start??p.start,plan=start!=null&&p.start!=null&&Math.abs(start-p.start)<=6&&!s.exact;if(s.end==null)return {start,end:null,plan};
  const end=Math.max(s.end,s.start!=null?s.start+r.stop-r.start:p.end||0);return {start,end:end<dur-5?end:null,plan}}
 // Angesehen: 95 % der Sendung – mit Nachlauf gemessen bis zu dessen Beginn, nicht bis zum Dateiende
 const recSeen=(r,t)=>{const p=recPad(r);return t>=(p.end!=null?p.end-(r.stop-r.start)*.05:recDur(r)*.95)};

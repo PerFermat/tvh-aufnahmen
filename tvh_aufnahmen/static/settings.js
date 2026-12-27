@@ -47,10 +47,15 @@ async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}
   <p class="muted small wide" style="margin:0">${L('cfg.ads_gap_hint')}</p>
   <label class="wide" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="previews" ${a.previews?'checked':''}> ${L('cfg.previews')}</label>
   <p class="muted small wide" style="margin:0">${L('cfg.previews_hint')}</p>
+  ${Object.keys(a.learned||{}).length?`<div class="wide small">${L('cfg.learned')}: ${Object.entries(a.learned).map(([c,k])=>`${esc(c)} (${k})`).join(
+   ', ')} <button type="button" class="b sec sm" onclick="learnReset()">${L('cfg.learn_reset')}</button></div>`:''}
+  <p class="muted small wide" style="margin:0">${L('cfg.learned_hint')}</p>
   <div class="wide bar" style="margin:0"><button class="b">${L(
    'common.save')}</button><span class="muted small">${a.mode=='off'?'':L('cfg.ads_state',{n})+(a.running?' · '+L(
    'ads.running'):'')+(a.mode=='auto'&&a.pending?' · '+L('cfg.ads_pending',{n:a.pending}):'')}</span></div></form>`
   :`<p class="alert">${L('cfg.ads_missing')}</p>`}`}
+async function learnReset(){if(!confirm(L('cfg.learn_reset_q')))return;
+ try{await api('/api/learn-reset',{});ADS=null;renderAdsCfg()}catch(e){msg(e.message)}}
 async function saveAdsCfg(f){try{await api('/api/ads-config',{mode:f.mode.value,start:+f.start.value,end:+f.end.value,
  gap:+f.gap.value,days:+f.days.value,previews:f.previews.checked});ADS=null;
  msg(L('cfg.saved'),true);renderAdsCfg()}catch(e){msg(e.message)}}

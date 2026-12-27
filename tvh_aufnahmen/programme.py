@@ -170,6 +170,13 @@ class Programme:
         threading.Thread(target=self.worker, daemon=True).start()
 
     def cached(self, uuid, fn):
+        """Wie raw, der Beginn aber aus eigenen Marken gelernt (learn.py), falls gefunden – dann mit exact."""
+        r = self.raw(uuid, fn)
+        ads = getattr(self.app, 'ads', None)
+        t = ((ads.results.get(uuid) or {}).get('learned') or {}).get('start') if ads and r else None
+        return dict(r, start=t, exact=True) if t is not None else r
+
+    def raw(self, uuid, fn):
         """Gespeichertes Ergebnis ({'start', 'end'}, None ohne Signal) – False, wenn die Datei noch nicht (oder in
         einer anderen Fassung) untersucht ist."""
         r = self.known.get(uuid)
