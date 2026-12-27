@@ -254,7 +254,7 @@ function mkList(){mkRemember();const rows=[];
 // Vorschlag übernehmen: der Server legt die Grenzen auf I-Bilder – Werbebeginn/Ende aufs I-Bild davor, Werbeende/
 // Beginn aufs I-Bild danach, damit keine Werbung übrig bleibt (geht das nicht, die Zeiten wie erkannt)
 // Schon beim Öffnen angefragt (ohne eigene Marken) – ohne I-Bild-Verzeichnis dauert es einige Sekunden
-function mkSuggest(){const m=MK;return m.sug||(m.sug=api('/api/marks-suggest',{uuid:m.uuid,ads:m.detected,start:m.pad.start,end:m.pad.end}).catch(
+function mkSuggest(){const m=MK;return m.sug||(m.sug=api('/api/marks-suggest',{uuid:m.uuid,ads:m.detected,start:m.pad.start,end:m.pad.end,plan:m.pad.plan}).catch(
  ()=>{m.sug=null;return {ads:m.detected,start:m.pad.start,end:m.pad.end}}))}
 async function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
  const m=MK,b=$('#mksug'),old=b&&b.innerHTML;if(b){b.disabled=true;b.textContent='⏳ '+L('mk.suggesting')}

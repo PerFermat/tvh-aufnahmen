@@ -206,13 +206,20 @@ def cut_key(fn, t):
 EDGE_AD = 60  # so nah am erkannten Beginn oder Ende gehört eine Werbung zur Pause davor bzw. danach (Sekunden)
 
 
-def start_after_ad(start, ads):
+PLAN_DIFF = 6  # so nah (Sekunden) am geplanten Beginn: der Sender schaltet sein Signal nur nach Plan um
+
+
+def start_after_ad(start, ads, plan=False):
     """Fängt gleich nach dem erkannten Beginn eine Werbung an (oder läuft sie dort schon), liegt der Beginn noch in der
     Werbepause vor der Sendung: Dann beginnt sie erst am Werbeende. Der Block muss länger sein als das Stück davor –
-    sonst fiele wegen eines kurzen Fehlalarms der echte Anfang weg. Wie startAfterAd in player.js."""
+    sonst fiele wegen eines kurzen Fehlalarms der echte Anfang weg.
+    plan: Der Beginn ist nur der geplante (RTL, SAT.1 …). Hört kurz davor eine längere Werbung auf, beginnt die
+    Sendung schon dort, sonst fehlte ihr Anfang. Wie startAfterAd in player.js."""
     if start is None:
         return None
-    return max([start] + [b for a, b in ads if a <= start + EDGE_AD and b > start and b - a > a - start])
+    late = [b for a, b in ads if a <= start + EDGE_AD and b > start and b - a > a - start]
+    early = [b for a, b in ads if start - EDGE_AD <= b <= start and b - a >= EDGE_AD] if plan else []
+    return max(late or early or [start])
 
 
 def end_before_ad(start, end, ads):
@@ -244,7 +251,7 @@ def suggest_keys(fn, req):
         return None if v in (None, '') else float(v)
     start, end = num(req.get('start')), num(req.get('end'))
     found = [(float(a), float(b)) for a, b in req.get('ads') or []]
-    start = start_after_ad(start, found)
+    start = start_after_ad(start, found, bool(req.get('plan')))
     end = end_before_ad(start, end, found)
     ads = []
     for a, b in found:
@@ -264,7 +271,7 @@ SUGGEST_LOCK = threading.Lock()
 def suggest(fn, req):
     """suggest_keys für den Dialog: Der fragt schon beim Öffnen – der Klick auf „Vorschlag übernehmen“ bekommt dann
     dasselbe Ergebnis oder wartet nur noch auf den Rest. Hintergrundarbeit an der Platte pausiert so lange."""
-    key = json.dumps([fn, keyindex.stamp(fn), req.get('ads'), req.get('start'), req.get('end')])
+    key = json.dumps([fn, keyindex.stamp(fn), req.get('ads'), req.get('start'), req.get('end'), req.get('plan')])
     with SUGGEST_LOCK:
         for k in [k for k, v in SUGGEST.items() if v[1] and time.time() - v[1] > 600]:
             del SUGGEST[k]
@@ -378,9 +385,12 @@ def padding_marks(e, duration):
 
 
 def programme_marks(app, uuid, e, duration):
-    """Beginn und Ende der Sendung in der Datei: aus dem Sendersignal (programme.py), sonst aus Vor- und Nachlauf."""
+    """Beginn und Ende der Sendung in der Datei: aus dem Sendersignal (programme.py), sonst aus Vor- und Nachlauf.
+    plan: der Beginn ist nur der geplante (siehe start_after_ad)."""
     sig = app.programme.get(uuid, e, duration) if duration and getattr(app, 'programme', None) else None
-    return with_signal(padding_marks(e, duration), sig, int(e.get('stop') or 0) - int(e.get('start') or 0), duration)
+    pad = padding_marks(e, duration)
+    p = with_signal(pad, sig, int(e.get('stop') or 0) - int(e.get('start') or 0), duration)
+    return dict(p, plan=None not in (p['start'], pad['start']) and abs(p['start'] - pad['start']) <= PLAN_DIFF)
 
 
 def with_signal(pad, sig, length, duration):
@@ -419,7 +429,8 @@ def auto_marks(app, uuid):
     pad = programme_marks(app, uuid, e, duration) if duration else {'start': None, 'end': None}
     if not ads and pad['start'] is None and pad['end'] is None:
         return None
-    m = suggest_keys(e['filename'], {'ads': ads, 'start': pad['start'], 'end': pad['end']})
+    m = suggest_keys(e['filename'], {'ads': ads, 'start': pad['start'], 'end': pad['end'],
+                                      'plan': pad.get('plan')})
     return m if m['ads'] or m['start'] is not None or m['end'] is not None else None
 
 

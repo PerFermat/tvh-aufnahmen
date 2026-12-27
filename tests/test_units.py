@@ -2290,6 +2290,14 @@ class StandbilderVoraus(unittest.TestCase):
         self.assertEqual(f(971, [[1000, 1002]]), 971)  # kurzer Fehlalarm
         self.assertEqual((f(971, [[100, 900]]), f(None, [[0, 50]])), (971, None))
 
+    def test_beginn_nur_nach_plan(self):
+        f = marks.start_after_ad  # RTL: Signal 15:02, Werbung bis 14:35
+        self.assertEqual(f(902, [[484, 875]], True), 875)
+        self.assertEqual(f(902, [[484, 875]]), 902)  # genaues Signal (ZDF, arte …): bleibt
+        self.assertEqual(f(902, [[484, 800]], True), 902)  # zu lange davor
+        self.assertEqual(f(902, [[850, 875]], True), 902)  # kurzer Fehlalarm
+        self.assertEqual(f(902, [[484, 875], [910, 1000]], True), 1000)  # Werbung danach geht vor
+
     def test_vorschlag_auf_ibilder(self):
         orig = marks.keyframes
         marks.keyframes = lambda fn, t, base, window=8: [k for k in self.KEYS if abs(k - t) <= window]
