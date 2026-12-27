@@ -1805,7 +1805,7 @@ class Schnittmarken(unittest.TestCase):
         marks.keyframes_around = lambda fn, t: {'prev': t - 0.3, 'next': t + 0.2, 'cut': t + 0.2}
         try:
             self.assertEqual(marks.snap_parts('x', [[0, 50], [80, 100], [110, 120]], 120),
-                             [[0, 50.195], [80.22, 100.215], [110.22, 120]])
+                             [[0, 49.95], [80.22, 99.97], [110.22, 120]])
         finally:
             marks.keyframes_around = orig
 
@@ -1823,7 +1823,12 @@ class Schnittmarken(unittest.TestCase):
             marks.keyframes_around = orig
 
     def test_ffmpeg_teil(self):
-        cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
+        with mock.patch.object(marks, 'can_drop', lambda: True):
+            cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
+            self.assertEqual(cmd[cmd.index('-bsf:v') + 1], 'noise=drop=lt(pts\\,startpts)')
+            self.assertNotIn('-bsf:v', marks.part_cmd('/a/b.ts', 0, 2500, 0))  # Dateianfang: nichts weglassen
+        with mock.patch.object(marks, 'can_drop', lambda: False):  # altes ffmpeg
+            self.assertNotIn('-bsf:v', marks.part_cmd('/a/b.ts', 780, 2500, 505))
         self.assertEqual(cmd[cmd.index('-ss') + 1:cmd.index('-ss') + 2], ['780.000'])
         self.assertEqual(cmd[cmd.index('-t') + 1], '1720.000')
         self.assertEqual(cmd[cmd.index('-output_ts_offset') + 1], '505.000')

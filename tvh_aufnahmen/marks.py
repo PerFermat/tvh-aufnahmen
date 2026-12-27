@@ -8,6 +8,7 @@ Gespeichert in der Konfiguration („marks“, je Aufnahme-UUID) – damit sind 
 Geschnitten wird mit part_cmd: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die Schnitte liegen
 damit auf dem Schlüsselbild davor) und hängt sie als ein MPEG-TS aneinander – siehe cutter.py."""
 import bisect
+import functools
 import json
 import os
 import re
@@ -133,13 +134,30 @@ class Marks:
         return {'marks': None}
 
 
+# Nach dem ersten I-Bild eines Teils stehen in der Datei oft Bilder, die davor gezeigt werden (B-Bilder) – sie gehören
+# noch zur Werbung und wären ohne ihre Vorgänger auch nicht sauber darstellbar: weglassen
+DROP_LEADING = 'noise=drop=lt(pts\\,startpts)'
+
+
+@functools.lru_cache(maxsize=1)
+def can_drop():
+    """Kann dieses ffmpeg einzelne Bilder beim Kopieren weglassen (ab 5.0)?"""
+    try:
+        out = subprocess.run(['ffmpeg', '-hide_banner', '-h', 'bsf=noise'], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return ' -drop ' in out
+
+
 def part_cmd(fn, a, b, offset, nice=10):
     """ffmpeg für einen Teil: ab a (vor der Eingabe = schnell, ab dem Schlüsselbild davor) bis b, ohne Neukodieren,
     nur Bild, Ton und Untertitel (DVB-Aufnahmen haben z. B. noch einen EPG-Datenstrom, den ffmpeg nicht
     kopieren kann). Die Zeitstempel laufen über alle Teile fort (offset), damit Spieler die Datei als ein Stück
     sehen und darin springen können."""
+    clean = ['-bsf:v', DROP_LEADING] if a > 0.5 and can_drop() else []
     return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', '-ss', '%.3f' % a, '-i', fn, '-t', '%.3f' % (b - a),
-            '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', '-output_ts_offset', '%.3f' % offset,
+            '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', *clean, '-output_ts_offset',
+            '%.3f' % offset,
             '-f', 'mpegts', 'pipe:1']
 
 
@@ -165,7 +183,8 @@ def keyframes(fn, t, base, window=8):
 
 
 SNAP_AFTER = 0.02  # s hinter dem Schlüsselbild ansetzen (weniger als ein Bild) – sonst nähme ffmpeg das davor
-END_BEFORE = 0.005  # Teil-Ende knapp vor dem I-Bild: das Bild davor bleibt, das I-Bild nicht
+END_BEFORE = 0.25  # Teil-Ende so weit vor dem I-Bild: ffmpeg zählt -t nach der Reihenfolge in der Datei, nicht der
+#                    Anzeige – knapp davor kämen das I-Bild und bis zu drei Bilder dahinter (Werbung!) noch mit
 PLAY_END_BEFORE = 0.01  # Player: so kurz vor dem I-Bild anhalten bzw. springen
 SNAP_VERSION = 3  # 3: beide Schnittarten genau am I-Bild der Marke (cut_key)
 BASES = {}  # (Datei, Änderungszeit) → Zeitstempel des Dateianfangs – ffprobe nicht bei jedem Schritt
@@ -346,7 +365,7 @@ def snap_parts(fn, parts, duration):
     rechts das I-Bild):
     - Beginn und Werbung endet: der Teil beginnt mit dem I-Bild (ffmpeg setzt beim Kopieren an dem Schlüsselbild
       an/vor -ss an – deshalb knapp dahinter);
-    - Ende und Werbung beginnt: der Teil endet mit dem Bild davor, das I-Bild fällt weg.
+    - Ende und Werbung beginnt: der Teil endet kurz vor dem I-Bild (END_BEFORE), es fällt weg.
     ffmpeg zählt -t ab dem I-Bild, an dem es ansetzt (SNAP_AFTER vor a) – das Ende verschiebt sich entsprechend.
     Dateianfang und -ende bleiben, wie sie sind."""
     out = []
