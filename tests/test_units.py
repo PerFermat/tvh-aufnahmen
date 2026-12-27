@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -631,6 +631,65 @@ class HtsImport(unittest.TestCase):
             os.makedirs(os.path.join(d, '.versteckt'))
             r = hts_import.subdirs(d)
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
+
+
+class VorschlagVorrang(unittest.TestCase):
+    """„Vorschlag übernehmen“: beim Öffnen vorausgerechnet, Hintergrundarbeit an der Platte wartet so lange."""
+    @staticmethod
+    def state(p):
+        for _i in range(50):  # das Signal wirkt nicht sofort
+            with open('/proc/%d/stat' % p.pid) as f:
+                s = f.read().rsplit(')', 1)[1].split()[0]
+            if s == 'T':
+                return s
+            time.sleep(0.01)
+        return s
+
+    def test_hintergrund_pausiert(self):
+        p = subprocess.Popen(['sleep', '30'])
+        try:
+            with idle.background(p):
+                with idle.first():
+                    with idle.first():
+                        pass
+                    self.assertEqual(self.state(p), 'T')
+                self.assertNotEqual(self.state(p), 'T')
+                idle.HELD.add(p.pid)  # wegen einer Aufnahme angehalten: bleibt es auch
+                try:
+                    with idle.first():
+                        pass
+                    self.assertEqual(self.state(p), 'T')
+                finally:
+                    idle.HELD.discard(p.pid)
+                    idle.resume(p.pid)
+            with idle.first():
+                self.assertNotEqual(self.state(p), 'T')  # nicht mehr angemeldet
+        finally:
+            p.kill()
+            p.wait()
+
+    def test_einmal_rechnen(self):
+        calls = []
+
+        def slow(fn, req):
+            calls.append(fn)
+            time.sleep(0.1)
+            return {'ads': req['ads']}
+        with tempfile.NamedTemporaryFile() as f, mock.patch.object(marks, 'suggest_keys', slow):
+            out = []
+            ts = [threading.Thread(target=lambda: out.append(marks.suggest(f.name, {'ads': [[1, 2]]}))) for _i in range(3)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+            self.assertEqual((len(calls), out), (1, [{'ads': [[1, 2]]}] * 3))
+            marks.suggest(f.name, {'ads': [[1, 3]]})
+            self.assertEqual(len(calls), 2)
+
+    def test_offene_aufnahme_zuerst(self):
+        idx = keyindex.KeyIndex.__new__(keyindex.KeyIndex)
+        idx.lock, idx.busy, idx.queue, idx.wake, idx.load = threading.Lock(), set(), [], threading.Event(), lambda fn: None
+        for fn, front in (('a', False), ('b', False), ('b', True), ('a', False), ('c', True)):
+            idx.build_async(fn, front)
+        self.assertEqual(idx.queue, ['c', 'b', 'a'])
 
 
 class MetadatenDatei(unittest.TestCase):

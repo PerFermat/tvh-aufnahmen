@@ -1178,6 +1178,7 @@
   "mk.rep_gap": "{n} s fehlen –",
   "mk.rep_fix": "auf {x} – {y} setzen",
   "mk.rep_tip": "Die Werbung beginnt erst bei {w}. Danach zeigt der Sender aber noch einmal, was kurz davor lief ({s} s). Darum liegt der Schnitt in der Mitte der Doppelung: {x} – {y}.",
+  "mk.suggesting": "Wird übernommen …",
   "mk.suggest": "Vorschlag übernehmen",
   "mk.suggest_ads": "{n} Werbeblöcke",
   "cfg.previews": "Vorschaubilder für die Zeitleiste speichern",

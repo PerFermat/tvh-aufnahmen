@@ -1178,6 +1178,7 @@
   "mk.rep_gap": "{n} s are missing –",
   "mk.rep_fix": "set to {x} – {y}",
   "mk.rep_tip": "The ads only start at {w}. But afterwards the channel shows again what ran just before ({s} s). That’s why the cut is in the middle of the duplicate: {x} – {y}.",
+  "mk.suggesting": "Taking over …",
   "mk.suggest": "Use suggestion",
   "mk.suggest_ads": "{n} ad blocks",
   "cfg.previews": "Store preview pictures for the timeline",

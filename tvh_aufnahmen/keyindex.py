@@ -34,14 +34,15 @@ def scan(fn, check=None):
                           '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', fn],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     keys, last = set(), time.time()
-    for line in p.stdout:
-        if check and time.time() - last > idle.CHECK:
-            idle.hold(p, check)
-            last = time.time()
-        a, _, flags = line.partition(',')
-        if 'K' in flags and a not in ('', 'N/A'):
-            keys.add(round(float(a) - base, 3))
-    p.wait()
+    with idle.background(p):
+        for line in p.stdout:
+            if check and time.time() - last > idle.CHECK:
+                idle.hold(p, check)
+                last = time.time()
+            a, _, flags = line.partition(',')
+            if 'K' in flags and a not in ('', 'N/A'):
+                keys.add(round(float(a) - base, 3))
+        p.wait()
     return sorted(keys)
 
 
@@ -96,14 +97,17 @@ class KeyIndex:
             self.mem.pop(fn, None)
         return keys
 
-    def build_async(self, fn):
-        """Im Hintergrund anlegen, falls es noch keins gibt (eins nach dem anderen, Doppelte zählen einmal)."""
+    def build_async(self, fn, front=False):
+        """Im Hintergrund anlegen, falls es noch keins gibt (eins nach dem anderen, Doppelte zählen einmal).
+        front: als Nächstes – die Aufnahme ist gerade im Schnittmarken-Dialog offen."""
         if not fn or self.load(fn) is not None:
             return
         with self.lock:
-            if fn in self.busy or fn in self.queue:
+            if fn in self.busy or fn in self.queue and not front:
                 return
-            self.queue.append(fn)
+            if fn in self.queue:
+                self.queue.remove(fn)
+            self.queue.insert(0 if front else len(self.queue), fn)
         self.wake.set()
 
     def worker(self):
@@ -137,6 +141,21 @@ def window(keys, t, w):
 INDEX = None  # das eine KeyIndex-Objekt des Programms (in cli.py angelegt) – marks.keyframes fragt es
 
 
-def build_async(fn):
+def build_async(fn, front=False):
     if INDEX:
-        INDEX.build_async(fn)
+        INDEX.build_async(fn, front)
+
+
+def catch_up(app, delay=120):
+    """Einmal nach dem Start: fehlende Verzeichnisse für Aufnahmen mit erkannter Werbung nachholen (im Leerlauf) –
+    dort wird der Vorschlag im Dialog gebraucht."""
+    while True:
+        time.sleep(delay)
+        try:
+            entries = app.tvh.entries()
+        except (OSError, ValueError):
+            continue
+        for e in entries:
+            if (app.ads.results.get(e['uuid']) or {}).get('ads') and os.path.isfile(e.get('filename') or ''):
+                build_async(e['filename'])
+        return

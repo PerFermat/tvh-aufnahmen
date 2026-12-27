@@ -129,18 +129,20 @@ class Previews:
 
     def watch(self, p):
         """Abbrechen, sobald eine Aufnahme beginnt."""
+        from . import idle
         from .tvh import running_recordings
-        while True:
-            try:
-                p.wait(timeout=10)
-                return
-            except subprocess.TimeoutExpired:
-                pass
-            try:
-                if running_recordings(self.app.tvh):
-                    p.terminate()
-            except OSError:
-                pass
+        with idle.background(p):
+            while True:
+                try:
+                    p.wait(timeout=10)
+                    return
+                except subprocess.TimeoutExpired:
+                    pass
+                try:
+                    if running_recordings(self.app.tvh):
+                        p.terminate()
+                except OSError:
+                    pass
 
     def clean(self, uuids):
         """Bilder gelöschter Aufnahmen und liegen gebliebene Zwischendateien entfernen."""

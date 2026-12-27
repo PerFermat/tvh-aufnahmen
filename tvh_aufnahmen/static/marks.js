@@ -55,12 +55,13 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
   'cut.running':'cut.queued')} <button class="b sec sm" onclick="cutCancel('${uuid}')">${L('cut.cancel')}</button></p>`:''}
  <div class="bar" style="margin-top:12px"><button class="b" onclick="mkSave()">${L('common.save')}</button>
 ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
-  `<button class="b sec" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.suggest')}${MK.detected.length?' ('+L(
+  `<button class="b sec" id="mksug" onclick="mkDetected()" title="${L('mk.detected_tip')}">${L('mk.suggest')}${MK.detected.length?' ('+L(
    'mk.suggest_ads',{n:MK.detected.length})+')':''}</button>`:''}
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
    `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>${mkAdNote(uuid)}`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
- ppvInit($('#mkseek'),uuid,MK.dur);mkGo(MK.t,'exact');mkList();recTab(tab||'marks')}
+ ppvInit($('#mkseek'),uuid,MK.dur);mkGo(MK.t,'exact');mkList();recTab(tab||'marks');
+ if(!d.marks&&(tab||'marks')=='marks'&&$('#mksug'))mkSuggest()}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
  return a.error?` <span class="small" style="color:var(--bad)">${L('ads.failed')}: ${esc(a.error)}</span>`:` <span class="muted small">${L('ads.none')}</span>`}
@@ -252,9 +253,13 @@ function mkList(){mkRemember();const rows=[];
 // Vorschlag übernehmen: erkannte Werbung, dazu Beginn und Ende der Sendung aus Vor- und Nachlauf der Aufnahme
 // Vorschlag übernehmen: der Server legt die Grenzen auf I-Bilder – Werbebeginn/Ende aufs I-Bild davor, Werbeende/
 // Beginn aufs I-Bild danach, damit keine Werbung übrig bleibt (geht das nicht, die Zeiten wie erkannt)
+// Schon beim Öffnen angefragt (ohne eigene Marken) – ohne I-Bild-Verzeichnis dauert es einige Sekunden
+function mkSuggest(){const m=MK;return m.sug||(m.sug=api('/api/marks-suggest',{uuid:m.uuid,ads:m.detected,start:m.pad.start,end:m.pad.end}).catch(
+ ()=>{m.sug=null;return {ads:m.detected,start:m.pad.start,end:m.pad.end}}))}
 async function mkDetected(){if((MK.ads.length||MK.start!=null||MK.end!=null)&&!confirm(L('mk.detected_q')))return;
- let r={ads:MK.detected,start:MK.pad.start,end:MK.pad.end};
- try{r=await api('/api/marks-suggest',{uuid:MK.uuid,ads:MK.detected,start:MK.pad.start,end:MK.pad.end})}catch(e){}
+ const m=MK,b=$('#mksug'),old=b&&b.innerHTML;if(b){b.disabled=true;b.textContent='⏳ '+L('mk.suggesting')}
+ const r=await mkSuggest();if(b){b.disabled=false;b.innerHTML=old}
+ if(MK!==m||!$('#mklist'))return;  // Fenster inzwischen geschlossen oder andere Aufnahme
  MK.hold=true;  // zählt beim Rückgängigmachen als ein Schritt
  MK.ads=r.ads.map(x=>[...x]);MK.sel=null;MK.open=null;MK.start=MK.end=null;const t=MK.t;
  if(r.start!=null){MK.t=r.start;mkSet('start')}if(r.end!=null){MK.t=r.end;mkSet('end')}

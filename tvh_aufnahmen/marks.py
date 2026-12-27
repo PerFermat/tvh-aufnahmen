@@ -7,12 +7,14 @@ Gespeichert in der Konfiguration („marks“, je Aufnahme-UUID) – damit sind 
 
 Geschnitten wird mit part_cmd: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die Schnitte liegen
 damit auf dem Schlüsselbild davor) und hängt sie als ein MPEG-TS aneinander – siehe cutter.py."""
+import json
 import os
 import re
 import subprocess
+import threading
 import time
 
-from . import keyindex
+from . import idle, keyindex
 from .ads import probe
 from .files import file_exists
 from .i18n import _
@@ -182,7 +184,7 @@ def first_key(keys, t):
 def keyframes_around(fn, t):
     """Schlüsselbild an/vor t, das nächste danach (für die Sprungknöpfe) und „cut“: das I-Bild, an dem bei einer
     Marke hier geschnitten wird (links im Dialog das Bild davor, rechts dieses)."""
-    keyindex.build_async(fn)  # fehlt das I-Bild-Verzeichnis noch (ältere Aufnahme), im Hintergrund anlegen
+    keyindex.build_async(fn, True)  # fehlt das I-Bild-Verzeichnis noch (ältere Aufnahme), im Hintergrund anlegen
     keys = keyframes(fn, t, file_base(fn))
     prev = [k for k in keys if k <= t + 0.02]
     nxt = [k for k in keys if k > t + 0.02]
@@ -253,6 +255,26 @@ def suggest_keys(fn, req):
             ads.append([a, b])
     return {'start': after(start) if start is not None else None, 'end': before(end) if end is not None else None,
             'ads': ads}
+
+
+SUGGEST = {}  # (Datei, Stempel, Anfrage) → [Sperre, Zeit, Ergebnis]
+SUGGEST_LOCK = threading.Lock()
+
+
+def suggest(fn, req):
+    """suggest_keys für den Dialog: Der fragt schon beim Öffnen – der Klick auf „Vorschlag übernehmen“ bekommt dann
+    dasselbe Ergebnis oder wartet nur noch auf den Rest. Hintergrundarbeit an der Platte pausiert so lange."""
+    key = json.dumps([fn, keyindex.stamp(fn), req.get('ads'), req.get('start'), req.get('end')])
+    with SUGGEST_LOCK:
+        for k in [k for k, v in SUGGEST.items() if v[1] and time.time() - v[1] > 600]:
+            del SUGGEST[k]
+        job = SUGGEST.setdefault(key, [threading.Lock(), 0, None])
+    with job[0]:
+        if job[2] is None:
+            with idle.first():
+                job[2] = suggest_keys(fn, req)
+            job[1] = time.time()
+        return job[2]
 
 
 def snap_marks(fn, m, duration):

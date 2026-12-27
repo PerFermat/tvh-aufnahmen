@@ -4,7 +4,9 @@ ein zweiter Leser lässt bei einer 2,5-Zoll-Platte den Kopf springen und gefähr
 werden darum angehalten (SIGSTOP) und danach an derselben Stelle fortgesetzt (SIGCONT)."""
 import os
 import signal
+import threading
 import time
+from contextlib import contextmanager
 
 from .player import STREAMS
 from .tvh import running_recordings
@@ -57,18 +59,60 @@ def resume(pid):
     signal_all(pid, signal.SIGCONT)
 
 
+BACK, HELD = set(), set()  # Hintergrundprozesse, die von der Platte lesen; davon wegen Aufnahme/Wiedergabe angehalten
+URGENT = {'n': 0, 'lock': threading.RLock()}
+
+
+@contextmanager
+def background(p):
+    """Solange p läuft, darf first() ihn anhalten."""
+    with URGENT['lock']:
+        BACK.add(p.pid)
+        if URGENT['n']:
+            pause(p.pid)
+    try:
+        yield p
+    finally:
+        with URGENT['lock']:
+            BACK.discard(p.pid)
+
+
+@contextmanager
+def first():
+    """Jemand wartet am Bildschirm auf das Ergebnis: Hintergrundprozesse so lange anhalten, damit sie nicht von
+    derselben Platte lesen. Danach laufen sie weiter – außer hold() hält sie ohnehin an."""
+    with URGENT['lock']:
+        URGENT['n'] += 1
+        if URGENT['n'] == 1:
+            for pid in BACK:
+                pause(pid)
+    try:
+        yield
+    finally:
+        with URGENT['lock']:
+            URGENT['n'] -= 1
+            if not URGENT['n']:
+                for pid in BACK - HELD:
+                    resume(pid)
+
+
 def hold(p, check, every=CHECK):
     """Für einen Prozess, der in einem eigenen Faden läuft: ist etwas los (check() ≠ None), ihn anhalten und
     warten, bis wieder Leerlauf ist. Gibt die angehaltene Zeit zurück."""
     if not check or p.poll() is not None or not check():
         return 0
     t0 = time.time()
-    pause(p.pid)
+    with URGENT['lock']:
+        HELD.add(p.pid)
+        pause(p.pid)
     try:
         while p.poll() is None and check():
             time.sleep(every)
     finally:
-        resume(p.pid)
+        with URGENT['lock']:
+            HELD.discard(p.pid)
+            if not (URGENT['n'] and p.pid in BACK):  # sonst setzt first() ihn fort
+                resume(p.pid)
     return time.time() - t0
 
 
