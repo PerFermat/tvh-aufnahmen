@@ -430,7 +430,7 @@ def make_handler(app):
             self.send(200, data, 'application/octet-stream', {'X-State': state, 'Cache-Control': 'no-store'})
 
         def rec_strip(self, uuid, t, step, n):
-            """Stellen der Bilderreihe; die Bilder dazu holt der Browser einzeln (rec-frame)."""
+            """Stellen des Bilderbogens; die Bilder dazu holt der Browser einzeln (rec-frame)."""
             app.frames.drop()
             return strip(rec_file(app, uuid)['filename'], t, max(0.0, step), n)
 

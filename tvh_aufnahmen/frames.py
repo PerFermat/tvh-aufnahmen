@@ -195,7 +195,7 @@ class Frames:
             self.cv.notify_all()
 
     def drop(self):
-        """Vorausberechnung verwerfen – jetzt werden andere Bilder gebraucht (Bilderreihe)."""
+        """Vorausberechnung verwerfen – jetzt werden andere Bilder gebraucht (Bilderbogen)."""
         with self.cv:
             self.gen += 1
             self.req, self.jobs = None, []

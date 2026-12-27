@@ -149,9 +149,9 @@ async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
 async function mkKey(dir){MK.step='k';MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
-// ---------- Bilderreihe ----------
-// Druck auf den Knopf des Schiebers (ohne zu ziehen): eigenes Fenster mit Bildern links und rechts der Stelle, im
-// Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten. Die Tasten darunter ändern den Abstand, ein Klick
+// ---------- Bilderbogen ----------
+// Druck auf den Knopf des Schiebers (ohne zu ziehen): eigenes Fenster mit mehreren Zeilen Bildern, zeilenweise zu
+// lesen, die Stelle genau in der Mitte, im Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten. Die Tasten darunter ändern den Abstand, ein Klick
 // auf ein Bild macht es zur Mitte, „Übernehmen“ setzt den Schieber dorthin.
 let FILM=null,FILMTAP=null;
 const mkFiner=s=>s==null?30:MKSTEPS[Math.min(MKSTEPS.indexOf(s)+1,MKSTEPS.length-1)];
@@ -164,8 +164,10 @@ function filmInit(s){let x0=0;
   ppvEnd();if(!MKPLAY)MK.t=f.t;s.value=MK.t;$('#mktime').textContent=hms(MK.t);filmOpen()});
  s.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();filmOpen()}})}
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
- FILM={d,t:MK.t,step:mkFiner(MK.step),n:innerWidth<700?2:4,run:0};
- d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2><div class="filmrow" style="--n:${2*FILM.n+1}"></div>
+ // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
+ const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h),rows=c==3||z>=5?5:3;
+ FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,run:0};
+ d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2><div class="filmrow" style="--n:${c}"></div>
  <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
  <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
  document.body.append(d);d.addEventListener('close',()=>{d.remove();if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow()}

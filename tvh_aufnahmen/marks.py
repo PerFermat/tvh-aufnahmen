@@ -7,6 +7,7 @@ Gespeichert in der Konfiguration („marks“, je Aufnahme-UUID) – damit sind 
 
 Geschnitten wird mit part_cmd: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die Schnitte liegen
 damit auf dem Schlüsselbild davor) und hängt sie als ein MPEG-TS aneinander – siehe cutter.py."""
+import bisect
 import json
 import os
 import re
@@ -187,9 +188,11 @@ def first_key(keys, t):
 
 
 def strip_times(keys, t, step, n):
-    """Stellen für die Bilderreihe: das I-Bild an t und je n links und rechts im Abstand step Sekunden (0 = I-Bild für
+    """Stellen für den Bilderbogen: das I-Bild an t und je n links und rechts im Abstand step Sekunden (0 = I-Bild für
     I-Bild), jede auf dem nächstgelegenen I-Bild und keine doppelt. Vor dem Anfang und nach dem Ende: None."""
-    near = lambda x: min(range(len(keys)), key=lambda i: abs(keys[i] - x))  # noqa: E731
+    def near(x):
+        i = bisect.bisect_left(keys, x)
+        return min((j for j in (i - 1, i) if 0 <= j < len(keys)), key=lambda j: abs(keys[j] - x))
     mid = near(t)
     out = {0: mid}
     for d in (-1, 1):
@@ -205,13 +208,14 @@ def strip_times(keys, t, step, n):
 
 
 def strip(fn, t, step, n):
-    """Bilderreihe im Schnittmarken-Dialog. near: ohne I-Bild-Verzeichnis nur ungefähre Stellen (das Bild ist das
+    """Bilderbogen im Schnittmarken-Dialog. near: ohne I-Bild-Verzeichnis nur ungefähre Stellen (das Bild ist das
     I-Bild davor) – bei kleinen Abständen wird dafür ein kurzes Stück der Datei gelesen."""
-    n = max(1, min(n, 10))
+    n = max(1, min(n, 24))
     keyindex.build_async(fn, True)
     keys = keyindex.INDEX.load(fn) if keyindex.INDEX else None
-    if not keys and step <= 5:
-        keys = keyframes(fn, t, file_base(fn), int(n * (step or 2)) + 4)
+    span = int(n * (step or 2)) + 4
+    if not keys and span <= 40:
+        keys = keyframes(fn, t, file_base(fn), span)
     if keys:
         return {'times': strip_times(keys, t, step, n), 'near': False}
     end = probe(fn)[0]
