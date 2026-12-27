@@ -23,6 +23,9 @@ function markTag(r){const st=cutState(r.uuid),d=CUT.done[r.uuid];
 let MK=null;
 // Sprünge von links nach rechts immer feiner (4 min … 1 s, dann Schlüsselbild): je Spalte vor (+) und zurück (−)
 const MKSTEPS=[240,120,60,30,15,5,1,'k'];
+// Klick auf eine Zeit: genau dorthin. Wie beim Ziehen des Schiebers zählt danach keine Sprungtaste mehr – der
+// Bilderbogen beginnt dann mit 30 s Abstand (mkFiner)
+function mkAt(t){MK.step=null;mkGo(t,'exact')}
 function mkJump(s,d){MK.step=s;mkGo(MK.t+d*s)}
 const mkStep=s=>s>=60?s/60+' min':s+' s';
 // Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
@@ -130,7 +133,7 @@ function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(
 function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;if(!how)MK.last=String(Math.round(t-from));
  MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*100)/100));$('#mktime').textContent=hms(MK.t);
  if(how!='slide')$('#mkseek').value=MK.t;
- if(how=='slide')return;  // beim Ziehen nur das kleine Bild über dem Regler (ppvInit in player.js)
+ if(how=='slide'){MK.step=null;return}  // beim Ziehen nur das kleine Bild über dem Regler (ppvInit in player.js)
  if(how)return mkFrame();
  mkSnap(Math.sign(MK.t-from),from)}
 let MKSNAP=0;
@@ -151,17 +154,17 @@ async function mkKey(dir){MK.step='k';MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(t
  $('#mkseek').value=MK.t;mkFrame()}
 // ---------- Bilderbogen ----------
 // Druck auf den Knopf des Schiebers (ohne zu ziehen): eigenes Fenster mit mehreren Zeilen Bildern, zeilenweise zu
-// lesen, die Stelle genau in der Mitte, im Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten. Die Tasten darunter ändern den Abstand, ein Klick
+// lesen, die Stelle genau in der Mitte, im Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten (nach Ziehen oder Klick auf eine Zeit: 30 s). Die Tasten darunter ändern den Abstand, ein Klick
 // auf ein Bild macht es zur Mitte und den Abstand eine Stufe kleiner, „Übernehmen“ setzt den Schieber dorthin.
 let FILM=null,FILMTAP=null;
 const mkFiner=s=>s==null?30:MKSTEPS[Math.min(MKSTEPS.indexOf(s)+1,MKSTEPS.length-1)];
 function filmInit(s){let x0=0;
  s.addEventListener('pointerdown',e=>{const b=s.getBoundingClientRect(),x=b.left+8+(b.width-16)*s.value/(s.max||1);
-  x0=e.clientX;FILMTAP=!e.button&&Math.abs(x-x0)<=(e.pointerType=='mouse'?10:18)?{t:MK.t}:null});
+  x0=e.clientX;FILMTAP=!e.button&&Math.abs(x-x0)<=(e.pointerType=='mouse'?10:18)?{t:MK.t,step:MK.step}:null});
  s.addEventListener('pointermove',e=>{if(FILMTAP&&e.buttons&&Math.abs(e.clientX-x0)>4)FILMTAP=null});
  s.addEventListener('pointercancel',()=>FILMTAP=null);
  s.addEventListener('click',()=>{const f=FILMTAP;FILMTAP=null;if(!f||!MK)return;
-  ppvEnd();if(!MKPLAY)MK.t=f.t;s.value=MK.t;$('#mktime').textContent=hms(MK.t);filmOpen()});
+  ppvEnd();MK.step=f.step;if(!MKPLAY)MK.t=f.t;s.value=MK.t;$('#mktime').textContent=hms(MK.t);filmOpen()});
  s.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();filmOpen()}})}
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
  // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
@@ -259,7 +262,7 @@ function mkEff(){if(MK.open==null)return MK;const end=MK.end==null?MK.open:Math.
  return {start:MK.start,end,ads:MK.ads.filter(([a])=>a<end).map(([a,b])=>[a,Math.min(b,end)])}}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
-function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkGo(t,'exact');mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
+function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkAt(t);mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
 // Doppelungen (repeats.py): Nach der Werbung wiederholt der Sender, was davor lief. Richtig geschnitten wird in der
 // Mitte – also vor dem sichtbaren Werbebeginn. Kurze Info beim Werbeblock, sonst schiebt man die Marke dorthin und das
 // Stück läuft doppelt. n: so viele Sekunden laufen mit diesem Block doppelt bzw. (negativ) fehlen; bis MKREP Sekunden
@@ -277,7 +280,7 @@ async function mkRepFix(i){const r=MK.repeats[i],u=MK.uuid;let n=[r.start??[].co
  try{n=(await api('/api/marks-suggest',{uuid:u,ads:[n]})).ads[0]||n}catch(e){}
  if(!MK||MK.uuid!==u)return;
  MK.ads=MK.ads.filter(([a,b])=>b<=n[0]||a>=n[1]);MK.ads.push(n);MK.ads.sort((p,q)=>p[0]-q[0]);MK.sel=null;
- mkList();mkGo(n[0],'exact')}
+ mkList();mkAt(n[0])}
 // Rückgängig: mkList läuft nach jeder Änderung – weichen die Marken vom letzten Stand ab, kommt dieser auf den Stapel.
 // Zurückgeholt werden nur Marken und Auswahl, die Stelle im Film bleibt.
 function mkRemember(){if(MK.hold)return;const s=JSON.stringify([MK.start,MK.end,MK.ads,MK.open]);
@@ -295,7 +298,7 @@ function mkList(){mkRemember();const rows=[];
  const sel=MK.sel!=null&&MK.ads[MK.sel];
  $('#mklist').innerHTML=(sel?`<p class="mksel">${L('mk.selected',{a:hms(sel[0]),b:hms(sel[1])})} <button class="b sec sm"
   onclick="MK.sel=null;mkList()">${L('mk.unselect')}</button></p>`:'')+(rows.length?`<table class="mktab">${rows.map(([t,label,k,
-  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkGo(${t},'exact')`}">${hms(
+  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkAt(${t})`}">${hms(
   t)}</a></td><td>${label}</td><td style="text-align:right"><button class="b sec sm" onclick="mkDel('${k}',${i??0})">✕</button></td></tr>`).join(
   '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(mkEff(),MK.dur).reduce((n,[a,b])=>n+b-a,0))})}${
   MK.ads.length&&!sel?' '+L('mk.pick_hint'):''}</p>`:`<p class="muted small">${L('mk.none')}</p>`);
