@@ -5,8 +5,8 @@ die Tonfolge in anderen Aufnahmen des Senders rund um die erkannte Stelle gesuch
 Treffer bleibt alles, wie es ist – außer die Erkennung liegt in mehreren Aufnahmen gleich weit daneben (shift).
 
 Abdruck: Tonhöhenbild aus ffmpeg (showspectrumpic), je 32 ms 32 Bit – ob der Unterschied benachbarter Tonbänder
-gegenüber dem vorigen Zeitpunkt steigt. Lautstärke spielt damit keine Rolle. Dieselbe Tonfolge weicht um höchstens
-etwa 30 % der Bits ab, Fremdes um rund 45 %.
+gegenüber kurz davor steigt. Lautstärke spielt damit keine Rolle. Dieselbe Tonfolge weicht um höchstens etwa 10 %
+der Bits ab, Fremdes um rund 40 %.
 
 Das Ergebnis steht im Resultat der Werbesuche (ads.py) unter „learned“, die erkannten Blöcke bleiben daneben erhalten.
 Das Ende der Sendung wird gemerkt, aber noch nicht gesucht."""
@@ -26,9 +26,10 @@ RATE, HOP, BINS = 8000, 256, 512
 STEP = HOP / RATE  # Sekunden je Zeitpunkt
 BITS = 32
 EDGES = [int(round(300 * 10 ** (i / 33) * BINS / (RATE / 2))) for i in range(34)]  # 33 Bänder, 300–3000 Hz
+SMOOTH, LAG = 8, 4  # Zeilen zum Mitteln, Abstand der verglichenen Zeilen
 SIDE = 8         # so viele Sekunden vor und nach der Marke
 LEN = 62         # Länge einer Tonfolge in Zeitpunkten (2 s)
-MAX_DIFF = int(0.33 * LEN * BITS)
+MAX_DIFF = int(0.25 * LEN * BITS)
 SLACK = 22       # so viele Zeitpunkte (0,7 s) darf die Lage zur Marke schwanken
 MIN_SAME = 3     # so viele Marken müssen übereinstimmen
 MAX_SHIFT = 240  # weiter weg von der erkannten Stelle wird nie gesucht (s)
@@ -40,28 +41,48 @@ KINDS = ('start', 'end', 'ad', 'adend')
 
 def sound(fn, start, dur):
     """Abdruck des Tons ab start (Liste von 32-Bit-Zahlen, eine je STEP)."""
-    n = int(dur * RATE) // HOP
-    raw = subprocess.run(
+    pcm = subprocess.run(
         ['nice', '-n', '19', 'ffmpeg', '-v', 'quiet', '-nostdin', '-ss', '%.3f' % max(0, start), '-t', '%.3f' % (dur + 1),
-         '-i', fn, '-filter_complex', '[0:a:0]aformat=sample_rates=%d:channel_layouts=mono,atrim=end_sample=%d,'
-         'showspectrumpic=s=%dx%d:legend=0:orientation=horizontal:mode=combined:color=intensity:scale=log:win_func=hann,'
-         'format=gray' % (RATE, n * HOP, BINS, n), '-frames:v', '1', '-f', 'rawvideo', '-'],
+         '-i', fn, '-map', '0:a:0', '-ac', '1', '-ar', str(RATE), '-f', 's16le', '-'],
         capture_output=True, timeout=300).stdout
-    return prints(raw)
+    return prints(spectrum(pcm))[:int(dur / STEP)]
+
+
+def spectrum(pcm):
+    """Tonhöhenbild, je STEP eine Zeile mit BINS Werten. Die überlappenden Fenster liegen hier schon hintereinander:
+    ffmpeg überlappt sie je nach Version verschieden (5.1 gar nicht, dann passte kaum etwas zusammen)."""
+    size = 4 * BINS  # Bytes je Fenster (2 × BINS Werte zu 16 Bit)
+    n = (len(pcm) - size) // (2 * HOP) + 1
+    if n < 1:
+        return b''
+    return subprocess.run(
+        ['nice', '-n', '19', 'ffmpeg', '-v', 'quiet', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
+         '-filter_complex', 'showspectrumpic=s=%dx%d:legend=0:orientation=horizontal:mode=combined:'
+         'color=intensity:scale=log:win_func=hann,format=gray' % (BINS, n), '-frames:v', '1', '-f', 'rawvideo', '-'],
+        input=b''.join(pcm[i * 2 * HOP:i * 2 * HOP + size] for i in range(n)), capture_output=True, timeout=300).stdout
 
 
 def prints(raw):
-    out, prev = [], None
+    """Zahlen aus dem Tonhöhenbild, über SMOOTH Zeilen gemittelt – sonst hinge zu viel davon ab, wie die Tonfolge
+    zufällig im 32-ms-Raster liegt."""
+    rows = []
     for i in range(0, len(raw) - BINS + 1, BINS):
         row = raw[i:i + BINS]
         e = [sum(row[a:b]) / (b - a) for a, b in zip(EDGES, EDGES[1:])]
-        d = [y - x for x, y in zip(e, e[1:])]
-        if prev:
-            h = 0
-            for p, q in zip(prev, d):
-                h = h << 1 | (q > p)
-            out.append(h)
-        prev = d
+        rows.append([y - x for x, y in zip(e, e[1:])])
+    if len(rows) < SMOOTH + LAG:
+        return []
+    total = [sum(c) for c in zip(*rows[:SMOOTH])]
+    sums = [total]
+    for old, new in zip(rows, rows[SMOOTH:]):
+        total = [t - o + x for t, o, x in zip(total, old, new)]
+        sums.append(total)
+    out = []
+    for p, q in zip(sums, sums[LAG:]):
+        h = 0
+        for x, y in zip(p, q):
+            h = h << 1 | (y > x + 1e-6)
+        out.append(h)
     return out
 
 
@@ -262,8 +283,9 @@ class Learn:
         for u, m in (self.app.cfg.get('marks') or {}).items():
             if u not in self.data['marks'] and u not in self.data['ignore']:
                 self.put(('learn', u, m))
+        there = {e['uuid'] for e in self.app.tvh.entries()}
         for u, r in list(self.app.ads.results.items()):
-            if 'learned' not in r and r.get('ads') and not r.get('cut'):
+            if u in there and 'learned' not in r and r.get('ads') and not r.get('cut'):
                 self.scanned(u)
 
     def detected(self, uuid, e):

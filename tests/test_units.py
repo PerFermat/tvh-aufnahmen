@@ -1,5 +1,7 @@
 """Unit-Tests der reinen Funktionen (ohne TVHeadend): python3 -m unittest discover -s tests"""
 import json
+import shutil
+import math
 import os
 import subprocess
 import sys
@@ -665,6 +667,21 @@ class Lernen(unittest.TestCase):
         t = learn.locate(r, self.with_jingle(3000, at), 1000, 1050)
         self.assertAlmostEqual(t, 1000 + at * learn.STEP + learn.SIDE - 104 * learn.STEP, delta=0.4)
         self.assertIsNone(learn.locate(r, self.noise(3000), 1000, 1050))
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg fehlt')
+    def test_abdruck(self):
+        """Dieselbe Stelle, einen halben Rasterschritt versetzt, muss sich gleich lesen – mit jeder ffmpeg-Version."""
+        import array
+        v, pcm = 0.0, array.array('h')
+        for i in range(12 * learn.RATE):
+            if i % 1600 == 0:
+                tone = [self.rnd.uniform(0.2, 2) for _i in range(4)]
+            v = sum(math.sin(i * f) for f in tone) * 5000 + self.rnd.uniform(-900, 900)
+            pcm.append(int(v))
+        a = learn.packs(learn.prints(learn.spectrum(pcm.tobytes())))
+        b = learn.packs(learn.prints(learn.spectrum(pcm[learn.HOP // 2:].tobytes())))
+        self.assertLess(min(learn.ones(a[150] ^ x) for x in b[145:155]), learn.MAX_DIFF)
+        self.assertGreater(min(learn.ones(a[150] ^ x) for x in b[250:]), learn.MAX_DIFF)
 
     def test_fester_versatz(self):
         items = [dict(x, sound=self.noise(self.N)) for x in self.items(3, (20.0, 21.5, 19.5))]
