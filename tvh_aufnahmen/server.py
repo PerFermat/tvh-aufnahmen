@@ -129,6 +129,7 @@ def make_handler(app):
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1',
                                                     q.get('near') == '1'),
+        '/api/rec-sheet': lambda h, q: h.rec_sheet(q['uuid'], q.get('t') or ''),
         '/api/previews': lambda h, q: h.previews(q['uuid'], int(q.get('from') or 0)),
         '/api/rec-strip': lambda h, q: h.rec_strip(q['uuid'], float(q.get('t') or 0), float(q.get('step') or 0),
                                                     int(q.get('n') or 4)),
@@ -423,6 +424,12 @@ def make_handler(app):
             self.send_header('Cache-Control', 'private, max-age=3600')
             self.end_headers()
             self.wfile.write(data)
+
+        def rec_sheet(self, uuid, ts):
+            """Mehrere Bilder des Bilderbogens auf einmal: je Bild Länge (4 Byte, 0 = keins) und JPEG."""
+            imgs = app.frames.sheet(rec_file(app, uuid)['filename'], [float(x) for x in ts.split(',') if x][:40])
+            self.send(200, b''.join(len(d or b'').to_bytes(4, 'big') + (d or b'') for d in imgs),
+                      'application/octet-stream', {'Cache-Control': 'no-store'})
 
         def previews(self, uuid, start):
             """Vorschaubilder der Zeitleiste ab Byte start; der Kopf X-State sagt, ob noch welche kommen (previews.py)."""

@@ -2396,6 +2396,25 @@ class StandbilderVoraus(unittest.TestCase):
         finally:
             frames.render, keyindex.INDEX = old
 
+    def test_bilderbogen(self):
+        self.assertEqual([frames.finer(x) for x in (None, 240, 15, 1, 'k')], [30, 120, 5, 'k', 'k'])
+        calls = []
+
+        def sheet(fn, times, nice=0):
+            calls.append(list(times))
+            return [None if t == 64.0 else b'b%.2f' % t for t in times]
+        f = frames.Frames(None, start=False)
+        with mock.patch.object(frames, 'render_sheet', sheet), \
+                mock.patch.object(frames, 'render', lambda *a, **k: b'einzeln'), \
+                mock.patch.object(keyindex, 'INDEX', None):
+            self.assertEqual(f.sheet('/x', [6.4, 64.0]), [b'b6.40', b'einzeln'])  # fehlt eins: einzeln geholt
+            f.sheet('/x', [6.4, 12.8])
+            self.assertEqual(calls, [[6.4, 64.0], [12.8]])  # Vorhandenes nicht noch einmal
+            self.assertFalse(f.doing)
+        jobs = f.sheet_jobs('/x', self.KEYS, 64.0, '1')  # Vorausberechnung: mittlere Zeile zuerst
+        self.assertIn(64.0, jobs[0][1])
+        self.assertEqual(jobs[0][1], tuple(marks.strip_times(self.KEYS, 64.0, 0, 3)))
+
     def test_ziele_wie_im_browser(self):
         k = self.KEYS
         self.assertEqual(frames.snap_target(k, 64.0, 60), 124.16)   # nächstgelegenes I-Bild zu 124,0

@@ -16,10 +16,21 @@ import threading
 
 from . import keyindex
 
-CACHE_MAX = 300          # Bilder im Speicher (je ~20–40 KB)
+CACHE_MAX = 600          # Bilder im Speicher (je ~20–40 KB)
 STEPS = ('k', 1, 5, 15, 30, 60, 120, 240)  # Knöpfe im Dialog: I-Bild und Sprünge in Sekunden
 THREADS = 2
 SCALE = 'yadif,scale=640:trunc(320/dar)*2,setsar=1'  # im Seitenverhältnis der Anzeige (SD hat keine quadratischen Pixel)
+
+
+# Bilderbogen (▦): kleine Bilder, mehrere je ffmpeg-Aufruf – allein dessen Start kostet auf dem Raspberry 0,15 s
+SHEET_SCALE = 'yadif,scale=400:trunc(200/dar)*2:flags=fast_bilinear,setsar=1'
+SHEET_ROW = 7            # so viele Bilder je Aufruf vorausberechnen (eine Zeile)
+SHEET_SIDE = 17          # Bilder links und rechts der Mitte (5 Zeilen)
+
+
+def finer(step):
+    """Abstand des Bilderbogens: eine Stufe kleiner als die letzte Sprungtaste, sonst 30 s (wie mkFiner im Browser)."""
+    return 30 if step is None else STEPS[max(0, STEPS.index(step) - 1)]
 
 
 def parse_last(last):
@@ -127,13 +138,38 @@ def render(fn, t, before, keys=None, nice=0, near=False):
             return f.read()
 
 
+def render_sheet(fn, times, nice=0):
+    """Mehrere I-Bilder klein in einem Aufruf; je Zeit ein JPEG oder None."""
+    with tempfile.TemporaryDirectory() as d:
+        cmd = (['nice', '-n', str(nice)] if nice else []) + ['ffmpeg', '-v', 'error', '-y', '-nostdin']
+        for t in times:
+            cmd += ['-threads', '1', '-probesize', '1500000', '-analyzeduration', '0', '-skip_frame', 'nokey',
+                    '-ss', '%.3f' % max(0.0, t), '-i', fn]
+        for i in range(len(times)):
+            cmd += ['-map', '%d:v:0' % i, '-frames:v', '1', '-vf', SHEET_SCALE, '-q:v', '4', '-update', '1',
+                    os.path.join(d, '%d.jpg' % i)]
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        out = []
+        for i in range(len(times)):
+            try:
+                with open(os.path.join(d, '%d.jpg' % i), 'rb') as f:
+                    out.append(f.read() or None)
+            except OSError:
+                out.append(None)
+        return out
+
+
 class Frames:
     def __init__(self, app, threads=THREADS, start=True):
         self.app = app
         self.lock = threading.Lock()
         self.cv = threading.Condition(self.lock)
         self.cache = collections.OrderedDict()  # (Datei, Stempel, t, before) → JPEG
-        self.jobs = []        # [(Datei, t, before)] – Vorausberechnung, vorne zuerst
+        self.jobs = []        # [(Datei, t, before)] – Vorausberechnung, vorne zuerst; t als Tupel: Zeile des Bilderbogens
+        self.doing = set()    # Bilder des Bogens, die gerade entstehen
         self.req = None       # neueste Anzeige (Datei, t, letzte Eingabe) – wird zur Warteschlange
         self.gen = 0          # steigt mit jeder Anzeige: ältere Pläne verfallen
         if start:
@@ -186,6 +222,27 @@ class Frames:
                 self.put(k, data)
         return data
 
+    def sheet(self, fn, times, nice=0):
+        """Kleine Bilder für den Bilderbogen (je Zeit JPEG oder None). Was gerade schon entsteht, wird abgewartet."""
+        ks = [self.key(fn, t, False)[:3] + ('klein',) for t in times]
+        with self.cv:
+            mine = [(k, t) for k, t in zip(ks, times) if k not in self.cache and k not in self.doing]
+            self.doing.update(k for k, _t in mine)
+        try:
+            if mine:
+                imgs = render_sheet(fn, [t for _k, t in mine], nice)
+                for (k, t), data in zip(mine, imgs):
+                    data = data or self.get(fn, t)  # einzeln noch einmal
+                    if data:
+                        self.put(k, data)
+        finally:
+            with self.cv:
+                self.doing.difference_update(k for k, _t in mine)
+                self.cv.notify_all()
+        with self.cv:
+            self.cv.wait_for(lambda: not self.doing.intersection(ks), timeout=30)
+        return [self.cached(k) for k in ks]
+
     def plan(self, fn, t, last):
         """Neue Anzeige im Dialog: Vorausberechnung neu priorisieren (die alte Warteschlange verfällt)."""
         with self.cv:
@@ -218,13 +275,23 @@ class Frames:
         if not keys or self.busy():
             return []
         jobs, seen = [], set()
-        for k in targets(keys, t, last):
+        for n, k in enumerate(targets(keys, t, last)):
+            if n == 2:  # nach den Zielen der letzten Taste: der Bilderbogen, Zeile für Zeile von der Mitte aus
+                jobs += self.sheet_jobs(fn, keys, t, last)
             for x, before in images_for(keys, k):
                 key = self.key(fn, x, before)
                 if key not in seen and self.cached(key) is None:
                     seen.add(key)
                     jobs.append((fn, x, before))
         return jobs
+
+    def sheet_jobs(self, fn, keys, t, last):
+        from .marks import strip_times
+        step = finer(parse_last(last)[0])
+        ts = strip_times(keys, t, 0 if step == 'k' else step, SHEET_SIDE)
+        rows = [[x for x in ts[i:i + SHEET_ROW] if x is not None] for i in range(0, len(ts), SHEET_ROW)]
+        mid = len(rows) // 2
+        return [(fn, tuple(r), False) for r in sorted(rows, key=lambda r: abs(rows.index(r) - mid)) if r]
 
     def worker(self):
         while True:
@@ -241,6 +308,9 @@ class Frames:
                         self.cv.notify_all()
                 continue
             fn, t, before = job
+            if isinstance(t, tuple):
+                self.sheet(fn, t, nice=10)
+                continue
             k = self.key(fn, t, before)
             if self.cached(k) is not None:
                 continue

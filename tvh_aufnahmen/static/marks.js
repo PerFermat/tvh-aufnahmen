@@ -25,7 +25,7 @@ let MK=null;
 const MKSTEPS=[240,120,60,30,15,5,1,'k'];
 // Klick auf eine Zeit: genau dorthin. Wie beim Ziehen des Schiebers zählt danach keine Sprungtaste mehr – der
 // Bilderbogen beginnt dann mit 30 s Abstand (mkFiner)
-function mkAt(t){MK.step=null;mkGo(t,'exact')}
+function mkAt(t){MK.step=null;MK.last='';mkGo(t,'exact')}
 function mkJump(s,d){MK.step=s;mkGo(MK.t+d*s)}
 const mkStep=s=>s>=60?s/60+' min':s+' s';
 // Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
@@ -164,39 +164,55 @@ document.addEventListener('keydown',e=>{if((e.key!='b'&&e.key!='B')||e.ctrlKey||
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
  // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
  const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h),rows=c==3||z>=5?5:3;
- FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map()};
- d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
+ FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map(),hist:[],urls:[],edge:MK.sel!=null&&MK.ads[MK.sel]&&MK.edge||null};
+ d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${FILM.edge?`<p class="filmedge">📺 ${L(FILM.edge=='adA'?'film.edge_a':'film.edge_b')}</p>`:''}${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
  <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
- <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
- document.body.append(d);d.addEventListener('close',()=>{d.remove();if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow()}
+ <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" id="filmback" onclick="filmBack()" title="${L('film.back_tip')}" disabled>↶ ${L('film.back')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
+ const F=FILM;document.body.append(d);d.addEventListener('close',()=>{d.remove();F.urls.forEach(x=>URL.revokeObjectURL(x));if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow();
+ d.addEventListener('keydown',e=>{if(e.key=='Backspace'){e.preventDefault();filmBack()}})}
+// Zurück: jeder Klick, Abstand und jede Verschiebung lässt sich schrittweise zurücknehmen
+function filmGo(t,step){FILM.hist.push([FILM.t,FILM.step]);FILM.t=t;FILM.step=step;filmShow()}
+function filmBack(){const h=FILM&&FILM.hist.pop();if(h){[FILM.t,FILM.step]=h;filmShow()}}
+// Was mit der Mitte als neuer Werbegrenze herausgeschnitten würde ([[von, bis], …]); null: Grenze läge falsch herum
+function filmCut(){const F=FILM,cur=F.edge&&MK.sel!=null&&MK.ads[MK.sel];if(!cur)return [];const n=F.edge=='adA'?[F.t,cur[1]]:[cur[0],F.t];
+ if(n[1]<=n[0])return null;return markSkips({start:MK.start,end:MK.end,ads:MK.ads.map(x=>x===cur?n:x).sort((a,b)=>a[0]-b[0])},MK.dur)}
 // Zeiten im Fenster: ab dem gesetzten Beginn gerechnet (davor mit Minus), ohne Beginn ab Dateianfang
 function filmTime(t,fine){const x=t-(MK.start||0),a=Math.abs(x);return (x<=-.005?'−':'')+(fine?mkClock(Math.round(a*100)/100):hms(a))}
 function filmHead(){$('#filmt').textContent=filmTime(FILM.t,true)+(MK.start?` ${L('film.from_start')} · ${L('film.in_file',{t:mkClock(FILM.t)})}`:'')}
 // Kleine Dreiecke über und unter dem Bogen: alles um eine Zeile verschieben, die Mitte wandert mit
 const filmRowBtn=d=>`<button class="filmup" data-d="${d}" onclick="filmRow(${d})" title="${L(d<0?'film.up':'film.down')}" aria-label="${L(d<0?'film.up':'film.down')}">${d<0?'▲':'▼'}</button>`;
 function filmTo(d){const F=FILM;for(let i=F.cols;i;i--){const t=F.times[F.n+d*i];if(t!=null)return t}return null}
-function filmRow(d){const t=filmTo(d);if(t!=null){FILM.t=t;filmShow()}}
-function filmStep(s){MK.step=FILM.step=s;filmShow()}
+function filmRow(d){const t=filmTo(d);if(t!=null)filmGo(t,FILM.step)}
+function filmStep(s){MK.step=s;filmGo(FILM.t,s)}
 async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelector('.filmrow');
- F.d.querySelectorAll('.filmsteps button').forEach(b=>b.classList.toggle('sec',b.dataset.s!=F.step));filmHead();
+ F.d.querySelectorAll('.filmsteps button').forEach(b=>b.classList.toggle('sec',b.dataset.s!=F.step));$('#filmback').disabled=!F.hist.length;filmHead();
  let r;try{r=await api(`/api/rec-strip?uuid=${u}&t=${F.t}&step=${F.step=='k'?0:F.step}&n=${F.n}`)}catch(e){return msg(e.message)}
  if(FILM!==F||F.run!==run)return;
  F.t=r.times[F.n]??F.t;F.near=r.near;F.times=r.times;F.d.querySelectorAll('.filmup').forEach(b=>b.disabled=filmTo(+b.dataset.d)==null);filmHead();
  // bis das scharfe Bild da ist, das kleine gespeicherte (nur eine ungefähre Stelle, deshalb blass)
+ const cut=filmCut()||[],gone=t=>cut.some(([a,b])=>t>=a-.02&&t<b-.02);
  row.innerHTML=r.times.map((t,i)=>{if(t==null)return '<figure></figure>';const m=PPV&&ppvSmall(PPV,t);
-  return `<figure${i==F.n?' class="on"':''} onclick="filmPick(${t})"><img alt="" class="wait"${m?` src="${m.url}"`:''}><figcaption>${
+  return `<figure class="${i==F.n?'on':''}${gone(t)?' gone':''}" onclick="filmPick(${t})"><img alt="" class="wait"${m?` src="${m.url}"`:''}><figcaption>${
    filmTime(t,F.step=='k'||F.step==1)}</figcaption></figure>`}).join('');
- // von der Mitte nach außen, höchstens drei zugleich
  // Schon geladene Bilder (nach dem Verschieben) wiederverwenden
  r.times.forEach((t,i)=>{const o=t!=null&&F.img.get(t);if(o)row.children[i].firstChild.replaceWith(o)});
- const todo=r.times.map((t,i)=>[Math.abs(i-F.n),t,row.children[i].firstChild]).filter(x=>x[1]!=null&&!F.img.has(x[1])).sort((a,b)=>a[0]-b[0]);
- const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const [,t,img]=todo.shift(),im=new Image();
-  im.src=`/api/rec-frame?uuid=${u}&t=${t}${r.near?'&near=1':''}`;try{await im.decode();img.src=im.src;F.img.set(t,img)}catch(e){}img.classList.remove('wait')}};
+ // Zeilenweise holen, von der Mitte aus, drei Zeilen zugleich (ein Aufruf je Zeile ist viel schneller als je Bild)
+ const rows=[];r.times.forEach((t,i)=>{if(t!=null&&!F.img.has(t))(rows[Math.floor(i/F.cols)]??=[]).push([t,row.children[i].firstChild])});
+ const mid=(r.times.length/F.cols-1)/2,todo=rows.map((x,i)=>[Math.abs(i-mid),x]).filter(x=>x).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const g=todo.shift();let d;
+  try{const q=await fetch(`/api/rec-sheet?uuid=${u}&t=${g.map(x=>x[0])}`);if(!q.ok)throw 0;d=await q.arrayBuffer()}catch(e){g.forEach(x=>x[1].classList.remove('wait'));continue}
+  const v=new DataView(d);let o=0;for(const [t,img] of g){const n=v.getUint32(o);o+=4;if(n){const url=URL.createObjectURL(new Blob([new Uint8Array(d,o,n)],{type:'image/jpeg'}));
+   F.urls.push(url);img.src=url;F.img.set(t,img)}o+=n;img.classList.remove('wait')}}};
  next();next();next()}
 // Klick auf ein Bild: es wird die Mitte, der Abstand eine Stufe kleiner (30 s → 15 s → 5 s …).
 // Feiner als I-Bild für I-Bild geht es nicht: dort übernimmt der Klick die Stelle und schließt das Fenster
-function filmPick(t){FILM.t=t;if(FILM.step=='k')return filmTake();FILM.step=mkFiner(FILM.step);filmShow()}
-function filmTake(){const F=FILM;F.d.close();if(MK)mkGo(F.t,F.near?undefined:'exact')}
+function filmPick(t){if(FILM.step=='k'){FILM.t=t;return filmTake()}filmGo(t,mkFiner(FILM.step))}
+async function filmTake(){const F=FILM,m=MK,bad=!filmCut();let t=F.t;F.d.close();if(!m)return;
+ if(F.near)try{const k=await api(`/api/rec-keyframes?uuid=${m.uuid}&t=${t}`);t=k.next>t&&k.next-t<t-k.prev?k.next:k.prev}catch(e){}
+ if(MK!==m)return;mkGo(t,'exact');
+ // Vorher auf die Zeit einer Werbegrenze geklickt: diese gleich hierher setzen
+ const cur=F.edge&&m.sel!=null&&m.ads[m.sel];if(!cur||cur[F.edge=='adA'?0:1]==m.t)return;
+ if(bad)return msg(L('mk.bad_ad'));mkSet(F.edge);msg(L(F.edge=='adA'?'film.set_a':'film.set_b',{t:hms(m.t)}),true)}
 function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
 // Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
 // links das Bild direkt davor (letztes Bild vor dem Schnitt)
@@ -257,7 +273,8 @@ function mkEff(){if(MK.open==null)return MK;const end=MK.end==null?MK.open:Math.
  return {start:MK.start,end,ads:MK.ads.filter(([a])=>a<end).map(([a,b])=>[a,Math.min(b,end)])}}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
-function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkAt(t);mkList()}  // nochmal auf dieselbe Zeit = Auswahl aufheben
+function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;MK.edge=MK.sel==null?null:t==MK.ads[i][0]?'adA':'adB';mkAt(t);mkList()}
+// MK.edge: welche Grenze des ausgewählten Blocks angeklickt wurde – der Bilderbogen setzt sie beim Übernehmen neu  // nochmal auf dieselbe Zeit = Auswahl aufheben
 // Doppelungen (repeats.py): Nach der Werbung wiederholt der Sender, was davor lief. Richtig geschnitten wird in der
 // Mitte – also vor dem sichtbaren Werbebeginn. Kurze Info beim Werbeblock, sonst schiebt man die Marke dorthin und das
 // Stück läuft doppelt. n: so viele Sekunden laufen mit diesem Block doppelt bzw. (negativ) fehlen; bis MKREP Sekunden
