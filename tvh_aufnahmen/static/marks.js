@@ -25,7 +25,8 @@ let MK=null;
 const MKSTEPS=[240,120,60,30,15,5,1,'k'];
 // Klick auf eine Zeit: genau dorthin. Wie beim Ziehen des Schiebers zählt danach keine Sprungtaste mehr – der
 // Bilderbogen beginnt dann mit 30 s Abstand (mkFiner)
-function mkAt(t){MK.step=null;MK.last='';mkGo(t,'exact')}
+// edge: angeklickte Grenze ('start', 'end' oder 'adA'/'adB' des ausgewählten Blocks) – der Bilderbogen setzt sie beim Übernehmen neu
+function mkAt(t,edge){MK.edge=edge||null;MK.step=null;MK.last='';mkGo(t,'exact')}
 function mkJump(s,d){MK.step=s;mkGo(MK.t+d*s)}
 const mkStep=s=>s>=60?s/60+' min':s+' s';
 // Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
@@ -134,7 +135,7 @@ function mkStop(silent){const pl=MKPLAY;if(!pl)return;MKPLAY=null;clearInterval(
 function mkGo(t,how){if(!MK)return;if(MKPLAY)mkStop(true);const from=MK.t;if(!how)MK.last=String(Math.round(t-from));
  MK.t=Math.max(0,Math.min(MK.dur-1,Math.round(t*100)/100));$('#mktime').textContent=hms(MK.t);
  if(how!='slide')$('#mkseek').value=MK.t;
- if(how=='slide'){MK.step=null;return}  // beim Ziehen nur das kleine Bild über dem Regler (ppvInit in player.js)
+ if(how=='slide'){MK.step=null;if(MK.sel==null)MK.edge=null;return}  // beim Ziehen nur das kleine Bild über dem Regler (ppvInit in player.js)
  if(how)return mkFrame();
  mkSnap(Math.sign(MK.t-from),from)}
 let MKSNAP=0;
@@ -161,11 +162,13 @@ let FILM=null;
 const mkFiner=s=>s==null?30:MKSTEPS[Math.min(MKSTEPS.indexOf(s)+1,MKSTEPS.length-1)];
 document.addEventListener('keydown',e=>{if((e.key!='b'&&e.key!='B')||e.ctrlKey||e.metaKey||e.altKey||e.repeat||FILM||!MK||!$('#dlg').open)return;
  const w=$('#rt-marks');if(!w||w.hidden||e.target.matches('textarea,select,input:not([type=range])'))return;e.preventDefault();filmOpen()});
+// Zeit der angeklickten Grenze, null: keine
+function mkEdgeAt(e=MK.edge){if(e=='start'||e=='end')return MK.sel==null?MK[e]:null;const a=e&&MK.sel!=null&&MK.ads[MK.sel];return a?a[e=='adA'?0:1]:null}
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
  // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
  const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h),rows=c==3||z>=5?5:3;
- FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map(),hist:[],urls:[],edge:MK.sel!=null&&MK.ads[MK.sel]&&MK.edge||null};
- d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${FILM.edge?`<p class="filmedge">📺 ${L(FILM.edge=='adA'?'film.edge_a':'film.edge_b')}</p>`:''}${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
+ FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map(),hist:[],urls:[],edge:mkEdgeAt()==null?null:MK.edge};
+ d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${FILM.edge?`<p class="filmedge">${L('film.edge_'+FILM.edge)}</p>`:''}${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
  <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
  <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" id="filmback" onclick="filmBack()" title="${L('film.back_tip')}" disabled>↶ ${L('film.back')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
  const F=FILM;document.body.append(d);d.addEventListener('close',()=>{d.remove();F.urls.forEach(x=>URL.revokeObjectURL(x));if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow();
@@ -174,7 +177,9 @@ function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialo
 function filmGo(t,step){FILM.hist.push([FILM.t,FILM.step]);FILM.t=t;FILM.step=step;filmShow()}
 function filmBack(){const h=FILM&&FILM.hist.pop();if(h){[FILM.t,FILM.step]=h;filmShow()}}
 // Was mit der Mitte als neuer Werbegrenze herausgeschnitten würde ([[von, bis], …]); null: Grenze läge falsch herum
-function filmCut(){const F=FILM,cur=F.edge&&MK.sel!=null&&MK.ads[MK.sel];if(!cur)return [];const n=F.edge=='adA'?[F.t,cur[1]]:[cur[0],F.t];
+function filmCut(){const F=FILM;if(mkEdgeAt(F.edge)==null)return [];
+ if(F.edge=='start'||F.edge=='end'){const m={start:MK.start,end:MK.end,ads:MK.ads,[F.edge]:F.t};return m.end!=null&&m.end<=(m.start||0)?null:markSkips(m,MK.dur)}
+ const cur=MK.ads[MK.sel],n=F.edge=='adA'?[F.t,cur[1]]:[cur[0],F.t];
  if(n[1]<=n[0])return null;return markSkips({start:MK.start,end:MK.end,ads:MK.ads.map(x=>x===cur?n:x).sort((a,b)=>a[0]-b[0])},MK.dur)}
 // Zeiten im Fenster: ab dem gesetzten Beginn gerechnet (davor mit Minus), ohne Beginn ab Dateianfang
 function filmTime(t,fine){const x=t-(MK.start||0),a=Math.abs(x);return (x<=-.005?'−':'')+(fine?mkClock(Math.round(a*100)/100):hms(a))}
@@ -210,9 +215,9 @@ function filmPick(t){if(FILM.step=='k'){FILM.t=t;return filmTake()}filmGo(t,mkFi
 async function filmTake(){const F=FILM,m=MK,bad=!filmCut();let t=F.t;F.d.close();if(!m)return;
  if(F.near)try{const k=await api(`/api/rec-keyframes?uuid=${m.uuid}&t=${t}`);t=k.next>t&&k.next-t<t-k.prev?k.next:k.prev}catch(e){}
  if(MK!==m)return;mkGo(t,'exact');
- // Vorher auf die Zeit einer Werbegrenze geklickt: diese gleich hierher setzen
- const cur=F.edge&&m.sel!=null&&m.ads[m.sel];if(!cur||cur[F.edge=='adA'?0:1]==m.t)return;
- if(bad)return msg(L('mk.bad_ad'));mkSet(F.edge);msg(L(F.edge=='adA'?'film.set_a':'film.set_b',{t:hms(m.t)}),true)}
+ // Vorher auf die Zeit einer Marke geklickt: diese gleich hierher setzen
+ const cur=mkEdgeAt(F.edge);if(cur==null||cur==m.t)return;
+ if(bad)return msg(L(F.edge[0]=='a'?'mk.bad_ad':'mk.bad_order'));mkSet(F.edge);msg(L('film.set_'+F.edge,{t:hms(m.t)}),true)}
 function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
 // Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
 // links das Bild direkt davor (letztes Bild vor dem Schnitt)
@@ -273,8 +278,10 @@ function mkEff(){if(MK.open==null)return MK;const end=MK.end==null?MK.open:Math.
  return {start:MK.start,end,ads:MK.ads.filter(([a])=>a<end).map(([a,b])=>[a,Math.min(b,end)])}}
 function mkDel(kind,i){if(kind=='start')MK.start=null;else if(kind=='end')MK.end=null;else if(kind=='open')MK.open=null;
  else{MK.ads.splice(i,1);MK.sel=null}mkList()}
-function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;MK.edge=MK.sel==null?null:t==MK.ads[i][0]?'adA':'adB';mkAt(t);mkList()}
-// MK.edge: welche Grenze des ausgewählten Blocks angeklickt wurde – der Bilderbogen setzt sie beim Übernehmen neu  // nochmal auf dieselbe Zeit = Auswahl aufheben
+// nochmal auf dieselbe Zeit = Auswahl aufheben
+function mkPick(i,t){MK.sel=MK.sel===i&&MK.t==t?null:i;mkAt(t,MK.sel==null?null:t==MK.ads[i][0]?'adA':'adB');mkList()}
+// Zeit von Beginn, Ende oder offener Werbung: ein vorher ausgewählter Werbeblock ist damit nicht mehr gemeint
+function mkPickEdge(k,t){MK.sel=null;mkAt(t,k=='open'?null:k);mkList()}
 // Doppelungen (repeats.py): Nach der Werbung wiederholt der Sender, was davor lief. Richtig geschnitten wird in der
 // Mitte – also vor dem sichtbaren Werbebeginn. Kurze Info beim Werbeblock, sonst schiebt man die Marke dorthin und das
 // Stück läuft doppelt. n: so viele Sekunden laufen mit diesem Block doppelt bzw. (negativ) fehlen; bis MKREP Sekunden
@@ -310,7 +317,7 @@ function mkList(){mkRemember();const rows=[];
  const sel=MK.sel!=null&&MK.ads[MK.sel];
  $('#mklist').innerHTML=(sel?`<p class="mksel">${L('mk.selected',{a:hms(sel[0]),b:hms(sel[1])})} <button class="b sec sm"
   onclick="MK.sel=null;mkList()">${L('mk.unselect')}</button></p>`:'')+(rows.length?`<table class="mktab">${rows.map(([t,label,k,
-  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkAt(${t})`}">${hms(
+  i])=>`<tr${k=='ad'&&i===MK.sel?' class="on"':''}><td><a onclick="${k=='ad'?`mkPick(${i},${t})`:`mkPickEdge('${k}',${t})`}">${hms(
   t)}</a></td><td>${label}</td><td style="text-align:right"><button class="b sec sm" onclick="mkDel('${k}',${i??0})">✕</button></td></tr>`).join(
   '')}</table><p class="muted small">${L('mk.kept',{t:hms(MK.dur-markSkips(mkEff(),MK.dur).reduce((n,[a,b])=>n+b-a,0))})}${
   MK.ads.length&&!sel?' '+L('mk.pick_hint'):''}</p>`:`<p class="muted small">${L('mk.none')}</p>`);

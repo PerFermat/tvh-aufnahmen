@@ -426,9 +426,9 @@ dialog.film{max-width:1500px;padding:18px}.film h2{margin:0 0 10px;font-size:18p
 .filmrow figcaption{position:absolute;left:0;top:0;padding:1px 5px;font-size:12.5px;color:#ffe94a;background:rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
 .mkfilm{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:2;width:42px;height:36px;border:2px solid #f59e0b;border-radius:10px;
  background:rgba(0,0,0,.72);color:#fff;font-size:20px;line-height:1;cursor:pointer}.mkfilm:hover,.mkfilm:focus-visible{background:#f59e0b;color:#000}
-.filmrow figure.gone::after{content:"✕";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:700;line-height:1;
- color:#ff3b4e;background:rgba(0,0,0,.38);text-shadow:0 0 4px #000;pointer-events:none}.filmrow figure.gone figcaption{z-index:1}
-@media (max-width:700px){.filmrow figure.gone::after{font-size:38px}}.filmedge{margin:-4px 0 6px;font-size:14px}
+/* wird herausgeschnitten: nur ein roter Rahmen, das Bild bleibt frei (die Mitte behält außen ihren orangen) */
+.filmrow figure.gone::after{content:"";position:absolute;inset:0;border:2px solid #ff3b4e;border-radius:3px;pointer-events:none}
+.filmedge{margin:-4px 0 6px;font-size:14px}
 .filmup{display:block;margin:0 auto;padding:3px 40px;border:0;background:none;color:var(--acc);font-size:13px;line-height:1;cursor:pointer;border-radius:6px}
 .filmup:hover{background:var(--hover)}.filmup:disabled{opacity:.25;cursor:default}
 .filmsteps{flex-wrap:wrap;margin:10px 0}
