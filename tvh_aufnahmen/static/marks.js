@@ -166,28 +166,34 @@ function filmInit(s){let x0=0;
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
  // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
  const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h),rows=c==3||z>=5?5:3;
- FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,run:0};
- d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2><div class="filmrow" style="--n:${c}"></div>
+ FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map()};
+ d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
  <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
  <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
  document.body.append(d);d.addEventListener('close',()=>{d.remove();if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow()}
 // Zeiten im Fenster: ab dem gesetzten Beginn gerechnet (davor mit Minus), ohne Beginn ab Dateianfang
 function filmTime(t,fine){const x=t-(MK.start||0),a=Math.abs(x);return (x<=-.005?'−':'')+(fine?mkClock(Math.round(a*100)/100):hms(a))}
 function filmHead(){$('#filmt').textContent=filmTime(FILM.t,true)+(MK.start?` ${L('film.from_start')} · ${L('film.in_file',{t:mkClock(FILM.t)})}`:'')}
+// Kleine Dreiecke über und unter dem Bogen: alles um eine Zeile verschieben, die Mitte wandert mit
+const filmRowBtn=d=>`<button class="filmup" data-d="${d}" onclick="filmRow(${d})" title="${L(d<0?'film.up':'film.down')}" aria-label="${L(d<0?'film.up':'film.down')}">${d<0?'▲':'▼'}</button>`;
+function filmTo(d){const F=FILM;for(let i=F.cols;i;i--){const t=F.times[F.n+d*i];if(t!=null)return t}return null}
+function filmRow(d){const t=filmTo(d);if(t!=null)filmPick(t)}
 function filmStep(s){MK.step=FILM.step=s;filmShow()}
 async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelector('.filmrow');
  F.d.querySelectorAll('.filmsteps button').forEach(b=>b.classList.toggle('sec',b.dataset.s!=F.step));filmHead();
  let r;try{r=await api(`/api/rec-strip?uuid=${u}&t=${F.t}&step=${F.step=='k'?0:F.step}&n=${F.n}`)}catch(e){return msg(e.message)}
  if(FILM!==F||F.run!==run)return;
- F.t=r.times[F.n]??F.t;F.near=r.near;filmHead();
+ F.t=r.times[F.n]??F.t;F.near=r.near;F.times=r.times;F.d.querySelectorAll('.filmup').forEach(b=>b.disabled=filmTo(+b.dataset.d)==null);filmHead();
  // bis das scharfe Bild da ist, das kleine gespeicherte (nur eine ungefähre Stelle, deshalb blass)
  row.innerHTML=r.times.map((t,i)=>{if(t==null)return '<figure></figure>';const m=PPV&&ppvSmall(PPV,t);
   return `<figure${i==F.n?' class="on"':''} onclick="filmPick(${t})"><img alt="" class="wait"${m?` src="${m.url}"`:''}><figcaption>${
    filmTime(t,F.step=='k'||F.step==1)}</figcaption></figure>`}).join('');
  // von der Mitte nach außen, höchstens drei zugleich
- const todo=r.times.map((t,i)=>[Math.abs(i-F.n),t,row.children[i].firstChild]).filter(x=>x[1]!=null).sort((a,b)=>a[0]-b[0]);
+ // Schon geladene Bilder (nach dem Verschieben) wiederverwenden
+ r.times.forEach((t,i)=>{const o=t!=null&&F.img.get(t);if(o)row.children[i].firstChild.replaceWith(o)});
+ const todo=r.times.map((t,i)=>[Math.abs(i-F.n),t,row.children[i].firstChild]).filter(x=>x[1]!=null&&!F.img.has(x[1])).sort((a,b)=>a[0]-b[0]);
  const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const [,t,img]=todo.shift(),im=new Image();
-  im.src=`/api/rec-frame?uuid=${u}&t=${t}${r.near?'&near=1':''}`;try{await im.decode();img.src=im.src}catch(e){}img.classList.remove('wait')}};
+  im.src=`/api/rec-frame?uuid=${u}&t=${t}${r.near?'&near=1':''}`;try{await im.decode();img.src=im.src;F.img.set(t,img)}catch(e){}img.classList.remove('wait')}};
  next();next();next()}
 function filmPick(t){FILM.t=t;filmShow()}
 function filmTake(){const F=FILM;F.d.close();if(MK)mkGo(F.t,F.near?undefined:'exact')}

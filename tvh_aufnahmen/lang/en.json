@@ -1089,6 +1089,8 @@
   "film.title": "Choose a spot",
   "film.from_start": "from start",
   "film.in_file": "{t} in the file",
+  "film.up": "One row back",
+  "film.down": "One row forward",
   "film.take": "Apply",
   "mk.hint": "Find the spot (jumps land on keyframes) or click the picture to play/pause, then set a mark. The cut is between the left and right picture. The file stays unchanged. Press the slider knob to see pictures around it.",
   "mk.start": "Start",

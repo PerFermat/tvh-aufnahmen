@@ -424,6 +424,8 @@ dialog.film{max-width:1500px;padding:18px}.film h2{margin:0 0 10px;font-size:18p
 .filmrow figure:empty{cursor:default}.filmrow figure:hover{border-color:var(--line)}.filmrow figure.on{border-color:#f59e0b}
 .filmrow img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#000}.filmrow img.wait{opacity:.45}
 .filmrow figcaption{position:absolute;left:0;top:0;padding:1px 5px;font-size:12.5px;color:#ffe94a;background:rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
+.filmup{display:block;margin:0 auto;padding:3px 40px;border:0;background:none;color:var(--acc);font-size:13px;line-height:1;cursor:pointer;border-radius:6px}
+.filmup:hover{background:var(--hover)}.filmup:disabled{opacity:.25;cursor:default}
 .filmsteps{flex-wrap:wrap;margin:10px 0}
 .mkset{margin:6px 0 0;flex-wrap:wrap}
 .mkjump{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:6px 0 0}
