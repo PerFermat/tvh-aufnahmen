@@ -55,9 +55,24 @@ def episode_of(tvh, uuid, info):
     return episode_text(info['episode_disp'])
 
 
+# Nur für dieselbe Aufnahme in derselben Installation (nicht im Export)
+SAME_FIELDS = ('dvb_eid', 'directory', 'noresched', 'norerecord', 'errors', 'data_errors', 'create', 'watched')
+
+
+def file_details(tvh, uuid, times=True):
+    """Bild- und Tonspuren der Datei und (times) ihre genauen Aufnahmezeiten, wie TVHeadend sie sich gemerkt hat –
+    nur aus der Rohfassung (braucht Admin-Rechte), sonst {}."""
+    try:
+        raw = tvh.call('raw/export', uuid=uuid)
+        f = raw[0]['files'][-1]
+        return {k: f[k] for k in ('info',) + (('start', 'stop') if times else ()) if f.get(k)}
+    except (urllib.error.HTTPError, ValueError, LookupError, TypeError, AttributeError):
+        return {}
+
+
 def copy_conf(tvh, uuid, info):
     """Alle Angaben eines Eintrags, um ihn mit create_copy neu anzulegen."""
-    conf = {k: info[k] for k in COPY_FIELDS + ('title', 'subtitle', 'description', 'autorec')
+    conf = {k: info[k] for k in COPY_FIELDS + SAME_FIELDS + ('title', 'subtitle', 'description', 'autorec')
             if info.get(k) not in (None, '', [], {})}
     episode = episode_of(tvh, uuid, info)
     if episode:
@@ -73,19 +88,29 @@ def create_linked(tvh, conf):
     return new
 
 
+def keep_creator(tvh, conf, new):
+    """Beim Anlegen trägt TVHeadend den angemeldeten Benutzer als Ersteller ein – danach den ursprünglichen setzen."""
+    if new and conf.get('creator'):
+        try:
+            tvh.call('idnode/save', node=json.dumps({'uuid': new, 'creator': conf['creator']}))
+        except (OSError, ValueError):
+            pass  # nur eine Angabe am Rande
+    return new
+
+
 def create_copy(tvh, conf, old):
     """Neuer Eintrag anstelle von old, der danach gelöscht wird. Gehört er zu einer Serienaufnahme mit
     Dublettenprüfung, hielte TVHeadend ihn für eine Dublette von old – der bekommt deshalb vorher einen anderen
     Titel (den alten zurück, falls es nicht klappt)."""
     if not conf.get('autorec'):
-        return create_entry(tvh, conf)
+        return keep_creator(tvh, conf, create_entry(tvh, conf))
     title = entry_info(tvh, old).get('disp_title') or ''
     rename = lambda t: tvh.call('idnode/save', node=json.dumps({'uuid': old, 'disp_title': t}))  # noqa: E731
     new = None
     try:
         rename('.tvha-alt-' + old)
         new = create_linked(tvh, conf)
-        return new
+        return keep_creator(tvh, conf, new)
     finally:
         if not new:
             rename(title)
@@ -214,7 +239,7 @@ def recreate_entry(tvh, uuid, info, lang, title, subtitle, desc):
     conf = copy_conf(tvh, uuid, info)
     for k in ('subtitle', 'description'):
         conf.pop(k, None)
-    conf.update(enabled=True, title={lang: title}, files=[{'filename': fn}])
+    conf.update(enabled=True, title={lang: title}, files=[dict(file_details(tvh, uuid), filename=fn)])
     if subtitle:
         conf['subtitle'] = {lang: subtitle}
     if desc:

@@ -22,7 +22,7 @@ from .files import file_exists
 from .i18n import _
 from .marks import auto_marks, keep_parts, part_cmd, snap_parts
 from .player import STREAMS
-from .recordings import NO_EXTRA, copy_conf, create_copy, episode_text
+from .recordings import NO_EXTRA, copy_conf, create_copy, episode_text, file_details
 from .tvh import entry_info, file_moved, running_recordings
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/schneiden.json')
@@ -442,8 +442,12 @@ class Cutter:
             conf = copy_conf(self.app.tvh, uuid, e)
             # Vor-/Nachlauf: 0 hieße „Standard aus den Einstellungen“ – ein negativer Wert gilt dagegen als gesetzt
             # und wird auf 0 begrenzt (TVHeadend dvr_entry_get_extra_time_pre/post)
+            if playcount == 0:
+                conf.pop('watched', None)
             conf.update(enabled=True, start=start, stop=start + int(round(seconds)), start_extra=NO_EXTRA,
-                        stop_extra=NO_EXTRA, files=[{'filename': fn}])
+                        stop_extra=NO_EXTRA,
+                        # die Aufnahmezeiten der Datei passen nach dem Schnitt nicht mehr, die Spuren schon
+                        files=[dict(file_details(self.app.tvh, uuid, times=False), filename=fn)])
             new = create_copy(self.app.tvh, conf, uuid)
             if not new:
                 raise ValueError(_('srv.cut_relink'))

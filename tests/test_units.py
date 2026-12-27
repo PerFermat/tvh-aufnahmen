@@ -1966,7 +1966,8 @@ class StaffelFolge(unittest.TestCase):
             if path == 'raw/export':
                 if not self.admin:
                     raise urllib.error.HTTPError('', 403, '', None, None)
-                return [{'episode': {'enum': 5, 'ecnt': 10, 'snum': 2}}]
+                return [{'episode': {'enum': 5, 'ecnt': 10, 'snum': 2},
+                         'files': [{'filename': 'x', 'size': 1, 'start': 3, 'stop': 4, 'info': [{'type': 'H264'}]}]}]
             if path == 'idnode/load':
                 return {'entries': [{'params': [{'id': k, 'value': v} for k, v in self.e.items()]}]}
             if path == 'idnode/save':
@@ -1991,6 +1992,21 @@ class StaffelFolge(unittest.TestCase):
             self.assertEqual(recordings.create_copy(t, conf, 'alt'), 'neu')
             self.assertEqual((t.created[0]['episode'], t.created[0]['autorec']), (want, 'ar'))
             self.assertNotIn('episode_disp', t.created[0])
+
+    def test_technische_angaben(self):
+        """Auch EPG-Kennung, Fehlerzähler, Schalter, Ersteller und die Spuren der Datei bleiben."""
+        same = {'dvb_eid': 7, 'directory': 'Serie', 'noresched': True, 'norerecord': True, 'errors': 3, 'data_errors': 2,
+                'create': 5, 'watched': 6}
+        t = self.FakeTvh()
+        t.e.update(same, creator='anna')
+        conf = recordings.copy_conf(t, 'alt', dict(t.e))
+        self.assertEqual({k: conf[k] for k in same}, same)
+        t.e['creator'] = 'tool'  # wie TVHeadend beim Anlegen
+        self.assertEqual(recordings.create_copy(t, conf, 'alt'), 'neu')
+        self.assertEqual((t.e['uuid'], t.e['creator']), ('neu', 'anna'))
+        self.assertEqual(recordings.file_details(t, 'alt'), {'info': [{'type': 'H264'}], 'start': 3, 'stop': 4})
+        self.assertEqual(recordings.file_details(t, 'alt', times=False), {'info': [{'type': 'H264'}]})
+        self.assertEqual(recordings.file_details(self.FakeTvh(admin=False), 'alt'), {})
 
     def test_abgelehnt_titel_zurueck(self):
         t = self.FakeTvh(reject=True)
