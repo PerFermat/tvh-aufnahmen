@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 
-from . import idle, keyindex
+from . import idle, joins, keyindex
 from .ads import probe
 from .files import file_exists
 from .i18n import _
@@ -221,9 +221,10 @@ class Cutter:
         """Die Teile ohne Neukodieren nacheinander in path schreiben. Läuft eine Aufnahme, höchstens THROTTLE Byte/s
         – die Aufnahmeplatte (oft NTFS über FUSE) kennt keine Platten-Priorität. check(): alle paar Sekunden
         gefragt, True = abbrechen. Gibt False zurück, wenn abgebrochen."""
-        offset, done, last, rec = 0.0, 0, 0.0, False
+        offset, done, last, rec, joints = 0.0, 0, 0.0, False, []
         with open(path, 'wb') as out:
             for a, b in pl['parts']:
+                joints.append(done)
                 p = subprocess.Popen(['ionice', '-c', '3'] + part_cmd(pl['fn'], a, b, offset, nice=19),
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 with self.lock:
@@ -260,6 +261,11 @@ class Cutter:
                         p.kill()
                         p.wait()
                 offset += b - a
+        for at in joints[1:]:  # sonst kann das Bild nach einem Übergang bis zu 2½ s stehen bleiben
+            try:
+                joins.smooth(path, at)
+            except (IndexError, ValueError):  # unerwarteter Aufbau: der Schnitt selbst ist trotzdem in Ordnung
+                pass
         got = probe(path)[0]
         if abs(got - pl['want']) > max(TOLERANCE, pl['want'] * 0.002):
             raise ValueError(_('srv.cut_length', got=round(got), want=round(pl['want'])))

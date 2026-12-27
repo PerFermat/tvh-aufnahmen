@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -1848,6 +1848,34 @@ class Schnittmarken(unittest.TestCase):
         text = base64.b64decode(src[src.index('-i') + 1].split(',', 1)[1]).decode()
         self.assertIn("file 'file:/a/Terminator'\\''s.ts'", text)
         self.assertIn('inpoint 4999.500000\noutpoint 7505.500000', text)
+
+    def test_uebergang_glaetten(self):
+        # HGTV: letzte Nummer 215, es geht mit 88 weiter – 129 im Kreis vorwärts gilt als rückwärts (Standbild)
+        first, after = [88, 94, 90, 92, 120], [122, 118, 130]
+        got = joins.shifts([209, 215, 211], [first, after], 256)
+        self.assertTrue(got)
+        for r, in got:
+            self.assertTrue(0 < (88 - r - 211) % 256 < 128)
+            self.assertTrue(0 < (122 - (90 - r)) % 256 < 128)
+        self.assertEqual(joins.shifts([209, 215, 211], [[20, 26], [50]], 256), [])  # geht vorwärts: nichts tun
+        # nur wenig zurück: ein Abschnitt reicht nicht, über mehrere verteilen
+        got = joins.shifts([100, 110, 104], [[90, 98, 140], [142, 190], [192, 240], [242]], 256)
+        self.assertTrue(got and len(got[0]) > 1 and got[0] == sorted(got[0], reverse=True))
+
+        def ue(v):
+            v = bin(v + 1)[2:]
+            return '0' * (len(v) - 1) + v
+
+        def nal(kind, bits):
+            bits += '1' + '0' * (-(len(bits) + 1) % 8)
+            return b'\x00\x00\x01' + bytes([kind]) + bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
+        sps = nal(0x67, '01001101' + '0' * 16 + ue(0) + ue(4) + ue(0) + ue(4) + ue(4) + '0' + ue(44) + ue(17) + '0')
+        head = ue(0) + ue(7) + ue(0) + '10110101' + '0'
+        raw = bytearray(sps + nal(0x65 & 0x61, head + '01011000' + '10' * 90))
+        p = joins.Picture(raw, [], {})
+        self.assertEqual((p.key, p.idr, p.poc), (True, False, 88))
+        q = joins.Picture(p.shifted(40, 8), [], {})
+        self.assertEqual((q.poc, len(q.raw), sum(x != y for x, y in zip(q.raw, raw)) <= 2), (48, len(raw), True))
 
     def test_dateinamen(self):
         rec = {'title': 'Die Simpsons', 'subtitle': 'Hochzeit auf klingonisch', 'channel': 'ProSieben',
