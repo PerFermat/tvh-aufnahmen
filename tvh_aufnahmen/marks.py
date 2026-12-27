@@ -7,6 +7,7 @@ Gespeichert in der Konfiguration („marks“, je Aufnahme-UUID) – damit sind 
 
 Geschnitten wird mit part_cmd: ffmpeg holt die Teile ohne Neukodieren heraus (Kopiermodus, die Schnitte liegen
 damit auf dem Schlüsselbild davor) und hängt sie als ein MPEG-TS aneinander – siehe cutter.py."""
+import base64
 import bisect
 import functools
 import json
@@ -149,16 +150,33 @@ def can_drop():
     return ' -drop ' in out
 
 
+READ_AFTER = 5.0  # so weit hinter dem Ende weiterlesen: der Ton steht in der Datei etwas später als das Bild
+
+
+def part_input(fn, a, b):
+    """Eingabe für part_cmd: ab a, gelesen wird höchstens bis kurz hinter b (concat mit outpoint). Mit -ss/-t allein
+    liest ffmpeg so lange weiter, bis auch die Untertitelspur ein Paket hinter dem Ende hat – bei Sendern, die fast
+    nie Untertitel senden, bis ans Dateiende. inpoint liegt knapp vor dem Dateianfang (nur mit beiden kann concat
+    springen), die Zeiten beginnen dort bei 0. -seek_timestamp: genau diese Zeiten nehmen – sonst zählt ffmpeg ab dem
+    ersten Paket, das es findet, und das ist nicht immer dasselbe wie in file_base.
+    Die kleine Liste steht als data:-Adresse gleich im Aufruf."""
+    base = file_base(fn)
+    text = "ffconcat version 1.0\nfile 'file:%s'\ninpoint %.6f\noutpoint %.6f\n" % (
+        os.path.abspath(fn).replace("'", "'\\''"), base - 1, base + b + READ_AFTER)
+    return ['-protocol_whitelist', 'file,data', '-f', 'concat', '-safe', '0',
+            '-seek_timestamp', '1', '-ss', '%.3f' % (a + 1),
+            '-i', 'data:text/plain;base64,' + base64.b64encode(text.encode()).decode()]
+
+
 def part_cmd(fn, a, b, offset, nice=10):
-    """ffmpeg für einen Teil: ab a (vor der Eingabe = schnell, ab dem Schlüsselbild davor) bis b, ohne Neukodieren,
+    """ffmpeg für einen Teil: ab a (ab dem Schlüsselbild davor) bis b, ohne Neukodieren,
     nur Bild, Ton und Untertitel (DVB-Aufnahmen haben z. B. noch einen EPG-Datenstrom, den ffmpeg nicht
     kopieren kann). Die Zeitstempel laufen über alle Teile fort (offset), damit Spieler die Datei als ein Stück
     sehen und darin springen können."""
     clean = ['-bsf:v', DROP_LEADING] if a > 0.5 and can_drop() else []
-    return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', '-ss', '%.3f' % a, '-i', fn, '-t', '%.3f' % (b - a),
+    return ['nice', '-n', str(nice), 'ffmpeg', '-v', 'error', *part_input(fn, a, b), '-t', '%.3f' % (b - a),
             '-map', '0:v', '-map', '0:a', '-map', '0:s?', '-c', 'copy', *clean, '-output_ts_offset',
-            '%.3f' % offset,
-            '-f', 'mpegts', 'pipe:1']
+            '%.3f' % offset, '-f', 'mpegts', 'pipe:1']
 
 
 def keyframes(fn, t, base, window=8):

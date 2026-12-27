@@ -1,4 +1,5 @@
 """Unit-Tests der reinen Funktionen (ohne TVHeadend): python3 -m unittest discover -s tests"""
+import base64
 import json
 import shutil
 import math
@@ -1823,13 +1824,21 @@ class Schnittmarken(unittest.TestCase):
             marks.keyframes_around = orig
 
     def test_ffmpeg_teil(self):
+        base = mock.patch.object(marks, 'file_base', lambda fn: 5000.5)
+        base.start()
+        self.addCleanup(base.stop)
         with mock.patch.object(marks, 'can_drop', lambda: True):
             cmd = marks.part_cmd('/a/b.ts', 780, 2500, 505)
             self.assertEqual(cmd[cmd.index('-bsf:v') + 1], 'noise=drop=lt(pts\\,startpts)')
             self.assertNotIn('-bsf:v', marks.part_cmd('/a/b.ts', 0, 2500, 0))  # Dateianfang: nichts weglassen
         with mock.patch.object(marks, 'can_drop', lambda: False):  # altes ffmpeg
             self.assertNotIn('-bsf:v', marks.part_cmd('/a/b.ts', 780, 2500, 505))
-        self.assertEqual(cmd[cmd.index('-ss') + 1:cmd.index('-ss') + 2], ['780.000'])
+        self.assertEqual(cmd[cmd.index('-ss') + 1], '781.000')  # die Zeiten beginnen 1 s vor dem Dateianfang
+        # gelesen wird höchstens bis kurz hinter dem Ende (sonst wartet ffmpeg auf seltene Untertitel)
+        src = marks.part_cmd("/a/Terminator's.ts", 780, 2500, 0)
+        text = base64.b64decode(src[src.index('-i') + 1].split(',', 1)[1]).decode()
+        self.assertIn("file 'file:/a/Terminator'\\''s.ts'", text)
+        self.assertIn('inpoint 4999.500000\noutpoint 7505.500000', text)
         self.assertEqual(cmd[cmd.index('-t') + 1], '1720.000')
         self.assertEqual(cmd[cmd.index('-output_ts_offset') + 1], '505.000')
 
