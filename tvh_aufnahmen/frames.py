@@ -194,6 +194,12 @@ class Frames:
             self.jobs = []
             self.cv.notify_all()
 
+    def drop(self):
+        """Vorausberechnung verwerfen – jetzt werden andere Bilder gebraucht (Bilderreihe)."""
+        with self.cv:
+            self.gen += 1
+            self.req, self.jobs = None, []
+
     def busy(self):
         """Nicht vorausberechnen, während geschnitten oder aufgenommen wird (Plattenlast)."""
         cutter = getattr(self.app, 'cutter', None)

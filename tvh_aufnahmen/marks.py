@@ -186,6 +186,39 @@ def first_key(keys, t):
     return at[0] if at else t
 
 
+def strip_times(keys, t, step, n):
+    """Stellen für die Bilderreihe: das I-Bild an t und je n links und rechts im Abstand step Sekunden (0 = I-Bild für
+    I-Bild), jede auf dem nächstgelegenen I-Bild und keine doppelt. Vor dem Anfang und nach dem Ende: None."""
+    near = lambda x: min(range(len(keys)), key=lambda i: abs(keys[i] - x))  # noqa: E731
+    mid = near(t)
+    out = {0: mid}
+    for d in (-1, 1):
+        last = mid
+        for i in range(1, n + 1):
+            x = keys[mid] + d * i * step
+            k = last + d if not step or not keys[0] - step / 2 <= x <= keys[-1] + step / 2 else near(x)
+            k = min(k, last - 1) if d < 0 else max(k, last + 1)
+            if not 0 <= k < len(keys) or step and not keys[0] - step / 2 <= x <= keys[-1] + step / 2:
+                break
+            out[d * i] = last = k
+    return [keys[out[i]] if i in out else None for i in range(-n, n + 1)]
+
+
+def strip(fn, t, step, n):
+    """Bilderreihe im Schnittmarken-Dialog. near: ohne I-Bild-Verzeichnis nur ungefähre Stellen (das Bild ist das
+    I-Bild davor) – bei kleinen Abständen wird dafür ein kurzes Stück der Datei gelesen."""
+    n = max(1, min(n, 10))
+    keyindex.build_async(fn, True)
+    keys = keyindex.INDEX.load(fn) if keyindex.INDEX else None
+    if not keys and step <= 5:
+        keys = keyframes(fn, t, file_base(fn), int(n * (step or 2)) + 4)
+    if keys:
+        return {'times': strip_times(keys, t, step, n), 'near': False}
+    end = probe(fn)[0]
+    times = [round(t + i * step, 2) for i in range(-n, n + 1)]
+    return {'times': [x if 0 <= x < end - 1 else None for x in times], 'near': True}
+
+
 def keyframes_around(fn, t):
     """Schlüsselbild an/vor t, das nächste danach (für die Sprungknöpfe) und „cut“: das I-Bild, an dem bei einer
     Marke hier geschnitten wird (links im Dialog das Bild davor, rechts dieses)."""

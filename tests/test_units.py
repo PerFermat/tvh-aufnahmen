@@ -2347,6 +2347,22 @@ class FolgeImTitel(unittest.TestCase):
         self.assertEqual((s.queue, s.urgent), ({}, []))  # aber nicht eigens suchen
 
 
+class Bilderreihe(unittest.TestCase):
+    def test_stellen(self):
+        k = [round(i * 0.64, 2) for i in range(1000)]  # 0 … 639,36
+        r = marks.strip_times(k, 100, 5, 4)
+        self.assertEqual(r[4], 99.84)
+        self.assertTrue(all(x in k for x in r))
+        self.assertTrue(all(abs(b - a - 5) < 0.7 for a, b in zip(r, r[1:])))
+        self.assertEqual(marks.strip_times(k, 100, 0, 1), [99.2, 99.84, 100.48])  # I-Bild für I-Bild
+        r = marks.strip_times(k, 20, 15, 4)  # am Anfang: links fehlt etwas, die Mitte bleibt die Mitte
+        self.assertEqual((r[:2], r[4]), ([None, None], 19.84))
+        self.assertEqual(marks.strip_times(k, 639, 60, 2)[3:], [None, None])
+        wide = [0.0, 10.0, 20.0, 30.0]  # seltene I-Bilder, kleiner Abstand: keines doppelt
+        self.assertEqual(marks.strip_times(wide, 10, 1, 2), [None, 0.0, 10.0, 20.0, 30.0])
+        self.assertEqual(marks.strip_times([5.0], 5, 0, 1), [None, 5.0, None])
+
+
 class StandbilderVoraus(unittest.TestCase):
     """Schnittmarken-Dialog: I-Bild-Verzeichnis und Vorausberechnung der Bilder für die Knöpfe."""
     KEYS = [round(i * 0.64, 2) for i in range(2000)]  # I-Bilder alle 0,64 s

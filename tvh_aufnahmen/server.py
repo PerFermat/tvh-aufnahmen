@@ -18,7 +18,7 @@ from .epg import check_uuid, epg_channel, epg_day, epg_marks, epg_search, event_
 from .files import file_exists
 from .i18n import _
 from .live import channel_icon, channel_playlist, live_channels, qualities
-from .marks import download_names, keyframes_around, marks_info, rec_file, step_keyframe, suggest
+from .marks import download_names, keyframes_around, marks_info, rec_file, step_keyframe, strip, suggest
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
@@ -130,6 +130,8 @@ def make_handler(app):
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1',
                                                     q.get('near') == '1'),
         '/api/previews': lambda h, q: h.previews(q['uuid'], int(q.get('from') or 0)),
+        '/api/rec-strip': lambda h, q: h.rec_strip(q['uuid'], float(q.get('t') or 0), float(q.get('step') or 0),
+                                                    int(q.get('n') or 4)),
         '/api/rec-keyframes': lambda h, q: h.rec_keyframes(q['uuid'], float(q.get('t') or 0), q.get('last')),
         '/api/rec-keyframe': lambda h, q: {'t': step_keyframe(rec_file(app, q['uuid'])['filename'],
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
@@ -426,6 +428,11 @@ def make_handler(app):
             """Vorschaubilder der Zeitleiste ab Byte start; der Kopf X-State sagt, ob noch welche kommen (previews.py)."""
             state, data = app.previews.read(uuid, rec_file(app, uuid)['filename'], max(0, start))
             self.send(200, data, 'application/octet-stream', {'X-State': state, 'Cache-Control': 'no-store'})
+
+        def rec_strip(self, uuid, t, step, n):
+            """Stellen der Bilderreihe; die Bilder dazu holt der Browser einzeln (rec-frame)."""
+            app.frames.drop()
+            return strip(rec_file(app, uuid)['filename'], t, max(0.0, step), n)
 
         def rec_keyframes(self, uuid, t, last):
             """I-Bilder um die Position; danach die Bilder für die Knöpfe vorausberechnen (neu priorisiert)."""

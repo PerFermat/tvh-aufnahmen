@@ -22,6 +22,8 @@ function markTag(r){const st=cutState(r.uuid),d=CUT.done[r.uuid];
 // Standbild an der gewählten Stelle (vom Server), Schieber und Sprünge; Marken an der aktuellen Stelle setzen
 let MK=null;
 // Sprünge von links nach rechts immer feiner (4 min … 1 s, dann Schlüsselbild): je Spalte vor (+) und zurück (−)
+const MKSTEPS=[240,120,60,30,15,5,1,'k'];
+function mkJump(s,d){MK.step=s;mkGo(MK.t+d*s)}
 const mkStep=s=>s>=60?s/60+' min':s+' s';
 // Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
 // Marken schneiden oder eine andere Datei hochladen). Alles auf einmal gezeichnet und nur umgeblendet – ungespeicherte
@@ -41,11 +43,11 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
   <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><img class="mkpip" id="mkpipB" alt="" hidden onclick="mkPip(event,this)"><figcaption id="mkcapB"></figcaption></figure></div>
   <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
-  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="ppvEnd();mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
- <div class="mkjump">${[240,120,60,30,15,5,1,'k'].map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
+  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="ppvEnd();if(!FILMTAP)mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
+ <div class="mkjump">${MKSTEPS.map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
-  'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkGo(MK.t+${s})">+${mkStep(s)}</button><button class="b sec sm"
-  onclick="mkGo(MK.t-${s})">−${mkStep(s)}</button></div>`).join('')}</div>
+  'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkJump(${s},1)">+${mkStep(s)}</button><button class="b sec sm"
+  onclick="mkJump(${s},-1)">−${mkStep(s)}</button></div>`).join('')}</div>
  <div class="bar mkset">${[['start','⏵ '+L('mk.start'),'b','A'],['adA',L('mk.ad_start'),'b warn','B'],['adB',L('mk.ad_end'),'b warn','A'],
   ['end','⏹ '+L('mk.end'),'b','B']].map(([w,label,cls,side])=>`<button class="${cls}" onclick="mkSet('${w}')"
   onmouseenter="mkX('${side}')" onmouseleave="mkX('')" onfocus="mkX('${side}')" onblur="mkX('')">${label}</button>`).join('')}<button class="b sec" id="mkundo" style="margin-left:auto"
@@ -60,7 +62,7 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
    `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>${mkAdNote(uuid)}`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
- ppvInit($('#mkseek'),uuid,MK.dur);mkGo(MK.t,'exact');mkList();recTab(tab||'marks');
+ ppvInit($('#mkseek'),uuid,MK.dur);filmInit($('#mkseek'));mkGo(MK.t,'exact');mkList();recTab(tab||'marks');
  if(!d.marks&&(tab||'marks')=='marks'&&$('#mksug'))mkSuggest()}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
@@ -144,9 +146,49 @@ async function mkSnap(dir,from){const t=MK.t,u=MK.uuid,n=++MKSNAP;let k;
  $('#mkseek').value=MK.t;mkFrame()}
 // Zum vorherigen/nächsten Schlüsselbild (I-Bild) – die kleinste sinnvolle Schrittweite: Der Download schneidet
 // ohne Neukodieren genau dort
-async function mkKey(dir){MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
+async function mkKey(dir){MK.step='k';MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(true);let r;try{r=await api(`/api/rec-keyframe?uuid=${MK.uuid}&t=${MK.t}&dir=${dir}`)}catch(e){return msg(e.message)}
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
+// ---------- Bilderreihe ----------
+// Druck auf den Knopf des Schiebers (ohne zu ziehen): eigenes Fenster mit Bildern links und rechts der Stelle, im
+// Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten. Die Tasten darunter ändern den Abstand, ein Klick
+// auf ein Bild macht es zur Mitte, „Übernehmen“ setzt den Schieber dorthin.
+let FILM=null,FILMTAP=null;
+const mkFiner=s=>s==null?30:MKSTEPS[Math.min(MKSTEPS.indexOf(s)+1,MKSTEPS.length-1)];
+function filmInit(s){let x0=0;
+ s.addEventListener('pointerdown',e=>{const b=s.getBoundingClientRect(),x=b.left+8+(b.width-16)*s.value/(s.max||1);
+  x0=e.clientX;FILMTAP=!e.button&&Math.abs(x-x0)<=(e.pointerType=='mouse'?10:18)?{t:MK.t}:null});
+ s.addEventListener('pointermove',e=>{if(FILMTAP&&e.buttons&&Math.abs(e.clientX-x0)>4)FILMTAP=null});
+ s.addEventListener('pointercancel',()=>FILMTAP=null);
+ s.addEventListener('click',()=>{const f=FILMTAP;FILMTAP=null;if(!f||!MK)return;
+  ppvEnd();if(!MKPLAY)MK.t=f.t;s.value=MK.t;$('#mktime').textContent=hms(MK.t);filmOpen()});
+ s.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();filmOpen()}})}
+function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
+ FILM={d,t:MK.t,step:mkFiner(MK.step),n:innerWidth<700?2:4,run:0};
+ d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2><div class="filmrow" style="--n:${2*FILM.n+1}"></div>
+ <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
+ <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
+ document.body.append(d);d.addEventListener('close',()=>{d.remove();if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow()}
+// Zeiten im Fenster: ab dem gesetzten Beginn gerechnet (davor mit Minus), ohne Beginn ab Dateianfang
+function filmTime(t,fine){const x=t-(MK.start||0),a=Math.abs(x);return (x<=-.005?'−':'')+(fine?mkClock(Math.round(a*100)/100):hms(a))}
+function filmHead(){$('#filmt').textContent=filmTime(FILM.t,true)+(MK.start?` ${L('film.from_start')} · ${L('film.in_file',{t:mkClock(FILM.t)})}`:'')}
+function filmStep(s){MK.step=FILM.step=s;filmShow()}
+async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelector('.filmrow');
+ F.d.querySelectorAll('.filmsteps button').forEach(b=>b.classList.toggle('sec',b.dataset.s!=F.step));filmHead();
+ let r;try{r=await api(`/api/rec-strip?uuid=${u}&t=${F.t}&step=${F.step=='k'?0:F.step}&n=${F.n}`)}catch(e){return msg(e.message)}
+ if(FILM!==F||F.run!==run)return;
+ F.t=r.times[F.n]??F.t;F.near=r.near;filmHead();
+ // bis das scharfe Bild da ist, das kleine gespeicherte (nur eine ungefähre Stelle, deshalb blass)
+ row.innerHTML=r.times.map((t,i)=>{if(t==null)return '<figure></figure>';const m=PPV&&ppvSmall(PPV,t);
+  return `<figure${i==F.n?' class="on"':''} onclick="filmPick(${t})"><img alt="" class="wait"${m?` src="${m.url}"`:''}><figcaption>${
+   filmTime(t,F.step=='k'||F.step==1)}</figcaption></figure>`}).join('');
+ // von der Mitte nach außen, höchstens drei zugleich
+ const todo=r.times.map((t,i)=>[Math.abs(i-F.n),t,row.children[i].firstChild]).filter(x=>x[1]!=null).sort((a,b)=>a[0]-b[0]);
+ const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const [,t,img]=todo.shift(),im=new Image();
+  im.src=`/api/rec-frame?uuid=${u}&t=${t}${r.near?'&near=1':''}`;try{await im.decode();img.src=im.src}catch(e){}img.classList.remove('wait')}};
+ next();next();next()}
+function filmPick(t){FILM.t=t;filmShow()}
+function filmTake(){const F=FILM;F.d.close();if(MK)mkGo(F.t,F.near?undefined:'exact')}
 function mkPip(e,p){e.stopPropagation();if(p.dataset.t)mkGo(+p.dataset.t,'exact')}
 // Zwei Bilder: geschnitten wird genau am I-Bild der Position – rechts dieses I-Bild (erstes Bild nach dem Schnitt),
 // links das Bild direkt davor (letztes Bild vor dem Schnitt)
@@ -229,9 +271,9 @@ async function mkRepFix(i){const r=MK.repeats[i],u=MK.uuid;let n=[r.start??[].co
 // Rückgängig: mkList läuft nach jeder Änderung – weichen die Marken vom letzten Stand ab, kommt dieser auf den Stapel.
 // Zurückgeholt werden nur Marken und Auswahl, die Stelle im Film bleibt.
 function mkRemember(){if(MK.hold)return;const s=JSON.stringify([MK.start,MK.end,MK.ads,MK.open]);
- if(MK.last&&MK.last[0]!==s)MK.undo.push(MK.last);
- MK.last=[s,MK.sel];if($('#mkundo'))$('#mkundo').disabled=!MK.undo.length}
-function mkUndo(){const u=MK.undo.pop();if(!u)return;[MK.start,MK.end,MK.ads,MK.open]=JSON.parse(u[0]);MK.sel=u[1];MK.last=u;mkList()}
+ if(MK.was&&MK.was[0]!==s)MK.undo.push(MK.was);
+ MK.was=[s,MK.sel];if($('#mkundo'))$('#mkundo').disabled=!MK.undo.length}
+function mkUndo(){const u=MK.undo.pop();if(!u)return;[MK.start,MK.end,MK.ads,MK.open]=JSON.parse(u[0]);MK.sel=u[1];MK.was=u;mkList()}
 // Liste der Marken und die Zeitleiste: was übersprungen wird, rot
 function mkList(){mkRemember();const rows=[];
  if(MK.start!=null)rows.push([MK.start,'⏵ '+L('mk.start'),'start']);
