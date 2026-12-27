@@ -44,9 +44,10 @@ async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/mar
  <div class="mkimgw" onclick="mkPlay()" title="${L('mk.play_click')}"><div class="mkpair">
   <figure><img id="mkimgA" alt=""><b class="mkx">✕</b><img class="mkpip" id="mkpipA" alt="" hidden onclick="mkPip(event,this)"><figcaption id="mkcapA"></figcaption></figure><i class="mkcut" title="${L('mk.cut_here')}"></i>
   <figure><img id="mkimgB" alt=""><b class="mkx">✕</b><img class="mkpip" id="mkpipB" alt="" hidden onclick="mkPip(event,this)"><figcaption id="mkcapB"></figcaption></figure></div>
-  <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b></div>
+  <span id="mkload" class="muted small"></span><b class="mkplayico">▶</b>
+  <button class="mkfilm" onclick="event.stopPropagation();filmOpen()" title="${L('film.open')}" aria-label="${L('film.open')}">▦</button></div>
  <div class="pbar"><b id="mktime">0:00</b><span class="pseekw" id="mkbar"><input type="range" id="mkseek" min="0" max="${
-  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="ppvEnd();if(!FILMTAP)mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
+  Math.floor(MK.dur)}" step="1" value="${Math.floor(MK.t)}" oninput="mkGo(+this.value,'slide')" onchange="ppvEnd();mkGo(+this.value)"></span><span>${hms(MK.dur)}</span></div>
  <div class="mkjump">${MKSTEPS.map(s=>s=='k'?`<div><button class="b sec sm" onclick="mkKey(1)" title="${L(
   'mk.key_tip')}">+ ${L('mk.key')}</button><button class="b sec sm" onclick="mkKey(-1)" title="${L('mk.key_tip')}">− ${L(
   'mk.key')}</button></div>`:`<div><button class="b sec sm" onclick="mkJump(${s},1)">+${mkStep(s)}</button><button class="b sec sm"
@@ -65,7 +66,7 @@ ${MK.detected.length||MK.pad.start!=null||MK.pad.end!=null?
   ${typeof ADS=='object'&&ADS&&ADS.available?(ADS.running==uuid||ADS.wanted.includes(uuid)?`<span class="muted">⏳ ${L('ads.running')}</span>`:
    `<button class="b sec" onclick="adScan('${uuid}')">${adOf(uuid)?L('ads.rescan'):L('ads.scan')}</button>${mkAdNote(uuid)}`):''}
   <button class="b bad" onclick="mkClear()">${L('mk.clear')}</button></div></div>`);
- ppvInit($('#mkseek'),uuid,MK.dur);filmInit($('#mkseek'));mkGo(MK.t,'exact');mkList();recTab(tab||'marks');
+ ppvInit($('#mkseek'),uuid,MK.dur);mkGo(MK.t,'exact');mkList();recTab(tab||'marks');
  if(!d.marks&&(tab||'marks')=='marks'&&$('#mksug'))mkSuggest()}
 // Ergebnis der Werbesuche, wenn es nichts zum Übernehmen gibt – sonst wüsste man nicht, ob sie gelaufen ist
 function mkAdNote(u){const a=adOf(u);if(!a||MK.detected.length||a.cut)return '';
@@ -153,19 +154,13 @@ async function mkKey(dir){MK.step='k';MK.last=dir>0?'k+':'k-';if(MKPLAY)mkStop(t
  if(Math.abs(r.t-MK.t)<.01)return msg(L('mk.key_none'));MK.t=r.t;$('#mktime').textContent=hms(MK.t);
  $('#mkseek').value=MK.t;mkFrame()}
 // ---------- Bilderbogen ----------
-// Druck auf den Knopf des Schiebers (ohne zu ziehen): eigenes Fenster mit mehreren Zeilen Bildern, zeilenweise zu
+// Knopf ▦ auf dem Bild oder Taste B: eigenes Fenster mit mehreren Zeilen Bildern, zeilenweise zu
 // lesen, die Stelle genau in der Mitte, im Abstand der nächstkleineren Sprungtaste nach der zuletzt benutzten (nach Ziehen oder Klick auf eine Zeit: 30 s). Die Tasten darunter ändern den Abstand, ein Klick
 // auf ein Bild macht es zur Mitte und den Abstand eine Stufe kleiner, „Übernehmen“ setzt den Schieber dorthin.
-let FILM=null,FILMTAP=null;
+let FILM=null;
 const mkFiner=s=>s==null?30:MKSTEPS[Math.min(MKSTEPS.indexOf(s)+1,MKSTEPS.length-1)];
-function filmInit(s){let x0=0;
- s.addEventListener('pointerdown',e=>{const b=s.getBoundingClientRect(),x=b.left+8+(b.width-16)*s.value/(s.max||1);
-  x0=e.clientX;FILMTAP=!e.button&&Math.abs(x-x0)<=(e.pointerType=='mouse'?10:18)?{t:MK.t,step:MK.step}:null});
- s.addEventListener('pointermove',e=>{if(FILMTAP&&e.buttons&&Math.abs(e.clientX-x0)>4)FILMTAP=null});
- s.addEventListener('pointercancel',()=>FILMTAP=null);
- s.addEventListener('click',()=>{const f=FILMTAP;FILMTAP=null;if(!f||!MK)return;
-  ppvEnd();MK.step=f.step;if(!MKPLAY)MK.t=f.t;s.value=MK.t;$('#mktime').textContent=hms(MK.t);filmOpen()});
- s.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();filmOpen()}})}
+document.addEventListener('keydown',e=>{if((e.key!='b'&&e.key!='B')||e.ctrlKey||e.metaKey||e.altKey||e.repeat||FILM||!MK||!$('#dlg').open)return;
+ const w=$('#rt-marks');if(!w||w.hidden||e.target.matches('textarea,select,input:not([type=range])'))return;e.preventDefault();filmOpen()});
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
  // Spalten und Zeilen ungerade, damit die Stelle in der Mitte liegt; so viele Zeilen, wie in der Höhe Platz haben
  const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h),rows=c==3||z>=5?5:3;
