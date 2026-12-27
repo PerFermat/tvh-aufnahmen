@@ -22,9 +22,9 @@ THREADS = 2
 SCALE = 'yadif,scale=640:trunc(320/dar)*2,setsar=1'  # im Seitenverhältnis der Anzeige (SD hat keine quadratischen Pixel)
 
 
-# Bilderbogen (▦): kleine Bilder, mehrere je ffmpeg-Aufruf – allein dessen Start kostet auf dem Raspberry 0,15 s
+# Bilderbogen (▦): kleine Bilder, einzeln und von der Mitte nach außen – mehrere je Aufruf wären kaum schneller,
+# man sähe aber lange gar nichts
 SHEET_SCALE = 'yadif,scale=400:trunc(200/dar)*2:flags=fast_bilinear,setsar=1'
-SHEET_ROW = 7            # so viele Bilder je Aufruf vorausberechnen (eine Zeile)
 SHEET_SIDE = 17          # Bilder links und rechts der Mitte (5 Zeilen)
 
 
@@ -138,28 +138,16 @@ def render(fn, t, before, keys=None, nice=0, near=False):
             return f.read()
 
 
-def render_sheet(fn, times, nice=0):
-    """Mehrere I-Bilder klein in einem Aufruf; je Zeit ein JPEG oder None."""
-    with tempfile.TemporaryDirectory() as d:
-        cmd = (['nice', '-n', str(nice)] if nice else []) + ['ffmpeg', '-v', 'error', '-y', '-nostdin']
-        for t in times:
-            cmd += ['-threads', '1', '-probesize', '1500000', '-analyzeduration', '0', '-skip_frame', 'nokey',
-                    '-ss', '%.3f' % max(0.0, t), '-i', fn]
-        for i in range(len(times)):
-            cmd += ['-map', '%d:v:0' % i, '-frames:v', '1', '-vf', SHEET_SCALE, '-q:v', '4', '-update', '1',
-                    os.path.join(d, '%d.jpg' % i)]
-        try:
-            subprocess.run(cmd, capture_output=True, timeout=60)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        out = []
-        for i in range(len(times)):
-            try:
-                with open(os.path.join(d, '%d.jpg' % i), 'rb') as f:
-                    out.append(f.read() or None)
-            except OSError:
-                out.append(None)
-        return out
+def render_small(fn, t, nice=0):
+    """Ein I-Bild klein für den Bilderbogen als JPEG (oder None)."""
+    cmd = (['nice', '-n', str(nice)] if nice else []) + [
+        'ffmpeg', '-v', 'error', '-nostdin', '-threads', '1', '-probesize', '1500000', '-analyzeduration', '0',
+        '-skip_frame', 'nokey', '-ss', '%.3f' % max(0.0, t), '-i', fn, '-map', '0:v:0', '-frames:v', '1',
+        '-vf', SHEET_SCALE, '-q:v', '4', '-f', 'image2pipe', '-c:v', 'mjpeg', '-']
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=30).stdout or None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 class Frames:
@@ -168,7 +156,7 @@ class Frames:
         self.lock = threading.Lock()
         self.cv = threading.Condition(self.lock)
         self.cache = collections.OrderedDict()  # (Datei, Stempel, t, before) → JPEG
-        self.jobs = []        # [(Datei, t, before)] – Vorausberechnung, vorne zuerst; t als Tupel: Zeile des Bilderbogens
+        self.jobs = []        # [(Datei, t, before)] – Vorausberechnung, vorne zuerst; before None: klein für den Bilderbogen
         self.doing = set()    # Bilder des Bogens, die gerade entstehen
         self.req = None       # neueste Anzeige (Datei, t, letzte Eingabe) – wird zur Warteschlange
         self.gen = 0          # steigt mit jeder Anzeige: ältere Pläne verfallen
@@ -222,26 +210,30 @@ class Frames:
                 self.put(k, data)
         return data
 
-    def sheet(self, fn, times, nice=0):
-        """Kleine Bilder für den Bilderbogen (je Zeit JPEG oder None). Was gerade schon entsteht, wird abgewartet."""
-        ks = [self.key(fn, t, False)[:3] + ('klein',) for t in times]
+    def small(self, fn, t, nice=0):
+        """Kleines Bild für den Bilderbogen. Was gerade schon entsteht, wird abgewartet."""
+        full = self.key(fn, t, False)
+        k = full[:3] + ('klein',)
+        data = self.cached(k) or self.cached(full)  # das große aus dem Dialog geht auch (die Mitte ist so sofort da)
+        if data:
+            return data
         with self.cv:
-            mine = [(k, t) for k, t in zip(ks, times) if k not in self.cache and k not in self.doing]
-            self.doing.update(k for k, _t in mine)
-        try:
+            mine = k not in self.doing
             if mine:
-                imgs = render_sheet(fn, [t for _k, t in mine], nice)
-                for (k, t), data in zip(mine, imgs):
-                    data = data or self.get(fn, t)  # einzeln noch einmal
-                    if data:
-                        self.put(k, data)
+                self.doing.add(k)
+            else:
+                self.cv.wait_for(lambda: k not in self.doing, timeout=30)
+        if not mine:
+            return self.cached(k)
+        try:
+            data = render_small(fn, t, nice) or self.get(fn, t)
+            if data:
+                self.put(k, data)
+            return data
         finally:
             with self.cv:
-                self.doing.difference_update(k for k, _t in mine)
+                self.doing.discard(k)
                 self.cv.notify_all()
-        with self.cv:
-            self.cv.wait_for(lambda: not self.doing.intersection(ks), timeout=30)
-        return [self.cached(k) for k in ks]
 
     def plan(self, fn, t, last):
         """Neue Anzeige im Dialog: Vorausberechnung neu priorisieren (die alte Warteschlange verfällt)."""
@@ -276,7 +268,7 @@ class Frames:
             return []
         jobs, seen = [], set()
         for n, k in enumerate(targets(keys, t, last)):
-            if n == 2:  # nach den Zielen der letzten Taste: der Bilderbogen, Zeile für Zeile von der Mitte aus
+            if n == 2:  # nach den Zielen der letzten Taste: der Bilderbogen von der Mitte nach außen
                 jobs += self.sheet_jobs(fn, keys, t, last)
             for x, before in images_for(keys, k):
                 key = self.key(fn, x, before)
@@ -289,9 +281,8 @@ class Frames:
         from .marks import strip_times
         step = finer(parse_last(last)[0])
         ts = strip_times(keys, t, 0 if step == 'k' else step, SHEET_SIDE)
-        rows = [[x for x in ts[i:i + SHEET_ROW] if x is not None] for i in range(0, len(ts), SHEET_ROW)]
-        mid = len(rows) // 2
-        return [(fn, tuple(r), False) for r in sorted(rows, key=lambda r: abs(rows.index(r) - mid)) if r]
+        order = sorted(range(len(ts)), key=lambda i: abs(i - SHEET_SIDE))
+        return [(fn, ts[i], None) for i in order if ts[i] is not None]
 
     def worker(self):
         while True:
@@ -308,8 +299,8 @@ class Frames:
                         self.cv.notify_all()
                 continue
             fn, t, before = job
-            if isinstance(t, tuple):
-                self.sheet(fn, t, nice=10)
+            if before is None:
+                self.small(fn, t, nice=10)
                 continue
             k = self.key(fn, t, before)
             if self.cached(k) is not None:

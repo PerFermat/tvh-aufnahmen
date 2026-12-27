@@ -2421,20 +2421,21 @@ class StandbilderVoraus(unittest.TestCase):
         self.assertEqual([frames.finer(x) for x in (None, 240, 15, 1, 'k')], [30, 120, 5, 'k', 'k'])
         calls = []
 
-        def sheet(fn, times, nice=0):
-            calls.append(list(times))
-            return [None if t == 64.0 else b'b%.2f' % t for t in times]
+        def small(fn, t, nice=0):
+            calls.append(t)
+            return None if t == 64.0 else b'b%.2f' % t
         f = frames.Frames(None, start=False)
-        with mock.patch.object(frames, 'render_sheet', sheet), \
-                mock.patch.object(frames, 'render', lambda *a, **k: b'einzeln'), \
+        with mock.patch.object(frames, 'render_small', small), \
+                mock.patch.object(frames, 'render', lambda *a, **k: b'gross'), \
                 mock.patch.object(keyindex, 'INDEX', None):
-            self.assertEqual(f.sheet('/x', [6.4, 64.0]), [b'b6.40', b'einzeln'])  # fehlt eins: einzeln geholt
-            f.sheet('/x', [6.4, 12.8])
-            self.assertEqual(calls, [[6.4, 64.0], [12.8]])  # Vorhandenes nicht noch einmal
-            self.assertFalse(f.doing)
-        jobs = f.sheet_jobs('/x', self.KEYS, 64.0, '1')  # Vorausberechnung: mittlere Zeile zuerst
-        self.assertIn(64.0, jobs[0][1])
-        self.assertEqual(jobs[0][1], tuple(marks.strip_times(self.KEYS, 64.0, 0, 3)))
+            self.assertEqual((f.small('/x', 6.4), f.small('/x', 6.4)), (b'b6.40', b'b6.40'))
+            self.assertEqual(f.small('/x', 64.0), b'gross')  # klappt es nicht: wie im Dialog
+            f.get('/x', 12.8)
+            self.assertEqual(f.small('/x', 12.8), b'gross')  # schon im Dialog gezeigt: sofort da
+            self.assertEqual((calls, f.doing), ([6.4, 64.0], set()))  # nichts doppelt
+        jobs = f.sheet_jobs('/x', self.KEYS, 64.0, '1')  # Vorausberechnung: Mitte zuerst, dann nach außen
+        self.assertEqual([j[1] for j in jobs[:3]], [64.0, 63.36, 64.64])
+        self.assertTrue(all(j[2] is None for j in jobs))
 
     def test_ziele_wie_im_browser(self):
         k = self.KEYS

@@ -174,11 +174,11 @@ function mkEdgeAt(e=MK.edge){if(e=='start'||e=='end')return MK.sel==null?MK[e]:n
 function filmGrid(){const c=innerWidth<700?3:7,h=(Math.min(innerWidth-70,1460)/c)*9/16+6,z=Math.floor((innerHeight-250)/h);return [c,c==3||z>=5?5:3]}
 function filmOpen(){if(MKPLAY)mkStop(true);const d=document.createElement('dialog');d.className='film';
  const [c,rows]=filmGrid();
- FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map(),hist:[],urls:[],edge:mkEdgeAt()==null?null:MK.edge};
+ FILM={d,t:MK.t,step:mkFiner(MK.step),n:(c*rows-1)/2,cols:c,run:0,times:[],img:new Map(),hist:[],edge:mkEdgeAt()==null?null:MK.edge};
  d.innerHTML=`<h2>${L('film.title')} <span id="filmt" class="muted"></span></h2>${FILM.edge?`<p class="filmedge">${L('film.edge_'+FILM.edge)}</p>`:''}${filmRowBtn(-1)}<div class="filmrow" style="--n:${c}"></div>${filmRowBtn(1)}
  <div class="bar filmsteps">${MKSTEPS.map(s=>`<button class="b sec sm" data-s="${s}" onclick="filmStep(${s=='k'?"'k'":s})">${s=='k'?L('mk.key'):mkStep(s)}</button>`).join('')}</div>
  <div class="bar"><button class="b" onclick="filmTake()">${L('film.take')}</button><button class="b sec" id="filmback" onclick="filmBack()" title="${L('film.back_tip')}" disabled>↶ ${L('film.back')}</button><button class="b sec" onclick="FILM.d.close()">${L('chn.cancel')}</button></div>`;
- const F=FILM;document.body.append(d);d.addEventListener('close',()=>{d.remove();F.urls.forEach(x=>URL.revokeObjectURL(x));if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow();
+ const F=FILM;document.body.append(d);d.addEventListener('close',()=>{d.remove();if(FILM&&FILM.d===d)FILM=null});d.showModal();filmShow();
  d.addEventListener('keydown',e=>{if(e.key=='Backspace'){e.preventDefault();filmBack()}})}
 // Zurück: jeder Klick, Abstand und jede Verschiebung lässt sich schrittweise zurücknehmen
 function filmGo(t,step){FILM.hist.push([FILM.t,FILM.step]);FILM.t=t;FILM.step=step;filmShow()}
@@ -200,28 +200,32 @@ async function filmShow(){const F=FILM,run=++F.run,u=MK.uuid,row=F.d.querySelect
  F.d.querySelectorAll('.filmsteps button').forEach(b=>b.classList.toggle('sec',b.dataset.s!=F.step));$('#filmback').disabled=!F.hist.length;filmHead();
  let r;try{r=await api(`/api/rec-strip?uuid=${u}&t=${F.t}&step=${F.step=='k'?0:F.step}&n=${F.n}`)}catch(e){return msg(e.message)}
  if(FILM!==F||F.run!==run)return;
+ // Schon geladene Bilder wiederverwenden: liegt eins (fast) an der Stelle, nimmt der Bogen genau dieses I-Bild
+ if(F.step!='k'){const have=[...F.img.keys()],tol=F.step*.2;let last=-1;
+  r.times=r.times.map((t,i)=>{if(t==null)return t;const h=have.reduce((a,x)=>Math.abs(x-t)<Math.abs(a-t)?x:a,Infinity);
+   const n=i!=F.n&&Math.abs(h-t)<=tol&&h>last?h:t;last=n;return n})}
  F.t=r.times[F.n]??F.t;F.near=r.near;F.times=r.times;F.d.querySelectorAll('.filmup').forEach(b=>b.disabled=filmTo(+b.dataset.d)==null);filmHead();
- // bis das scharfe Bild da ist, das kleine gespeicherte (nur eine ungefähre Stelle, deshalb blass)
  // Angeklickt wird immer ein Bild des Films: das letzte vor bzw. das erste nach der Werbung. Geschnitten wird genau an
  // diesem I-Bild – das letzte Filmbild fällt mit weg, dafür kann bis zum nächsten I-Bild keine Werbung stehen bleiben.
  // Rot ist deshalb erst das Bild daneben
  const cut=filmCut()||[],gone=t=>cut.some(([a,b])=>(t>a+.02||!a)&&t<b-.02);
- row.innerHTML=r.times.map((t,i)=>{if(t==null)return '<figure></figure>';const m=PPV&&ppvSmall(PPV,t);
-  return `<figure class="${i==F.n?'on':''}${gone(t)?' gone':''}" onclick="filmPick(${t})"><img alt="" class="wait"${m?` src="${m.url}"`:''}><figcaption>${
+ // Bis das richtige Bild da ist, verschwommen das nächstliegende: ein schon geladenes oder das gespeicherte Vorschaubild
+ const blur=t=>{const m=PPV&&ppvSmall(PPV,t);let b=null,d=m?PPV.step/2:Infinity;F.img.forEach((im,x)=>{if(Math.abs(x-t)<d){d=Math.abs(x-t);b=im.src}});return b||(m?m.url:'')};
+ const html=r.times.map((t,i)=>{if(t==null)return '<figure></figure>';const src=F.img.has(t)?'':blur(t);
+  return `<figure class="${i==F.n?'on':''}${gone(t)?' gone':''}${F.img.has(t)?'':' wait'}" data-t="${t}" onclick="filmPick(${t})"><img alt=""${src?` src="${src}"`:''}><figcaption>${
    filmTime(t,F.step=='k'||F.step==1)}</figcaption></figure>`}).join('');
- // Schon geladene Bilder (nach dem Verschieben) wiederverwenden
- r.times.forEach((t,i)=>{const o=t!=null&&F.img.get(t);if(o)row.children[i].firstChild.replaceWith(o)});
- // Zeilenweise holen, von der Mitte aus, drei Zeilen zugleich (ein Aufruf je Zeile ist viel schneller als je Bild)
- const rows=[];r.times.forEach((t,i)=>{if(t!=null&&!F.img.has(t))(rows[Math.floor(i/F.cols)]??=[]).push([t,row.children[i].firstChild])});
- const mid=(r.times.length/F.cols-1)/2,todo=rows.map((x,i)=>[Math.abs(i-mid),x]).filter(x=>x).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
- const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const g=todo.shift();let d;
-  try{const q=await fetch(`/api/rec-sheet?uuid=${u}&t=${g.map(x=>x[0])}`);if(!q.ok)throw 0;d=await q.arrayBuffer()}catch(e){g.forEach(x=>x[1].classList.remove('wait'));continue}
-  const v=new DataView(d);let o=0;for(const [t,img] of g){const n=v.getUint32(o);o+=4;if(n){const url=URL.createObjectURL(new Blob([new Uint8Array(d,o,n)],{type:'image/jpeg'}));
-   F.urls.push(url);img.src=url;F.img.set(t,img)}o+=n;img.classList.remove('wait')}}};
- next();next();next()}
+ row.innerHTML=html;const put=t=>{const f=F.d.querySelector(`.filmrow figure[data-t="${t}"]`);if(f){f.firstChild.replaceWith(F.img.get(t));f.classList.remove('wait')}};
+ r.times.forEach(t=>{if(t!=null&&F.img.has(t))put(t)});
+ // Die Mitte zuerst, dann nach außen. Klickt man vorher weiter, zählt sofort der neue Bogen
+ const todo=r.times.map((t,i)=>[Math.abs(i-F.n),t]).filter(x=>x[1]!=null&&!F.img.has(x[1])).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ const next=async()=>{while(todo.length&&FILM===F&&F.run===run){const t=todo.shift(),im=new Image();im.alt='';
+  im.src=`/api/rec-small?uuid=${u}&t=${t}`;try{await im.decode()}catch(e){continue}
+  if(!F.img.has(t))F.img.set(t,im);put(t)}};
+ for(let i=0;i<4;i++)next()}
 // Klick auf ein Bild: es wird die Mitte, der Abstand eine Stufe kleiner (30 s → 15 s → 5 s …).
 // Feiner als I-Bild für I-Bild geht es nicht: dort übernimmt der Klick die Stelle und schließt das Fenster
-function filmPick(t){if(FILM.step=='k'){FILM.t=t;return filmTake()}filmGo(t,mkFiner(FILM.step))}
+function filmPick(t){if(!FILM.img.has(t))return;  // noch verschwommen: es wäre nicht das richtige Bild
+ if(FILM.step=='k'){FILM.t=t;return filmTake()}filmGo(t,mkFiner(FILM.step))}
 async function filmTake(){const F=FILM,m=MK,bad=!filmCut();let t=F.t;F.d.close();if(!m)return;
  if(F.near)try{const k=await api(`/api/rec-keyframes?uuid=${m.uuid}&t=${t}`);t=k.next>t&&k.next-t<t-k.prev?k.next:k.prev}catch(e){}
  if(MK!==m)return;mkGo(t,'exact');

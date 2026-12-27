@@ -422,7 +422,8 @@ dialog.film{max-width:1500px;padding:18px}.film h2{margin:0 0 10px;font-size:18p
 .filmrow{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:2px;min-height:90px;align-items:start}
 .filmrow figure{position:relative;margin:0;min-width:0;cursor:pointer;border:3px solid transparent;border-radius:6px;overflow:hidden}
 .filmrow figure:empty{cursor:default}.filmrow figure:hover{border-color:var(--line)}.filmrow figure.on{border-color:#f59e0b}
-.filmrow img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#000}.filmrow img.wait{opacity:.45}
+.filmrow img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;background:#000}
+.filmrow figure.wait{cursor:default}.filmrow figure.wait img{filter:blur(5px);opacity:.6}
 .filmrow figcaption{position:absolute;left:0;top:0;padding:1px 5px;font-size:12.5px;color:#ffe94a;background:rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
 .mkfilm{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:2;width:42px;height:36px;border:2px solid #f59e0b;border-radius:10px;
  background:rgba(0,0,0,.72);color:#fff;font-size:20px;line-height:1;cursor:pointer}.mkfilm:hover,.mkfilm:focus-visible{background:#f59e0b;color:#000}

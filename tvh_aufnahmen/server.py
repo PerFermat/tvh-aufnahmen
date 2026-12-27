@@ -129,7 +129,7 @@ def make_handler(app):
         '/api/cut-prepare-status': lambda h, q: app.cutter.prep_status(q.get('uuid')),
         '/api/rec-frame': lambda h, q: h.rec_frame(q['uuid'], float(q.get('t') or 0), q.get('before') == '1',
                                                     q.get('near') == '1'),
-        '/api/rec-sheet': lambda h, q: h.rec_sheet(q['uuid'], q.get('t') or ''),
+        '/api/rec-small': lambda h, q: h.rec_small(q['uuid'], float(q.get('t') or 0)),
         '/api/previews': lambda h, q: h.previews(q['uuid'], int(q.get('from') or 0)),
         '/api/rec-strip': lambda h, q: h.rec_strip(q['uuid'], float(q.get('t') or 0), float(q.get('step') or 0),
                                                     int(q.get('n') or 4)),
@@ -425,11 +425,12 @@ def make_handler(app):
             self.end_headers()
             self.wfile.write(data)
 
-        def rec_sheet(self, uuid, ts):
-            """Mehrere Bilder des Bilderbogens auf einmal: je Bild Länge (4 Byte, 0 = keins) und JPEG."""
-            imgs = app.frames.sheet(rec_file(app, uuid)['filename'], [float(x) for x in ts.split(',') if x][:40])
-            self.send(200, b''.join(len(d or b'').to_bytes(4, 'big') + (d or b'') for d in imgs),
-                      'application/octet-stream', {'Cache-Control': 'no-store'})
+        def rec_small(self, uuid, t):
+            """Ein kleines Bild des Bilderbogens (I-Bild bei t)."""
+            data = app.frames.small(rec_file(app, uuid)['filename'], t)
+            if not data:
+                return self.send(404, {'error': _('srv.no_thumb')})
+            self.send(200, data, 'image/jpeg', {'Cache-Control': 'private, max-age=3600'})
 
         def previews(self, uuid, start):
             """Vorschaubilder der Zeitleiste ab Byte start; der Kopf X-State sagt, ob noch welche kommen (previews.py)."""
@@ -437,7 +438,7 @@ def make_handler(app):
             self.send(200, data, 'application/octet-stream', {'X-State': state, 'Cache-Control': 'no-store'})
 
         def rec_strip(self, uuid, t, step, n):
-            """Stellen des Bilderbogens; die Bilder dazu holt der Browser einzeln (rec-frame)."""
+            """Stellen des Bilderbogens; die Bilder dazu holt der Browser einzeln (rec-small)."""
             app.frames.drop()
             return strip(rec_file(app, uuid)['filename'], t, max(0.0, step), n)
 
