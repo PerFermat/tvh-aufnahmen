@@ -220,7 +220,7 @@ let PREC=null,PRECT=null;
 const pRecEvent=()=>api(`/api/live-event?ch=${PCUR.live}&t=${PSH&&PSH.uuid==PCUR.live&&!PSH.live?Math.floor(shPos()):''}`);
 const pSay=(t,ok)=>fsEl()&&$('#pwrap')?posdShow(null,t):msg(t,ok);
 function pRecDraw(){const on=PREC&&PREC.rec;document.querySelectorAll('.prec').forEach(b=>{b.hidden=!PREC||!PREC.eventId;
- b.disabled=!!on;b.classList.toggle('on',!!on);b.textContent=on?'● '+L('pl.rec_on'):'⏺ '+L('ev.record');b.title=PREC&&PREC.title||''})}
+ b.disabled=!!on;b.classList.toggle('on',!!on);b.innerHTML='<span class="rdot">●</span> '+esc(L(!on?'ev.record':PREC.ended?'pl.rec_saved':'pl.rec_on'));b.title=PREC&&PREC.title||''})}
 async function pRecState(){clearTimeout(PRECT);if(!PCUR||!PCUR.live||!$('#pwrap')){PREC=null;return}
  const u=PCUR.live;if(PREC&&PREC.channelUuid!=u)PREC=null;pRecDraw();
  let r=null;try{r=await pRecEvent()}catch(e){}
