@@ -1269,13 +1269,9 @@
   "ts.auto": "Anfang automatisch ergänzen",
   "ts.full": "Die ganze Sendung liegt im Timeshift.",
   "ts.part": "Im Timeshift: {a}–{b}",
-  "ts.from_start": "Der Anfang liegt im Timeshift.",
-  "ts.since": "Im Timeshift ab {a}",
   "ts.save": "Aus Timeshift speichern",
   "ts.saved": "Gesichert: {t}. Erscheint gleich bei den Aufnahmen, sobald keine andere Aufnahme läuft.",
   "ts.pending": "Wird aus dem Timeshift gespeichert",
-  "ts.rec_front": "Aufnehmen mit Anfang",
-  "ts.rec_now": "Nur ab jetzt",
   "ts.rec_ok": "Aufnahme läuft: {t}. Der Anfang ist gesichert und kommt danach davor.",
   "ts.rec_gone": "Aufnahme läuft: {t} – aber ohne Anfang, der Timeshift ist nicht mehr da.",
   "ts.front": "Anfang folgt",
@@ -1288,5 +1284,9 @@
   "srv.n_ts_done": "Timeshift gespeichert: {t}",
   "srv.n_ts_done_front": "Der Anfang steht jetzt vor der Aufnahme.",
   "srv.n_ts_done_event": "Die Sendung ist jetzt bei den Aufnahmen.",
-  "srv.n_ts_failed": "Timeshift nicht gespeichert: {t}"
+  "srv.n_ts_failed": "Timeshift nicht gespeichert: {t}",
+  "ts.ask": "Was aufnehmen?",
+  "ts.ask_start": "Von Anfang an",
+  "ts.ask_since": "Ab {a} Uhr",
+  "ts.ask_now": "Ab jetzt"
 }

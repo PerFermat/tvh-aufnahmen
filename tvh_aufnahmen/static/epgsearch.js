@@ -23,10 +23,12 @@ function evActs(e,noplay){const now=Date.now()/1000,live=!noplay&&e.start<=now&&
  return `<td class="acts">${live&&e.channelUuid?`<a class="b sm" style="text-decoration:none" href="${playHref(
   e.channelUuid)}" data-play="${e.channelUuid}" title="${L('live.play_tip')}">▶ ${L('common.play')}</a>`:''}
   ${e.planned?`<span class="tag ok">● ${L('ar.preview_planned')}</span>`:
-   `<button class="b sm" onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`}
+   `<button class="b sm" ${recData(e)} onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`}
   ${e.start>now?`<button class="b sec sm" onclick="quickRemind(${e.eventId},this)">${remLabel(e.eventId)}</button>`:''}</td>`}
-async function quickRecord(id,btn){btn.disabled=true;
- try{const r=await api('/api/record',{event:id,config:''});btn.outerHTML=btn.dataset.ico?`<span class="tag ok" title="${L(
+const recData=e=>` data-ch="${e.channelUuid||''}" data-s="${e.start}" data-e="${e.stop}"`;
+async function quickRecord(id,btn){btn.disabled=true;const ev={channelUuid:btn.dataset.ch,start:+btn.dataset.s,stop:+btn.dataset.e};
+ const front=await recAsk(ev.channelUuid,ev.start,ev.stop);if(front===null){btn.disabled=false;return}
+ try{const r=await api('/api/record',{event:id,config:'',front});liveRec(ev);btn.outerHTML=btn.dataset.ico?`<span class="tag ok" title="${L(
   'ar.preview_planned')}">●</span>`:`<span class="tag ok">● ${L('ar.preview_planned')}</span>`;
   if(r.conflict)msg(conflictText(r)+'\n'+r.conflict.titles.join(
    ', '));else msg(L('ev.quick_planned'),true)}

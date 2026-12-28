@@ -7,7 +7,7 @@ async function renderLive(){
  clearTimeout(liveTimer);
  try{LIVE=await api('/api/live')}catch(e){if(cur=='live')$('#lcount').textContent=e.message;return}
  if(cur!='live'||!$('#lbody'))return;
- fillLive();liveTimer=setTimeout(()=>{if(cur=='live'&&!$('#lchv'))renderLive()},60000)}
+ fillLive();liveTimer=setTimeout(()=>{if(cur=='live'&&!$('#lchv'))renderLive()},20000)}
 // Klick aufs Senderlogo (Live-TV, Programm): Programm dieses Senders – alle laufenden und kommenden Sendungen mit
 // Aufnehmen/Erinnern. Die Ansicht liegt über der Seite, von der sie aufgerufen wurde (die bleibt unverändert darunter):
 // „Zurück“ oder die Zurück-Geste des Handys (Verlaufseintrag) zeigt sie wieder an derselben Stelle.
@@ -68,6 +68,10 @@ function chClose(keep){const v=$('#lchv');if(v)v.remove();if(!CHV)return;
  CHV.hidden.forEach(([x,d])=>{if(x.isConnected)x.style.display=d});const y=CHV.scroll;CHV=null;
  if(!keep)requestAnimationFrame(()=>scrollTo(0,y))}
 addEventListener('popstate',()=>{if($('#lchv')||CHV)chClose()})
+// Aufnahme einer laufenden Sendung gestartet oder gestoppt: roten Punkt sofort zeigen, nicht erst beim nächsten Auffrischen
+function liveRec(e,off){const now=Date.now()/1000,c=LIVE&&LIVE.channels.find(x=>x.uuid==e.channelUuid);
+ if(!c||e.start>now||e.stop<=now)return;
+ c.rec=off?null:[...new Set([...(c.rec||[]),e.title||c.now?.title||''])];if(cur=='live'&&$('#lbody'))fillLive()}
 function fillLive(){const words=LQ.toLowerCase().split(/\s+/).filter(Boolean),now=Date.now()/1000;
  if($('#lsel'))$('#lsel').innerHTML=listSel('fillLive()');
  const list=chFilter(LIVE.channels).filter(c=>{const t=[c.name,c.now?.title,...c.next.map(e=>e.title)].join(

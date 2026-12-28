@@ -29,13 +29,13 @@ async function showEvent(id,ch,start){let e;try{e=await api('/api/epg/event?'+ev
   ''}><td class="muted">${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('')}</table>`:''}
  ${d?`<p class="tag">${d.enabled===false?L('ev.skipped'):d.sched_status=='recording'?L('up.recording_now'):L('ev.planned')}</p>`:''}
  ${e.stop<=Date.now()/1000?`<p class="muted" style="margin-top:14px">${e.archived?L('ev.over_archived'):L(
-  'ev.over')}</p><div id="evts"></div>`:`<div id="evts"></div><div class="bar" style="margin-top:14px">${d?'':`<select id="evcfg">${cfg.map(o=>
+  'ev.over')}</p><div id="evts"></div>`:`<div class="bar" style="margin-top:14px">${d?'':`<select id="evcfg">${cfg.map(o=>
   `<option value="${esc(o.key)}">${esc(o.val)}</option>`).join('')}</select>`}
   ${e.start<=Date.now()/1000&&e.channelUuid?`<a class="b" style="text-decoration:none" href="${playHref(
    e.channelUuid)}" data-play="${e.channelUuid}" title="${L('live.play_tip')}">▶ ${L('common.play')}</a>
   <button class="b sec" data-ch="${e.channelUuid}" data-n="${esc(e.channelName||
    '')}" onclick="openTeletext(this.dataset.ch,this.dataset.n)">${L('common.teletext')}</button>`:''}
-  ${!d?`<button class="b" id="evrec" onclick="recordEvent(${e.eventId})">${L('ev.record')}</button>`
+  ${!d?`<button class="b" id="evrec" onclick="recordEvent(this)">${L('ev.record')}</button>`
    :d.enabled===false?`<button class="b" onclick="evEnable()">${L('up.reenable')}</button>`
    :`<button class="b sec" onclick="editUpcoming(EVENT.dvr.uuid,EVENT.title)">${L(
     'common.edit')}</button><button class="b bad" onclick="evCancel()">${d.sched_status=='recording'?L('up.stop'):d.autorec?
@@ -51,18 +51,25 @@ async function showEvent(id,ch,start){let e;try{e=await api('/api/epg/event?'+ev
  <form id="serform" hidden onsubmit="event.preventDefault();saveSeries(this)"><h3>${L('ev.series')}</h3>
   ${idnodeForm(schema,{name:e.title,title:'^'+e.title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$',channel:e.channelUuid,weekdays:[wdv]})}
   <div class="bar" style="margin-top:12px"><button class="b">${L('ev.series_create')}</button>${previewBtn}</div><div class="arprev"></div></form>`);
- if(e.start<=Date.now()/1000&&e.channelUuid&&!(d&&d.sched_status=='recording'))eventTimeshift(e)}
+ if(e.stop<=Date.now()/1000&&e.channelUuid)eventTimeshift(e)}
 let EVENT=null;
-// Liegt die Sendung (teilweise) im Timeshift-Puffer? Laufend: Aufnehmen mit Anfang oder nur ab jetzt; vorbei: daraus speichern
+// Liegt die beendete Sendung (teilweise) im Timeshift-Puffer? Dann lässt sie sich daraus speichern
 async function eventTimeshift(e){let r;try{r=await api(`/api/timeshift?ch=${e.channelUuid}&start=${e.start}&stop=${e.stop}`)}catch(err){return}
  const box=$('#evts');if(EVENT!==e||!box)return;
  if(r.pending){box.innerHTML=`<p class="tag idle">⏪ ${L('ts.pending')}</p>`;return}
- if(!r.from)return;const over=e.stop<=Date.now()/1000;
- box.innerHTML=`<p style="margin:14px 0 6px">⏪ ${r.full?L('ts.full'):over?L('ts.part',{a:hm(r.from),b:hm(r.to)}):r.start_ok?L('ts.from_start'):L('ts.since',{a:hm(r.from)})}</p>
-  ${over?`<button class="b" onclick="tsSave(this)">${L('ts.save')}</button>`:''}`;
- const b=$('#evrec');if(over||!b)return;
- b.textContent=L('ts.rec_front');b.onclick=()=>recordEvent(e.eventId,true);
- b.insertAdjacentHTML('afterend',` <button class="b sec" onclick="recordEvent(${e.eventId},false)">${L('ts.rec_now')}</button>`)}
+ if(!r.from)return;
+ box.innerHTML=`<p style="margin:14px 0 6px">⏪ ${r.full?L('ts.full'):L('ts.part',{a:hm(r.from),b:hm(r.to)})}</p>
+  <button class="b" onclick="tsSave(this)">${L('ts.save')}</button>`}
+// Aufnehmen einer laufenden Sendung, deren Anfang im Timeshift liegt: von Anfang an (true) oder ab jetzt (false)?
+// undefined: nichts zu fragen (kommt erst, kein Puffer), null: abgebrochen
+async function recAsk(ch,start,stop){const now=Date.now()/1000;if(!ch||start>now||stop<=now)return;
+ let r;try{r=await api(`/api/timeshift?ch=${ch}&start=${start}&stop=${stop}`)}catch(e){return}
+ if(!r.from||r.from>now-60)return;
+ return new Promise(ok=>{const d=document.createElement('dialog');let res=null;d.className='recask';
+  d.innerHTML=`<h2>${L('ts.ask')}</h2><div class="bar"><button class="b" data-r="1">⏪ ${r.start_ok?L('ts.ask_start'):L('ts.ask_since',
+   {a:hm(r.from)})}</button><button class="b sec" data-r="0">${L('ts.ask_now')}</button><button class="b sec" data-r="">${L('common.cancel')}</button></div>`;
+  d.onclick=e=>{const b=e.target.closest('[data-r]');if(b){res=b.dataset.r?b.dataset.r=='1':null;d.close()}};
+  d.addEventListener('close',()=>{d.remove();ok(res)});document.body.append(d);d.showModal()})}
 async function tsSave(b){const e=EVENT;b.disabled=true;
  try{await api('/api/timeshift-save',{event:e.eventId,ch:e.channelUuid,start:e.start});$('#dlg').close();msg(L('ts.saved',{t:e.title}),true)}
  catch(err){b.disabled=false;msg(err.message)}}
@@ -94,20 +101,22 @@ function afterPlan(e,planned){if(cur=='epg')renderEpg();
  document.querySelectorAll('tr.hit').forEach(tr=>{if(!(tr.getAttribute('onclick')||'').includes(`showEvent(${e.eventId},`))return;
   const old=tr.querySelector('.acts [onclick^="quickRecord"],.acts .tag.ok');if(!old)return;
   old.outerHTML=planned?`<span class="tag ok">● ${L('ar.preview_planned')}</span>`:
-   `<button class="b sm" onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`})}
+   `<button class="b sm" ${recData(e)} onclick="quickRecord(${e.eventId},this)">${L('ev.record')}</button>`})}
 // Geplante Aufnahme aus dem Detailfenster löschen, überspringen (Serie) oder stoppen – wie im Reiter „Geplant“
 async function evCancel(){const e=EVENT,d=e.dvr;
  const q=d.sched_status=='recording'?L('up.confirm_stop',{t:e.title})
   :L(d.autorec?'up.confirm_skip':'up.confirm_delete',{t:e.title,day:wday(e.start),time:hm(e.start)});
  if(!confirm(q))return;try{await api('/api/upcoming-cancel',{uuid:d.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);
-  afterPlan(e,false)}catch(err){msg(err.message)}}
+  liveRec(e,true);afterPlan(e,false)}catch(err){msg(err.message)}}
 async function evEnable(){const e=EVENT;
  try{await api('/api/upcoming-enable',{uuid:e.dvr.uuid});$('#dlg').close();msg(L('up.done',{t:e.title}),true);
   afterPlan(e,true)}catch(err){msg(err.message)}}
-async function recordEvent(id,front){try{const r=await api('/api/record',{event:id,config:$('#evcfg').value,front});$('#dlg').close();
+async function recordEvent(b){const e=EVENT;b.disabled=true;const front=await recAsk(e.channelUuid,e.start,e.stop);
+ if(front===null||EVENT!==e||!$('#evcfg')){b.disabled=false;return}
+ try{const r=await api('/api/record',{event:e.eventId,config:$('#evcfg').value,front});$('#dlg').close();liveRec(e);
  if(r.conflict)msg(L('up.planned',{t:EVENT.title})+'\n\n⚠ '+conflictText(r)+'\n'+r.conflict.titles.join(', '));
  else if(front)msg(L(r.front?'ts.rec_ok':'ts.rec_gone',{t:EVENT.title}),!!r.front);
- else msg(L('up.planned',{t:EVENT.title}),true);afterPlan(EVENT,true)}catch(e){msg(e.message)}}
+ else msg(L('up.planned',{t:EVENT.title}),true);afterPlan(EVENT,true)}catch(err){b.disabled=false;msg(err.message)}}
 async function saveSeries(form){const schema=await formSchema('dvrautorec'),conf=readIdnodeForm(form,schema);
  try{await api('/api/autorec-save',conf);$('#dlg').close();msg(L('ev.series_created',{t:conf.name||conf.title}),true);
   afterPlan(EVENT,null)}catch(e){msg(e.message)}}

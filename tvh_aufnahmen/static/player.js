@@ -193,7 +193,7 @@ function plRows(evs,details){const days={},now=Date.now()/1000;evs.forEach(e=>(d
   e.start)}</b> ${e.planned?'<span class="dot"></span>':''}${e.fav?'<span class="favstar">★</span> ':''}${esc(e.title)}${seTag(e)}</div>${
   e.subtitle&&e.subtitle!=e.title?`<div class="l2">${esc(e.subtitle.split('\n')[0])}</div>`:''}</td><td class="acts">${e.planned?
   `<span class="tag ok" title="${L('ar.preview_planned')}">●</span>`:`<button class="b sm ico" data-ico="1" title="${L(
-  'ev.record')}" onclick="quickRecord(${e.eventId},this)">⏺</button>`}${e.start>now?`<button class="b sec sm ico" data-ico="1" title="${esc(
+  'ev.record')}" ${recData(e)} onclick="quickRecord(${e.eventId},this)">⏺</button>`}${e.start>now?`<button class="b sec sm ico" data-ico="1" title="${esc(
   remLabel(e.eventId))}" onclick="quickRemind(${e.eventId},this)">${remIco(e.eventId)}</button>`:''}</td></tr>`).join('')}</table></section>`).join('')}
 // Umschalten im Live-Player wie am Fernseher: Kanalnummer eintippen (nach 2 s oder mit Enter, Backspace löscht,
 // Escape bricht ab) oder + / − für den nächsten / vorherigen Sender der gewählten Senderliste. Danach 5 s unten im

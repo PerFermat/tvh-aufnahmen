@@ -1269,13 +1269,9 @@
   "ts.auto": "Add the beginning automatically",
   "ts.full": "The whole programme is in timeshift.",
   "ts.part": "In timeshift: {a}–{b}",
-  "ts.from_start": "The beginning is in timeshift.",
-  "ts.since": "In timeshift from {a}",
   "ts.save": "Save from timeshift",
   "ts.saved": "Secured: {t}. It will appear in the recordings once no other recording is running.",
   "ts.pending": "Being saved from timeshift",
-  "ts.rec_front": "Record with beginning",
-  "ts.rec_now": "From now only",
   "ts.rec_ok": "Recording: {t}. The beginning is secured and will be added afterwards.",
   "ts.rec_gone": "Recording: {t} – but without the beginning, timeshift is gone.",
   "ts.front": "beginning to follow",
@@ -1288,5 +1284,9 @@
   "srv.n_ts_done": "Timeshift saved: {t}",
   "srv.n_ts_done_front": "The beginning is now in front of the recording.",
   "srv.n_ts_done_event": "The programme is now in the recordings.",
-  "srv.n_ts_failed": "Timeshift not saved: {t}"
+  "srv.n_ts_failed": "Timeshift not saved: {t}",
+  "ts.ask": "What to record?",
+  "ts.ask_start": "From the beginning",
+  "ts.ask_since": "From {a}",
+  "ts.ask_now": "From now"
 }
