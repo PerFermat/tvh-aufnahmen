@@ -65,11 +65,11 @@ async function eventTimeshift(e){let r;try{r=await api(`/api/timeshift?ch=${e.ch
 async function recAsk(ch,start,stop){const now=Date.now()/1000;if(!ch||start>now||stop<=now)return;
  let r;try{r=await api(`/api/timeshift?ch=${ch}&start=${start}&stop=${stop}`)}catch(e){return}
  if(!r.from||r.from>now-60)return;
- return new Promise(ok=>{const d=document.createElement('dialog');let res=null;d.className='recask';
+ return new Promise(ok=>{const d=document.createElement('dialog'),end=res=>{ok(res);d.remove()};d.className='recask';
   d.innerHTML=`<h2>${L('ts.ask')}</h2><div class="bar"><button class="b" data-r="1">⏪ ${r.start_ok?L('ts.ask_start'):L('ts.ask_since',
-   {a:hm(r.from)})}</button><button class="b sec" data-r="0">${L('ts.ask_now')}</button><button class="b sec" data-r="">${L('common.cancel')}</button></div>`;
-  d.onclick=e=>{const b=e.target.closest('[data-r]');if(b){res=b.dataset.r?b.dataset.r=='1':null;d.close()}};
-  d.addEventListener('close',()=>{d.remove();ok(res)});document.body.append(d);d.showModal()})}
+   {a:hm(r.from)})}</button><button class="b sec" data-r="0">${L('ts.ask_now')}</button><button class="b sec" data-r="">${L('chn.cancel')}</button></div>`;
+  d.onclick=e=>{const b=e.target.closest('[data-r]');if(b)end(b.dataset.r?b.dataset.r=='1':null)};
+  d.addEventListener('close',()=>end(null));document.body.append(d);d.showModal()})}
 async function tsSave(b){const e=EVENT;b.disabled=true;
  try{await api('/api/timeshift-save',{event:e.eventId,ch:e.channelUuid,start:e.start});$('#dlg').close();msg(L('ts.saved',{t:e.title}),true)}
  catch(err){b.disabled=false;msg(err.message)}}
