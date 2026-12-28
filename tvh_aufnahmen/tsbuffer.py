@@ -90,11 +90,19 @@ def packets(path, pace=None):
     geschrieben) beendet das Lesen; passt der Aufbau nicht, Unreadable."""
     with open(path, 'rb') as f:
         b = read_paced(f, pace)
+    for p, _end in parse(b):
+        if p:
+            yield p
+
+
+def parse(b):
+    """(Paket oder None, Ende des Satzes) für alle vollständigen Sätze in b."""
     p, n = 0, len(b)
     while p + 8 <= n:
         size = int.from_bytes(b[p:p + 8], 'little')
         if size == 0:  # Dateiende
             p += 8
+            yield None, p
             continue
         if p + HEAD.size > n:
             return
@@ -119,8 +127,14 @@ def packets(path, pace=None):
                 q += 8 + length
             if q > n:
                 return
+            got = None
             if (comp in VIDEO or comp in AUDIO or comp == DVBSUB) and parts[1]:
-                yield Packet(comp, track, dts, pts, pcr, comp in VIDEO and frame == 1, time, parts[0], parts[1])
+                got = Packet(comp, track, dts, pts, pcr, comp in VIDEO and frame == 1, time, parts[0], parts[1])
+            yield got, q
+        elif q > n:
+            return
+        else:
+            yield None, q
         p = q
 
 

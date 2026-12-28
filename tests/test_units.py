@@ -3,6 +3,9 @@ import base64
 import json
 import shutil
 import math
+import contextlib
+import io
+import types
 import os
 import hashlib
 import struct
@@ -20,7 +23,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
-                          seasons, timeshift, tsbuffer,  # noqa: E402
+                          seasons, htsp, shift, timeshift, tsbuffer,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
 
@@ -791,6 +794,98 @@ class Timeshift(unittest.TestCase):
                          {'start': 1300, 'stop': 4000, 'start_extra': 5, 'stop_extra': 10})
         self.assertEqual(timeshift.times(1000, 600, 400, 5000),  # der Anfang der Sendung fehlt
                          {'start': 1000, 'stop': 1600, 'start_extra': recordings.NO_EXTRA, 'stop_extra': recordings.NO_EXTRA})
+
+
+    def test_mitlesen(self):
+        """Der Puffer wächst, während daraus gespielt wird – jedes Bild genau einmal, ab dem I-Bild vor der Stelle."""
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as src:
+            files = self.buffer(src, 180)
+            for f in files[:2]:
+                shutil.copy(f, d)
+            data = open(files[2], 'rb').read()
+            grow = os.path.join(d, os.path.basename(files[2]))
+            state = {'n': 0, 'go': True}
+
+            def sleep(_s):  # statt zu warten: die nächsten Bytes schreiben (mitten in einem Satz abgeschnitten)
+                if state['n'] >= len(data):
+                    state['go'] = False
+                with open(grow, 'ab') as f:
+                    f.write(data[state['n']:state['n'] + 70001])
+                state['n'] += 70001
+            with unittest.mock.patch.object(shift.time, 'sleep', sleep):
+                got = [p.pts for p in shift.follow(d, 30.1e6, lambda: state['go']) if p.video]
+            self.assertEqual(got, [90000 + i * 3600 for i in range(750, 180 * 25)])
+            self.assertEqual(shift.kinds_of(files[0]), {2: self.KIND, 3: 8, 4: 8})
+
+    def test_mitlesen_am_ende(self):
+        """Eine Stelle nach dem letzten Bild: ab dem letzten I-Bild, nicht warten bis in alle Ewigkeit."""
+        with tempfile.TemporaryDirectory() as d:
+            self.buffer(d, 60)
+            state = {'go': True}
+            with unittest.mock.patch.object(shift.time, 'sleep', lambda _s: state.update(go=False)):
+                got = [p.pts for p in shift.follow(d, 99e6, lambda: state['go']) if p.video]
+            self.assertEqual(got, [90000 + i * 3600 for i in range(1490, 1500)])
+
+
+class Htsp(unittest.TestCase):
+    def test_nachricht(self):
+        msg = {'method': 'x', 'n': 300, 'null': 0, 'b': b'\0\1', 'l': [1, 2, 'a'], 'm': {'k': 'ü', 'l': [{'i': 3}]}}
+        self.assertEqual(htsp.decode(htsp.encode(msg.items())), msg)
+
+    def test_sendernummer(self):
+        self.assertEqual(htsp.channel_id('0eb5d660cba9a5e8a44131b3e45e5ceb'), 0x60d6b50e)
+        self.assertEqual(htsp.channel_id('000000ff' + '0' * 24), 0x7f000000)
+
+    def test_eigener_puffer(self):
+        """Nur der Ordner, der mit unserer Anmeldung entstand – nicht der eines anderen Zuschauers."""
+        with tempfile.TemporaryDirectory() as root:
+            def folder(n, epoch, files=2):
+                os.mkdir(os.path.join(root, n))
+                for i in range(files):
+                    fn = os.path.join(root, n, 'tvh-%d' % (i * 60000000 + 76))
+                    open(fn, 'wb').close()
+                    os.utime(fn, (epoch + i * 60 + 60,) * 2)
+            now = time.time()
+            folder('1', now - 500)
+            sh = shift.Shift(types.SimpleNamespace())
+            s = {'root': root, 'before': {'1'}, 'began': now - 100, 'epoch': now - 100, 'dir': None}
+            self.assertIsNone(sh.span(s))
+            folder('2', now - 60)  # Kodi schaltete kurz danach ein
+            self.assertIsNone(sh.span(s))  # erst genommen, dann am Beginn als fremd erkannt
+            folder('3', now - 100.4)
+            self.assertEqual(sh.span(s)[1], os.path.join(root, '3'))
+            other = dict(s, dir=None, before={'1', '2'})
+            sh.sessions['x'] = s
+            self.assertIsNone(sh.span(other))
+
+    def test_sitzung(self):
+        """Umschalten und Schließen beenden den Puffer, derselbe Sender behält ihn; ohne HTSP nur kein Zurückspulen."""
+        app = types.SimpleNamespace(cfg={}, timeshift=types.SimpleNamespace(root=lambda: '/x'))
+        s, made = shift.Shift(app), []
+
+        def new(uuid):
+            sub = types.SimpleNamespace(alive=True)
+            sub.close = lambda: setattr(sub, 'alive', False)
+            made.append(sub)
+            return {'uuid': uuid, 'seen': time.time(), 'plays': 0, 'began': None, 'epoch': None, 'dir': None, 'sub': sub}
+        a, b, cid = 'a' * 32, 'b' * 32, 'abcdefgh12'
+        with unittest.mock.patch.object(s, 'open', new), unittest.mock.patch.object(s, 'reap', lambda *_a: None):
+            self.assertEqual(s.begin(cid, a)['uuid'], a)
+            s.begin(cid, a)
+            self.assertEqual([x.alive for x in made], [True])
+            s.begin(cid, b)
+            self.assertEqual([x.alive for x in made], [False, True])
+            s.leave(cid)
+            self.assertFalse(made[1].alive)
+            self.assertEqual(s.status(cid), {'active': False})
+            app.cfg['timeshift_player'] = False
+            self.assertEqual(s.begin(cid, a), {'active': False})
+        app.cfg.clear()
+        with unittest.mock.patch.object(s, 'open', side_effect=ConnectionRefusedError), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(s.begin(cid, a), {'active': False})
+        with self.assertRaises(ValueError):
+            s.begin('../x', a)
 
 
 class TimeshiftH264(Timeshift):

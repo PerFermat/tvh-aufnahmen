@@ -1291,5 +1291,11 @@
   "ts.ask_now": "Ab jetzt",
   "ts.ask_begin": "Beginn {s} Uhr",
   "ts.ask_pre": "Beginn {s} Uhr, mit Vorlauf ab {a} Uhr",
-  "ts.ask_part": "Beginn {s} Uhr, im Timeshift erst ab {a} Uhr"
+  "ts.ask_part": "Beginn {s} Uhr, im Timeshift erst ab {a} Uhr",
+  "sh.title": "Zurückspulen im Live-Player",
+  "sh.hint": "Beim Fernsehen im Browser legt TVHeadend wie bei Kodi einen Timeshift-Puffer an, auf der Platte des Servers. Damit geht Zurückspulen, eine lange Pause und Aufnehmen von Anfang an.",
+  "sh.on": "Timeshift im Live-Player nutzen",
+  "sh.tip": "Zurückspulen",
+  "sh.live_tip": "Zurück zum laufenden Programm",
+  "sh.loading": "Lade ab {t} …"
 }

@@ -1291,5 +1291,11 @@
   "ts.ask_now": "From now",
   "ts.ask_begin": "Started at {s}",
   "ts.ask_pre": "Started at {s}, with lead-in from {a}",
-  "ts.ask_part": "Started at {s}, in timeshift only from {a}"
+  "ts.ask_part": "Started at {s}, in timeshift only from {a}",
+  "sh.title": "Rewind in the live player",
+  "sh.hint": "While you watch in the browser, Tvheadend creates a timeshift buffer on the server's disk, as it does for Kodi. This allows rewinding, long pauses and recording from the beginning.",
+  "sh.on": "Use timeshift in the live player",
+  "sh.tip": "Rewind",
+  "sh.live_tip": "Back to live",
+  "sh.loading": "Loading from {t} …"
 }

@@ -138,18 +138,19 @@ function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">$
  <p class="muted small" id="pmsg">${L('pl.loading')}</p>`);pZoomState();
  ['play','pause','volumechange','loadedmetadata'].forEach(ev=>$('#pv').addEventListener(ev,pZoomState));
  PBR=1;pGestures($('#pwrap'));
- $('#dlg').addEventListener('close',()=>{stopPlayer();PQ=null;PZ='fit';PZS=false;if(POPUP)window.close();else PCUR=null},{once:true});
+ $('#dlg').addEventListener('close',()=>{stopPlayer();shEnd(PKEEP);PKEEP=false;PQ=null;PZ='fit';PZS=false;if(POPUP)window.close();else PCUR=null},{once:true});
  if(POPUP)document.title=title}
 // In eigenem Browserfenster weiterschauen: das Hauptfenster bleibt bedienbar. Aufnahmen laufen an derselben
 // Stelle weiter. Ein neuer Aufruf ersetzt das vorige Player-Fenster (gleicher Name); der Zeitstempel in der
 // Adresse sorgt dafür, dass es neu lädt und nicht nur den Hash wechselt.
 // Der Zustand geht mit: Qualität, Zoom, Ton, Lautstärke und – nur bei Aufnahmen – Stelle und Pause. Live bleibt live.
+let PKEEP=false;
 function pPopout(){if(!PCUR)return;const v=$('#pv'),o=new URLSearchParams({w:Date.now()});let h;
- if(PCUR.live)h='play/'+PCUR.live;else{const t=Math.floor(POFF+(v?v.currentTime:0));PLAST.t=t;h='playrec/'+PCUR.rec+'/'+t;if(v&&v.paused)o.set('p',1)}
+ if(PCUR.live){h='play/'+PCUR.live;if(PSH){o.set('c',PSH.c);if(!PSH.live)o.set('sh',Math.floor(shPos()))}}else{const t=Math.floor(POFF+(v?v.currentTime:0));PLAST.t=t;h='playrec/'+PCUR.rec+'/'+t;if(v&&v.paused)o.set('p',1)}
  if(PQ)o.set('q',PQ);if(PZ!='fit')o.set('z',PZ);
  if(v){if(v.muted)o.set('m',1);if(v.volume<1)o.set('v',v.volume.toFixed(2))}
  const w=window.open('/?'+o+'#'+h+'/popup','tvh-player','popup,width=1024,height=680');
- if(!w)return msg(L('pl.popout_blocked'));$('#dlg').close()}
+ if(!w)return msg(L('pl.popout_blocked'));PKEEP=true;$('#dlg').close()}
 
 // zap: im offenen Player umschalten, ohne ihn neu aufzubauen – Vollbild, Zoom, Qualität und Ton bleiben
 async function playLive(uuid,zap){await qualities();
@@ -161,15 +162,57 @@ async function playLive(uuid,zap){await qualities();
   )}<span class="muted small zaphint">${L('pl.zap_tip')}</span>`;
  if(zap&&$('#pwrap')&&$('#plbar')&&PCUR&&PCUR.live){$('#dlg h2').textContent=c.name;$('#plbar').innerHTML=bar;
   if(POPUP)document.title=c.name;$('#pmsg').className='muted small';$('#pmsg').textContent=L('pl.loading')}
- else playerDialog(c.name,'Live',`<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div><div class="plepg" id="plepg"></div>`);
+ else playerDialog(c.name,'Live',`${shBar()}<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div><div class="plepg" id="plepg"></div>`);
  plEpg(uuid);
  PCUR={live:uuid};if($('#pchl'))$('#pchl').hidden=false;
  // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
- try{await api('/api/live-check?uuid='+uuid)}catch(e){if($('#pmsg')&&PCUR&&PCUR.live==uuid){stopPlayer();
+ try{await api('/api/live-check?uuid='+uuid+(PSH?'&c='+PSH.c:''))}catch(e){if($('#pmsg')&&PCUR&&PCUR.live==uuid){stopPlayer();
   $('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
  if(!PCUR||PCUR.live!=uuid)return;  // inzwischen weitergeschaltet
- startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid,true));
+ startPlayer(`/api/play-live?uuid=${uuid}&q=${encodeURIComponent(pq())}`,()=>playLive(uuid,true));shBegin(uuid);
  $('#pv').addEventListener('playing',()=>$('#pmsg').textContent='',{once:true})}
+
+// Zurückspulen im Live-Player (shift.py): Sobald ein Sender läuft, lässt das Tool TVHeadend den Timeshift-Puffer dafür
+// anlegen. Live kommt das Bild wie immer; erst beim Zurückspulen – oder nach einer Pause über SHPAUSE Sekunden, die der
+// Browser nicht mehr zuverlässig aufhebt – wird aus dem Puffer gespielt. Alle Zeiten sind Uhrzeiten (Sekunden).
+const SHPAUSE=45,SHLIVE=5;
+let PSH=null;  // {c, uuid, active, from, off: Uhr des Servers − unsere, base: Uhrzeit bei currentTime 0, live, paused}
+const shNow=()=>Date.now()/1000+(PSH?PSH.off:0);
+const shPos=()=>{const v=$('#pv');return PSH&&PSH.base&&v?PSH.base+v.currentTime:shNow()};
+const shBar=()=>`<div class="pbar shbar" id="shbar" hidden><button class="b sec sm" onclick="shJump(-300)">−5 min</button><button class="b sec sm" onclick="shJump(-30)">−30 s</button>
+ <span id="shtime"></span><span class="pseekw"><input type="range" id="shseek" step="1" min="0" max="1" value="1" title="${L('sh.tip')}"></span>
+ <button class="b sec sm" onclick="shJump(30)">+30 s</button><button class="b sec sm" id="shlive" onclick="shSeek(Infinity)" title="${L('sh.live_tip')}">● Live</button></div>`;
+function shBegin(uuid){clearInterval(PSH&&PSH.timer);
+ const c=PSH?PSH.c:POPQ.get('c')||Math.random().toString(36).slice(2,12).padEnd(10,'0');
+ const P=PSH={c,uuid,active:false,from:null,off:0,base:null,live:true,paused:null};if($('#shbar'))$('#shbar').hidden=true;
+ const s=$('#shseek');if(s&&!s.dataset.on){s.dataset.on=1;
+  s.addEventListener('input',()=>{s.dataset.drag='1';$('#shtime').textContent=shClock(PSH.from+ +s.value)});
+  s.addEventListener('change',()=>{s.dataset.drag='';shSeek(PSH.from+ +s.value)})}
+ const v=$('#pv');if(!v._sh){v._sh=1;v.addEventListener('pause',()=>{if(PSH&&PLAYER)PSH.paused=Date.now()});
+  v.addEventListener('play',()=>{const p=PSH&&PSH.paused;if(PSH)PSH.paused=null;
+   if(p&&PSH.active&&PSH.from&&Date.now()-p>SHPAUSE*1000)shSeek(shPos())})}
+ v.addEventListener('playing',async()=>{if(PSH!==P)return;P.base=shNow()-1-v.currentTime;
+  let r;try{r=await api('/api/shift-start',{c,uuid})}catch(e){return}
+  if(PSH!==P||!PCUR||PCUR.live!=uuid){return}shTake(r);
+  if(r.active)P.timer=setInterval(async()=>{shDraw();if(++P.n%5)return;try{const x=await api('/api/shift?c='+c);if(PSH===P)shTake(x)}catch(e){}},1000);
+  if(POPQ.get('sh')&&P.from){const t=+POPQ.get('sh');POPQ.delete('sh');shSeek(t)}},{once:true});P.n=0}
+function shTake(r){PSH.active=r.active&&r.uuid==PSH.uuid;if(r.now)PSH.off=r.now-Date.now()/1000;PSH.from=r.from||null;
+ if(!PSH.active){clearInterval(PSH.timer)}shDraw()}
+const shClock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function shDraw(){const b=$('#shbar'),s=$('#shseek');if(!b||!PSH)return;b.hidden=!(PSH.active&&PSH.from&&shNow()-PSH.from>10);if(b.hidden)return;
+ const len=Math.floor(shNow()-PSH.from),t=shPos();s.max=len;$('#shlive').classList.toggle('on',PSH.live&&!$('#pv').paused);
+ if(!s.dataset.drag){s.value=PSH.live&&!$('#pv').paused?len:t-PSH.from;$('#shtime').textContent=shClock(t)}}
+function shJump(d){shSeek(shPos()+d)}
+// t: Uhrzeit, ab der es weitergeht; am Ende des Puffers wieder live
+function shSeek(t){if(!PSH||!PCUR||!PCUR.live)return;const P=PSH,v=$('#pv'),q=encodeURIComponent(pq());P.paused=null;
+ P.live=!P.active||!P.from||t>=shNow()-SHLIVE;$('#pmsg').className='muted small';$('#pmsg').textContent=P.live?L('pl.loading'):L('sh.loading',{t:shClock(Math.max(P.from,t))});
+ if(P.live){P.base=null;startPlayer(`/api/play-live?uuid=${P.uuid}&q=${q}`,()=>shSeek(Infinity))}
+ else{P.base=t=Math.max(P.from+1,t);startPlayer(`/api/play-shift?c=${P.c}&t=${t.toFixed(1)}&q=${q}`,()=>shSeek(shPos()))}
+ v.addEventListener('playing',()=>{if(PSH!==P)return;$('#pmsg').textContent='';if(P.live)P.base=shNow()-1-v.currentTime;shDraw()},{once:true});shDraw()}
+// keep: das Player-Fenster übernimmt den Puffer
+function shEnd(keep){const P=PSH;PSH=null;if(!P)return;clearInterval(P.timer);
+ if(!keep)fetch('/api/shift-stop',{method:'POST',keepalive:true,body:JSON.stringify({c:P.c})}).catch(()=>{})}
+addEventListener('pagehide',()=>{if(PSH)shEnd()});
 
 // Auf dem Handy (schmal, nicht im Vollbild ist unter dem Bild Platz): die kommenden Sendungen des Senders mit
 // Aufnehmen/Erinnern; beim Umschalten neu. Ältere Antworten nach schnellem Umschalten werden verworfen.

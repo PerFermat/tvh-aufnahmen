@@ -56,8 +56,10 @@ async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}
   :`<p class="alert">${L('cfg.ads_missing')}</p>`}`}
 async function renderTsCfg(){let t;try{t=await api('/api/timeshift-status')}catch(e){return}if(!$('#tscfg')||!t.available)return;
  $('#tscfg').innerHTML=`<h3>${L('ts.title')}</h3><p class="muted">${L('ts.hint')}</p>
- <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" ${t.auto?'checked':''} onchange="saveTsCfg(this)"> ${L('ts.auto')}</label>`}
-async function saveTsCfg(c){try{await api('/api/timeshift-config',{auto:c.checked});msg(L('cfg.saved'),true)}catch(e){c.checked=!c.checked;msg(e.message)}}
+ <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" ${t.auto?'checked':''} onchange="saveTsCfg(this,'auto')"> ${L('ts.auto')}</label>
+ <h3>${L('sh.title')}</h3><p class="muted">${L('sh.hint')}</p>
+ <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" ${t.player?'checked':''} onchange="saveTsCfg(this,'player')"> ${L('sh.on')}</label>`}
+async function saveTsCfg(c,k){try{await api('/api/timeshift-config',{[k]:c.checked});msg(L('cfg.saved'),true)}catch(e){c.checked=!c.checked;msg(e.message)}}
 async function learnReset(){if(!confirm(L('cfg.learn_reset_q')))return;
  try{await api('/api/learn-reset',{});ADS=null;renderAdsCfg()}catch(e){msg(e.message)}}
 async function saveAdsCfg(f){try{await api('/api/ads-config',{mode:f.mode.value,start:+f.start.value,end:+f.end.value,

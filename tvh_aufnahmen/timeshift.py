@@ -121,14 +121,19 @@ class Timeshift:
             os.replace(STATE + '.tmp', STATE)
 
     # ---------- Puffer ----------
+    def config(self):
+        try:
+            with open(os.path.join(self.app.cfg.get('tvhconf') or '', 'timeshift', 'config')) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def on_demand(self):
+        return bool(self.config().get('ondemand'))
+
     def root(self):
         """Ordner der Puffer oder None (Timeshift aus, nur im Arbeitsspeicher, TVHeadend auf anderem Rechner)."""
-        conf = self.app.cfg.get('tvhconf') or ''
-        try:
-            with open(os.path.join(conf, 'timeshift', 'config')) as f:
-                c = json.load(f)
-        except (OSError, ValueError):
-            return None
+        conf, c = self.app.cfg.get('tvhconf') or '', self.config()
         if not conf or not c.get('enabled') or c.get('ram_only'):
             return None
         return os.path.join(c.get('path') or os.path.join(conf, 'timeshift'), 'buffer')
@@ -137,12 +142,13 @@ class Timeshift:
         return self.app.cfg.get('timeshift_auto', True)
 
     def configure(self, req):
-        self.app.change(timeshift_auto=bool(req.get('auto')))
+        self.app.change(**{'timeshift_' + k: bool(req[k]) for k in ('auto', 'player') if k in req})
         return self.status()
 
     def status(self):
         with self.lock:
             return {'available': bool(self.root()), 'auto': bool(self.auto()),
+                    'player': bool(self.app.cfg.get('timeshift_player', True)),
                     'jobs': [{k: j.get(k) for k in ('uuid', 'title', 'kind', 'state', 'at')} for j in self.state['jobs']]}
 
     def buffers(self, subs=None):
@@ -510,12 +516,13 @@ class Timeshift:
             raise
         return True
 
-    def tracks(self, channel, files):
+    def tracks(self, channel, files, kinds=None):
         """Bild-, Ton- und Untertitelspuren im Puffer, mit der Sprache aus den Angaben des Senders."""
-        kinds = {}
-        for f in dict.fromkeys((files[0], files[len(files) // 2], files[-1])):
-            for p in packets(f):
-                kinds.setdefault(p.track, p.kind)
+        if kinds is None:
+            kinds = {}
+            for f in dict.fromkeys((files[0], files[len(files) // 2], files[-1])):
+                for p in packets(f):
+                    kinds.setdefault(p.track, p.kind)
         langs = {}
         try:
             for svc in entry_info(self.app.tvh, channel).get('services') or []:

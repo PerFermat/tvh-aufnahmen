@@ -41,6 +41,8 @@ def ffmpeg_args(src, video, quality, start=0, subs=None):
         args += ['-ss', '%.2f' % start]  # auf Hundertstel: Schnittmarken liegen knapp hinter einem I-Bild (marks.snap_marks)
     if not src.startswith('http'):
         args += ['-readrate', '1.5']  # Datei nicht schneller als nötig lesen, sonst puffert der Browser alles
+    if src == 'pipe:0':
+        args += ['-f', 'mpegts']
     args += ['-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn']
     if q is None and video == 'h264':
         args += ['-c:v', 'copy']
@@ -160,9 +162,9 @@ def recording_source(tvh, uuid):
     return fn, probe_video(fn), teletext
 
 
-def stream(handler, src, video, teletext, quality, start=0, sid=None, busy=None):
+def stream(handler, src, video, teletext, quality, start=0, sid=None, busy=None, feed=None):
     """ffmpeg starten und die Ausgabe an den Browser durchreichen, bis er abbricht. busy: liefert beim
-    Fehlschlag eine genauere Meldung (z. B. alle Tuner belegt).
+    Fehlschlag eine genauere Meldung (z. B. alle Tuner belegt). feed(Datei): schreibt den Film selbst (src = pipe:0, siehe shift.py).
     Mit sid (und Videotext im Stream) werden die Untertitel nebenher in SUBS/<sid>.vtt geschrieben."""
     subs = None
     if sid and teletext:
@@ -180,7 +182,9 @@ def stream(handler, src, video, teletext, quality, start=0, sid=None, busy=None)
         STREAMS['n'] += 1
     try:
         proc = subprocess.Popen(ffmpeg_args(src, video, quality, start, subs), stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL)
+                                stderr=subprocess.DEVNULL, stdin=subprocess.PIPE if feed else None)
+        if feed:
+            threading.Thread(target=feed, args=(proc.stdin,), daemon=True).start()
         first = proc.stdout.read(188 * 64)
         if not first:
             raise ValueError((busy and busy()) or _('srv.stream_failed'))
