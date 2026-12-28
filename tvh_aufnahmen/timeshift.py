@@ -80,9 +80,11 @@ class Pace:
     def __init__(self, busy, job=None):
         self.busy, self.asked, self.slow, self.job = busy, 0, False, job or {}
         self.since, self.done, self.dirty = time.time(), 0, 0
+        self.total = 0  # insgesamt gelesen und geschrieben, für die Fortschrittsanzeige
 
     def __call__(self, n, out=None):
         now = time.time()
+        self.total += n
         if now - self.asked >= 5:  # nicht bei jedem Stück TVHeadend fragen
             why = self.busy()
             if self.job.get('cancel') or why not in (None, 'stream') and not self.job.get('urgent'):
@@ -399,10 +401,7 @@ class Timeshift:
             run = self.running if self.running and self.running['dir'] == job['dir'] else None
         if not run:
             return {'pct': None}
-        try:
-            done = os.path.getsize(run['tmp']) if run.get('tmp') else 0
-        except OSError:
-            done = 0
+        done = run['pace'].total if run.get('pace') else 0
         return {'pct': min(99, int(100 * done / max(1, run.get('expect') or 1))), 'since': int(time.time() - run['since'])}
 
     def rush(self, uuid, job):
@@ -544,9 +543,11 @@ class Timeshift:
         if shutil.disk_usage(os.path.dirname(fn)).free < size + sum(map(os.path.getsize, files)) * 1.1 + HEADROOM:
             raise ValueError(_('srv.cut_no_space'))
         first = (job['want'] - job['epoch'])
-        self.running.update(tmp=tmp, expect=size + sum(os.path.getsize(f) for f in files if name_time(f) > first - 30))
+        pace, sizes = Pace(self.busy, job), [os.path.getsize(f) for f in files]
+        # alles einmal lesen und schreiben; vorher sucht join den Anschluss (letzte Minuten) und das erste I-Bild
+        self.running.update(pace=pace, expect=2 * size + 2 * sum(sizes) + sum(sizes[-2:]) + sizes[0])
         try:
-            got = join(files, fn, tmp, first * 1e6, Pace(self.busy, job))
+            got = join(files, fn, tmp, first * 1e6, pace)
             at, extra = got
             total, old = probe(tmp)[0], probe(fn)[0]
             if abs(total - old - extra) > 3 or extra < 1:

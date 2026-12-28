@@ -817,11 +817,13 @@ class Timeshift(unittest.TestCase):
                 ts.hurry('u', True)
             info['sched_status'] = 'completed'
             self.assertEqual((ts.offer('u')['rec'], ts.offer('u')['urgent'], ts.offer('x')), (1000040, False, {}))
-            r, end = ts.hurry('u', True), time.time() + 20
+            r, end, seen = ts.hurry('u', True), time.time() + 20, set()
             while 'ok' not in r and time.time() < end:
                 self.assertNotIn('error', r)
-                time.sleep(0.05)
+                seen.add(r['pct'])
+                time.sleep(0.005)
                 r = ts.hurry('u')
+            self.assertTrue(any(seen), seen)  # der Fortschritt bewegt sich
             self.assertEqual((r, done[0][0]), ({'ok': True, 'uuid': 'neu'}, 'u'))
             self.assertEqual((ts.offer('u'), os.path.exists(job['dir'])), ({}, False))
 
