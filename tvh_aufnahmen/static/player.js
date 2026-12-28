@@ -25,9 +25,8 @@ function pToVlc(e,a,uuid){e.stopPropagation();if(uuid)a.href=playHref(uuid,pq())
 // Klick auf „Abspielen“: im internen Player öffnen statt die m3u-Datei herunterzuladen
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-play],a[data-playrec]');
  if(!a)return;const u=a.dataset.playrec;
- if(playerMode()!='intern'||!canPlayInline()){if(!u||!TSJ.some(j=>j.uuid==u))return;
-  e.preventDefault();return tsFirst(u).then(n=>{if(n)location.href='/api/playlist?uuid='+n})}
- e.preventDefault();u?tsFirst(u).then(n=>n&&playRec(n)):playLive(a.dataset.play)});
+ if(playerMode()!='intern'||!canPlayInline())return;
+ e.preventDefault();u?playRec(u):playLive(a.dataset.play)});
 
 let PWAIT=null;
 function stopPlayer(){clearInterval(PTIMER);clearTimeout(PSUBT);clearTimeout(PWAIT);if(PLAYER){try{PLAYER.pause();PLAYER.unload();

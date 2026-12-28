@@ -77,7 +77,7 @@ const recRow=r=>`<tr><td><input type="checkbox" class="cr" value="${r.uuid}"></t
   onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
  <a class="b sec" style="text-decoration:none;display:inline-block" href="/api/playlist?uuid=${r.uuid}" data-playrec="${r.uuid}" title="${L(
   'rec.play_tip')}">${L('common.play')}</a>
- <button class="b sec" onclick="recEdit('${r.uuid}')">${L('common.edit')}</button>
+ ${editBox(r.uuid)}
  <button class="b bad" onclick="removeRec(['${r.uuid}'])" title="${L('rec.delete_tip')}">${L('common.delete')}</button></td></tr>`;
 async function saveRec(u,form){const f=Object.fromEntries(new FormData(form));
  const btn=form.querySelector('button');btn.disabled=true;
@@ -172,7 +172,7 @@ function recCard(r,label,keep){return `<div class="rcard${keep?' keep':
   'common.play')}</a>
   <a class="b sec" style="text-decoration:none" href="/api/download?uuid=${r.uuid}"
    onclick="event.preventDefault();downloadDialog('${r.uuid}')">${L('rec.download')}</a>
-  <button class="b sec" onclick="recEdit('${r.uuid}')" title="${L('ed.tip')}">✂ ${L('common.edit')}</button>
+  ${editBox(r.uuid,'✂ ')}
   ${ADS&&ADS.available?(ADS.running==r.uuid||ADS.wanted.includes(r.uuid)?'':`<button class="b sec" onclick="adScan('${r.uuid}')">${adOf(
     r.uuid)?L('ads.rescan'):L('ads.scan')}</button>`):''}
   <button class="b sec" onclick="toggleWatched('${r.uuid}')">${watched(r)?L('rec.mark_unwatched'):L('rec.mark_watched')}</button>
@@ -187,15 +187,15 @@ function recInfo(u){const r=R(u),g=VIEW=='dup'?DUPS.get(u):null;
   'rec.different')}</b>`}${g.length>2?' · '+L('rec.more_versions'):''}</p>
  <div class="cmp">${recCard(keep,L('rec.keep_suggested'),true)}${recCard(other,u==keep.uuid?L('rec.copy'):L('rec.clicked'),false)}</div>`)}
 // Hinweis unter dem Titel: Schnittmarken/Schneiden, sonst Werbeerkennung
-const jobTag=r=>tsTag(r.uuid)+(MARKS[r.uuid]||cutState(r.uuid)?markTag(r)+adBusyTag(r.uuid):adTag(r));
+const jobTag=r=>(MARKS[r.uuid]||cutState(r.uuid)?markTag(r)+adBusyTag(r.uuid):adTag(r));
 // Live: Solange eine Werbesuche oder ein Schnitt läuft oder wartet, alle 10 s nachsehen und nur die Hinweise
-// austauschen (die Liste bleibt, wie sie ist – Auswahl und Scrollstand bleiben). Ist ein Schnitt fertig, hat
-// der Eintrag eine neue uuid – dann alles neu laden.
-const jobsBusy=()=>!!(ADS&&(ADS.running||(ADS.wanted||[]).length))||!!(CUT&&(CUT.running||(CUT.queue||[]).length));
+// austauschen (die Liste bleibt, wie sie ist – Auswahl und Scrollstand bleiben). Ist ein Schnitt fertig
+// oder ein Anfang davorgesetzt, hat der Eintrag eine neue uuid – dann alles neu laden.
+const jobsBusy=()=>!!(ADS&&(ADS.running||(ADS.wanted||[]).length))||!!(CUT&&(CUT.running||(CUT.queue||[]).length))||TSJ.some(j=>j.kind=='front'&&!j.ask);
 let JOBSWAS=false;
 setInterval(async()=>{if(cur!='rec'||document.hidden||!(jobsBusy()||JOBSWAS))return;
- const cutBefore=CUT&&CUT.running;
+ const cutBefore=CUT&&CUT.running,tsBefore=TSJ.filter(j=>!j.ask).map(j=>j.uuid);
  await Promise.all([loadAds(),loadMarks()]);if(cur!='rec')return;
- if(cutBefore&&cutBefore!==CUT.running&&CUT.done[cutBefore])return load();
+ if(cutBefore&&cutBefore!==CUT.running&&CUT.done[cutBefore]||tsBefore.some(u=>u&&!tsJob(u)))return load();editDraw();
  document.querySelectorAll('.rjob').forEach(el=>{const r=R(el.dataset.u);if(r){const h=jobTag(r);if(el.innerHTML!==h)el.innerHTML=h}});
  JOBSWAS=jobsBusy()},10000);  // nach dem Ende noch einmal: Ergebnis zeigen

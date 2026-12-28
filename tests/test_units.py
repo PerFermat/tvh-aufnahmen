@@ -800,10 +800,13 @@ class Timeshift(unittest.TestCase):
                 ts.state['jobs'].append(job)
                 ts.busy = lambda: 'rec'  # nebenher läuft eine Aufnahme
                 yield ts, job, info, done
-                end = time.time() + 10
-                while ts.rushing and time.time() < end:  # sonst hielte er Prozesse anderer Tests an
-                    time.sleep(0.05)
-                self.assertFalse(ts.rushing)
+                self.fertig(ts)
+
+    def fertig(self, ts):
+        end = time.time() + 20
+        while (ts.running or ts.app.cutter.running) and time.time() < end:  # sonst hielte er Prozesse anderer Tests an
+            time.sleep(0.01)
+        self.assertFalse(ts.running)
 
     def test_auf_wunsch_davorsetzen(self):
         with self.gesichert() as (ts, job, info, done):
@@ -814,31 +817,28 @@ class Timeshift(unittest.TestCase):
             info['sched_status'] = 'recording'
             self.assertEqual(ts.offer('u'), {})
             with self.assertRaises(ValueError):
-                ts.hurry('u', True)
+                ts.accept('u')
             info['sched_status'] = 'completed'
-            self.assertEqual((ts.offer('u')['rec'], ts.offer('u')['urgent'], ts.offer('x')), (1000040, False, {}))
-            r, end, seen = ts.hurry('u', True), time.time() + 20, set()
-            while 'ok' not in r and time.time() < end:
-                self.assertNotIn('error', r)
-                seen.add(r['pct'])
-                time.sleep(0.005)
-                r = ts.hurry('u')
-            self.assertTrue(any(seen), seen)  # der Fortschritt bewegt sich
-            self.assertEqual((r, done[0][0]), ({'ok': True, 'uuid': 'neu'}, 'u'))
-            self.assertEqual((ts.offer('u'), os.path.exists(job['dir'])), ({}, False))
+            self.assertEqual((ts.offer('u')['rec'], ts.offer('x')), (1000040, {}))
+            with unittest.mock.patch.dict(timeshift.STREAMS, src=[info['filename']]):
+                self.assertFalse(ts.accept('u')['jobs'][0]['ask'])  # läuft im Hintergrund, auch neben einer Aufnahme
+                self.assertEqual(ts.offer('u'), {})
+                end = time.time() + 20
+                while not ts.progress() and time.time() < end:
+                    time.sleep(0.005)
+                self.assertTrue(ts.status()['jobs'][0]['pct'])
+                time.sleep(1)
+                self.assertFalse(done)  # wird gerade abgespielt: noch nicht austauschen
+            self.fertig(ts)
+            self.assertEqual((done[0][0], ts.state['jobs'], os.path.exists(job['dir'])), ('u', [], False))
 
     def test_fehler_beim_davorsetzen(self):
         def kaputt(*a):
             raise ValueError('voll')
         with self.gesichert(kaputt) as (ts, job, info, done):
-            r, end = ts.hurry('u', True), time.time() + 20
-            while 'error' not in r and time.time() < end:
-                time.sleep(0.05)
-                with ts.lock:  # nicht gleich noch einmal beginnen
-                    r = ts.results.get('u') or r
-            self.assertEqual(r, {'error': 'voll'})
-            self.assertFalse(job.get('urgent'))
-            self.assertTrue(os.path.exists(job['dir']))
+            ts.accept('u')
+            self.fertig(ts)
+            self.assertEqual((job['tries'], job['urgent'], os.path.exists(job['dir'])), (1, True, True))
 
     def test_nein_loescht(self):
         with self.gesichert() as (ts, job, info, done):

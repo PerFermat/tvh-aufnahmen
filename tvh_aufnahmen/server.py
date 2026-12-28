@@ -51,7 +51,8 @@ def active_jobs(app):
     c = app.cutter
     ts = app.timeshift
     if ts.running:
-        out.append({'kind': 'timeshift', 'title': ts.running['title'], 'since': ts.running['since'], 'pct': None, 'left': None})
+        out.append({'kind': 'timeshift', 'title': ts.running['title'], 'since': ts.running['since'],
+                    'pct': ts.progress(), 'left': remaining(time.time() - ts.running['since'], ts.progress())})
     elif c.running:
         pr = c.progress()
         out.append({'kind': 'cut', 'title': next((q.get('title') for q in c.state['queue']
@@ -64,7 +65,7 @@ def active_jobs(app):
     out += [{'kind': 'cut', 'wait': True, 'title': q.get('title') or ''}
             for q in c.state['queue'] if not (c.running and q['uuid'] == c.running[0])]
     out += [{'kind': 'timeshift', 'wait': True, 'title': j['title']} for j in ts.status()['jobs']
-            if not (ts.running and ts.running['title'] == j['title'])]
+            if not j['ask'] and not (ts.running and ts.running['title'] == j['title'])]
     for uuid, p in list(c.prep.items()):
         if p['state'] == 'running':
             pct = c.prep_status(uuid).get('pct')
@@ -270,7 +271,7 @@ def make_handler(app):
         '/api/record': lambda h, req: app.timeshift.record(
             load_event(app.tvh, app.archive, req['event']) if req.get('front') else None,
             lambda: record_event(app.tvh, req['event'], req.get('config')), req.get('front')),
-        '/api/timeshift-join': lambda h, req: app.timeshift.hurry(req.get('uuid'), bool(req.get('start'))),
+        '/api/timeshift-join': lambda h, req: app.timeshift.accept(req.get('uuid')),
         '/api/timeshift-discard': lambda h, req: app.timeshift.discard(req.get('uuid')),
         '/api/timeshift-save': lambda h, req: app.timeshift.keep(
             load_event(app.tvh, app.archive, req['event'], req['ch'], req['start'])),

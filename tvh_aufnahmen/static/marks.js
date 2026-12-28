@@ -3,35 +3,26 @@
 // automatisch erkannte Werbung für sie nicht mehr (siehe recBlocks).
 let MARKS={},CUT={queue:[],done:{},running:null},TSJ=[];  // TSJ: Aufnahmen, deren Anfang noch aus dem Timeshift kommt
 async function loadMarks(){try{let t;[MARKS,CUT,t]=await Promise.all([api('/api/marks-all'),api('/api/cut-status'),api('/api/timeshift-status')]);TSJ=t.jobs}catch(e){}}
-const tsTag=u=>{const j=TSJ.find(j=>j.uuid==u);return !j?'':j.ask?`<br><button class="tag idle tstag" title="${L('ts.have_tip')}" onclick="event.stopPropagation();tsFirst('${u}',true)">⏪ ${L('ts.have')}</button>`:
- `<br><span class="tag idle" title="${L('ts.front_tip')}">⏪ ${L('ts.front')}</span>`};
-// Vor dem Abspielen oder Bearbeiten: Liegt der Anfang der Sendung noch gesichert bereit, fragen, ob er davor soll.
-// Ja: sofort zusammenfügen und so lange warten; Nein: endgültig löschen. Gibt die uuid zurück, mit der es weitergeht
-// (nach dem Zusammenfügen kann der Eintrag eine andere haben) – oder null: abgebrochen
-async function tsFirst(uuid,tag){let f;try{f=await api('/api/timeshift-front?uuid='+uuid)}catch(e){return uuid}
- if(!f.from){if(tag)msg(L('srv.ts_recording'));return uuid}
- const d=document.createElement('dialog');d.className='recask';let shut=false,answer=()=>{};
- d.addEventListener('close',()=>{shut=true;d.remove();answer(null)});
- d.onclick=e=>{const b=e.target.closest('[data-r]');if(b)b.dataset.r?answer(b.dataset.r=='1'):d.close()};
- const ask=f.urgent||new Promise(ok=>{answer=ok});
- if(!f.urgent)d.innerHTML=`<h2>${L('ts.join_q')}</h2><p>${L('ts.join_text',{s:hm(f.start),a:hm(f.from),r:hm(f.rec)})}</p>
-  <p class="muted small">${L('ts.join_no_hint')}</p><div class="bar"><button class="b" data-r="1">⏪ ${L('ts.join_yes')}</button>
-  <button class="b sec" data-r="0">${L('ts.join_no')}</button><button class="b sec" data-r="">${L('chn.cancel')}</button></div>`;
- document.body.append(d);d.showModal();const yes=await ask;
- if(yes===null)return null;
- if(!yes){d.close();try{TSJ=(await api('/api/timeshift-discard',{uuid})).jobs}catch(e){msg(e.message);return null}
-  if(cur=='rec')fillRecordings();return uuid}
- d.innerHTML=`<h2>${L('ts.joining')}</h2><div class="meter"><div style="width:0"></div></div><p id="tswait">${L('ts.join_wait')}</p>
-  <p class="muted small">${L('ts.join_close')}</p><div class="bar"><button class="b sec" data-r="">${L('common.close')}</button></div>`;
- let r,start=!f.urgent;
- while(!shut){try{r=await api('/api/timeshift-join',{uuid,start});start=false}catch(e){d.close();msg(e.message);return null}
-  if(r.ok||r.error)break;
-  if(r.pct!=null&&!shut){const left=r.pct>2?r.since*(100-r.pct)/r.pct:0;d.querySelector('.meter div').style.width=r.pct+'%';
-   $('#tswait').textContent=r.pct+' %'+(left?' · '+(left<60?L('ts.left_s'):L('ts.left_m',{n:Math.ceil(left/60)})):'')}
-  await new Promise(x=>setTimeout(x,1000))}
- if(shut)return null;d.close();
- if(r.error){msg(r.error);return null}
- await loadMarks();await load();if(tag)msg(L('srv.n_ts_done_front'),true);return r.uuid}
+// Knopf „Bearbeiten“ – oder, solange der Anfang der Sendung aus dem Timeshift bereitliegt, stattdessen „Anfang ergänzen“
+// (fragt nach) bzw. der Fortschritt, bis er davorsteht: Vorher zu schneiden lohnt nicht
+const tsJob=u=>TSJ.find(j=>j.uuid==u&&j.kind=='front');
+function editBtn(u,pre=''){const j=tsJob(u);
+ return !j?`<button class="b sec" onclick="recEdit('${u}')" title="${L('ed.tip')}">${pre}${L('common.edit')}</button>`:
+ j.ask?`<button class="b sec" onclick="tsAsk('${u}')" title="${L('ts.have_tip')}">⏪ ${L('ts.have')}</button>`:
+ `<button class="b sec" disabled title="${L('ts.front_tip')}">⏪ ${j.pct==null?L('ts.front'):j.pct+' %'}</button>`}
+const editBox=(u,pre='')=>`<span class="redit" data-u="${u}" data-pre="${pre}">${editBtn(u,pre)}</span>`;
+const editDraw=()=>document.querySelectorAll('.redit').forEach(el=>{const h=editBtn(el.dataset.u,el.dataset.pre);
+ if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}});
+// Soll der gesicherte Anfang vor die Aufnahme? Ja: im Hintergrund zusammenfügen; Nein: endgültig löschen
+async function tsAsk(uuid){let f;try{f=await api('/api/timeshift-front?uuid='+uuid)}catch(e){return msg(e.message)}
+ if(!f.from)return msg(L('srv.ts_recording'));
+ const d=document.createElement('dialog');d.className='recask';d.addEventListener('close',()=>d.remove());
+ d.innerHTML=`<h2>${L('ts.join_q')}</h2><p>${L('ts.join_text',{s:hm(f.start),a:hm(f.from),r:hm(f.rec)})}</p>
+  <p class="muted small">${L('ts.join_no_hint')}</p><div class="bar"><button class="b" data-r="join">⏪ ${L('ts.join_yes')}</button>
+  <button class="b sec" data-r="discard">${L('ts.join_no')}</button><button class="b sec" data-r="">${L('chn.cancel')}</button></div>`;
+ d.onclick=async e=>{const b=e.target.closest('[data-r]');if(!b)return;const w=b.dataset.r;d.remove();if(!w)return;
+  try{TSJ=(await api('/api/timeshift-'+w,{uuid})).jobs;editDraw();if(w=='join'){JOBSWAS=true;msg(L('ts.join_bg'),true)}}catch(e){msg(e.message)}};
+ document.body.append(d);d.showModal()}
 // Was beim Abspielen übersprungen wird – wie skip_blocks in marks.py
 function markSkips(m,dur){const keep=[];let t=m.start||0;const stop=m.end||dur;
  for(const [a,b] of m.ads||[]){if(b<=t||a>=stop)continue;if(a>t+.5)keep.push([t,Math.min(a,stop)]);t=Math.max(t,b)}
@@ -67,7 +58,7 @@ const mkStep=s=>s>=60?s/60+' min':s+' s';
 // Fenster „Bearbeiten“ mit drei Reitern: Schnittmarken, Metadaten (Titel, Beschreibung), Datei ersetzen (nach den
 // Marken schneiden oder eine andere Datei hochladen). Alles auf einmal gezeichnet und nur umgeblendet – ungespeicherte
 // Marken bleiben beim Reiterwechsel erhalten.
-async function recEdit(uuid,tab){if(!(uuid=await tsFirst(uuid)))return;const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
+async function recEdit(uuid,tab){const r=R(uuid);let d;try{d=await api('/api/marks?uuid='+uuid)}catch(e){return msg(e.message)}
  const m=d.marks||{start:null,end:null,ads:[]};
  MK={uuid,dur:d.duration||Math.max(60,r.stop-r.start),t:m.start||0,start:m.start,end:m.end,ads:(m.ads||[]).map(x=>[...x]),
   open:null,sel:null,detected:d.detected||[],repeats:d.repeats||[],pad:d.padding||{},undo:[],saved:JSON.stringify(m)};
