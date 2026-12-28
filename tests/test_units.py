@@ -2652,6 +2652,41 @@ class FolgeImTitel(unittest.TestCase):
         self.assertEqual((s.queue, s.urgent), ({}, []))  # aber nicht eigens suchen
 
 
+class AufnahmeImPlayer(unittest.TestCase):
+    """live_event: Welche Sendung nimmt der Knopf im Live-Player auf?"""
+    def ask(self, at, recs=(), pending=False):
+        now = time.time()
+        ev = lambda i, a, b, ch='c': {'eventId': i, 'title': f'S{i}', 'channelUuid': ch, 'start': now + a, 'stop': now + b}
+
+        class FakeTvh:
+            def call(self, path, **kw):
+                if path == 'epg/events/grid':
+                    return {'entries': [ev(3, 600, 900), ev(2, -600, 600)]}
+                return {'entries': [dict(ev(0, *r), channel='c', sched_status='recording') for r in recs]}
+
+        class Archive:
+            def day(self, a, b):
+                return [e for e in (ev(1, -1800, -600), ev(9, -1800, -500, 'x'), ev(2, -600, 600)) if a <= e['start'] < b]
+
+        class Shift:
+            def coverage(self, *a):
+                return {'pending': True} if pending else {}
+        from tvh_aufnahmen import live
+        return live.live_event(FakeTvh(), Archive(), Shift(), 'c', at and now + at)
+
+    def test_sendung(self):
+        r = self.ask(None)
+        self.assertEqual((r['eventId'], r['ended'], r['rec']), (2, False, False))
+        r = self.ask(-700)  # zurückgespult in die vorige
+        self.assertEqual((r['eventId'], r['ended'], r['rec']), (1, True, False))
+        self.assertTrue(self.ask(-700, pending=True)['rec'])
+        self.assertEqual(self.ask(-5000), {})
+
+    def test_laeuft(self):
+        self.assertTrue(self.ask(None, [(-600, 600)])['rec'])
+        self.assertFalse(self.ask(None, [(-1800, -600)])['rec'])  # Nachlauf der vorigen
+
+
 class Bilderreihe(unittest.TestCase):
     def test_stellen(self):
         k = [round(i * 0.64, 2) for i in range(1000)]  # 0 … 639,36

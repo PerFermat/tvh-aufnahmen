@@ -50,6 +50,27 @@ def live_channels(tvh, archive=None, upcoming=3):
     return {'time': now, 'channels': chans}
 
 
+def live_event(tvh, archive, timeshift, channel, at):
+    """Die Sendung eines Senders zur Uhrzeit at (Aufnahmeknopf im Player; beim Zurückspulen kann sie schon vorbei
+    sein – dann aus dem Archiv). rec: wird gerade aufgenommen bzw. schon aus dem Timeshift gesichert."""
+    now = time.time()
+    at = min(float(at or now), now)
+    ev = next((e for e in tvh.call('epg/events/grid', channel=channel, limit=2000).get('entries', [])
+               if e.get('channelUuid') == channel and e.get('start', 0) <= at < e.get('stop', 0)), None)
+    if not ev:  # laufende nicht aus dem Archiv: nach einem Neustart passt ihre Kennung nicht mehr
+        ev = max((e for e in archive.day(at - 12 * 3600, at + 1)
+                  if e.get('channelUuid') == channel and at < e.get('stop', 0) <= now),
+                 key=lambda e: (e['start'], int(e['eventId'])), default=None)
+    if not ev:
+        return {}
+    if ev['stop'] <= now:
+        rec = bool(timeshift.coverage(channel, ev['start'], ev['stop']).get('pending'))
+    else:
+        rec = any(r.get('channel') == channel and r.get('start', 0) < ev['stop'] and r.get('stop', 0) > ev['start']
+                  for r in running_recordings(tvh))
+    return dict(_brief(ev), rec=rec, ended=ev['stop'] <= now)
+
+
 # Qualitätsstufen beim Abspielen: Name in der Oberfläche → Stream-Profil in TVHeadend.
 # „Home“ ist das unveränderte Original; die anderen rechnet TVHeadend herunter (Transcode-Profile).
 # Name und Beschreibung stehen in den Sprachdateien (quality.<profil>, quality.<profil>.info).

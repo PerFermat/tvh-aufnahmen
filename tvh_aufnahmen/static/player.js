@@ -129,7 +129,7 @@ document.addEventListener('fullscreenchange',()=>{const w=$('#pwrap');if(w){w.cl
 function playerDialog(title,sub,extra){dialog(`<h2 style="margin:0 90px 2px 0">${esc(title)}</h2><div class="muted">${esc(sub)}</div>
  <div class="pwrap" id="pwrap" onmousemove="pControls()" ontouchstart="pControls()"><video id="pv" controls controlslist="nofullscreen" playsinline autoplay ondblclick="event.preventDefault();pFull()"></video>
   <button class="b sec pchl" id="pchl" onclick="event.stopPropagation();chPanel()" title="${L('pl.chlist_tip')}" hidden>☰</button>
-  <div class="pctl"><div class="pbtns"><button class="b sec zc" id="ppp" onclick="pPlay()">⏸</button><button class="b sec zc" id="pmu" onclick="pMute()">🔊</button>
+  <div class="pctl"><div class="pbtns"><button class="b sec prec" onclick="pRec()" hidden></button><button class="b sec zc" id="ppp" onclick="pPlay()">⏸</button><button class="b sec zc" id="pmu" onclick="pMute()">🔊</button>
    <button class="b sec" id="pzb" onclick="pZoom()"></button><button class="b sec" id="prot" onclick="pRotate()" title="${L(
     'pl.rot_tip')}">⟳</button><button class="b sec" onclick="pFull()" title="${L(
     'pl.fs_tip')}">⛶</button>${POPUP?'':`<button class="b sec" onclick="pPopout()" title="${L('pl.popout_tip')}">⧉</button>`}</div>
@@ -156,7 +156,7 @@ function pPopout(){if(!PCUR)return;const v=$('#pv'),o=new URLSearchParams({w:Dat
 async function playLive(uuid,zap){await qualities();
  const c=(LIVE&&LIVE.channels.find(x=>x.uuid==uuid))||(EPG&&EPG.channels.find(x=>x.uuid==uuid))||(S&&S.channels.find(x=>
   x.uuid==uuid))||{name:L('common.channel')};
- const bar=`${qualSel()}<button class="b sec" onclick="playLive('${uuid}',true)">${L('pl.reload')}</button>
+ const bar=`<button class="b sec prec" onclick="pRec()" hidden></button>${qualSel()}<button class="b sec" onclick="playLive('${uuid}',true)">${L('pl.reload')}</button>
   <a class="b sec" style="text-decoration:none" href="${playHref(uuid,pq())}" onclick="pToVlc(event,this,'${uuid}')">${L('pl.vlc')}</a>
   <button class="b sec" onclick="ttFromPlayer('${uuid}','${esc(c.name).replace(/'/g,'')}')">${L('common.teletext')}</button>${subsBtn(
   )}<span class="muted small zaphint">${L('pl.zap_tip')}</span>`;
@@ -164,7 +164,7 @@ async function playLive(uuid,zap){await qualities();
   if(POPUP)document.title=c.name;$('#pmsg').className='muted small';$('#pmsg').textContent=L('pl.loading')}
  else playerDialog(c.name,'Live',`${shBar()}<div class="bar" id="plbar" style="margin:8px 0 0">${bar}</div><div class="plepg" id="plepg"></div>`);
  plEpg(uuid);
- PCUR={live:uuid};if($('#pchl'))$('#pchl').hidden=false;
+ PCUR={live:uuid};pRecState();if($('#pchl'))$('#pchl').hidden=false;
  // erst fragen, ob es geht – den Fehlertext des Streams selbst kann der Player nicht lesen
  try{await api('/api/live-check?uuid='+uuid+(PSH?'&c='+PSH.c:''))}catch(e){if($('#pmsg')&&PCUR&&PCUR.live==uuid){stopPlayer();
   $('#pmsg').className='alert';$('#pmsg').textContent=e.message}return}
@@ -208,11 +208,33 @@ function shSeek(t){if(!PSH||!PCUR||!PCUR.live)return;const P=PSH,v=$('#pv'),q=en
  P.live=!P.active||!P.from||t>=shNow()-SHLIVE;$('#pmsg').className='muted small';$('#pmsg').textContent=P.live?L('pl.loading'):L('sh.loading',{t:shClock(Math.max(P.from,t))});
  if(P.live){P.base=null;startPlayer(`/api/play-live?uuid=${P.uuid}&q=${q}`,()=>shSeek(Infinity))}
  else{P.base=t=Math.max(P.from+1,t);startPlayer(`/api/play-shift?c=${P.c}&t=${t.toFixed(1)}&q=${q}`,()=>shSeek(shPos()))}
- v.addEventListener('playing',()=>{if(PSH!==P)return;$('#pmsg').textContent='';if(P.live)P.base=shNow()-1-v.currentTime;shDraw()},{once:true});shDraw()}
+ v.addEventListener('playing',()=>{if(PSH!==P)return;$('#pmsg').textContent='';if(P.live)P.base=shNow()-1-v.currentTime;shDraw()},{once:true});shDraw();pRecState()}
 // keep: das Player-Fenster übernimmt den Puffer
 function shEnd(keep){const P=PSH;PSH=null;if(!P)return;clearInterval(P.timer);
  if(!keep)fetch('/api/shift-stop',{method:'POST',keepalive:true,body:JSON.stringify({c:P.c})}).catch(()=>{})}
 addEventListener('pagehide',()=>{if(PSH)shEnd()});
+
+// Aufnahmeknopf im Live-Player (unter dem Bild; im Vollbild oben im Bild): gilt für die Sendung, die gerade zu sehen ist.
+// Laufende: mit Nachfrage wie überall; zurückgespult in eine schon beendete: ganz aus dem Timeshift speichern.
+let PREC=null,PRECT=null;
+const pRecEvent=()=>api(`/api/live-event?ch=${PCUR.live}&t=${PSH&&PSH.uuid==PCUR.live&&!PSH.live?Math.floor(shPos()):''}`);
+const pSay=(t,ok)=>fsEl()&&$('#pwrap')?posdShow(null,t):msg(t,ok);
+function pRecDraw(){const on=PREC&&PREC.rec;document.querySelectorAll('.prec').forEach(b=>{b.hidden=!PREC||!PREC.eventId;
+ b.disabled=!!on;b.classList.toggle('on',!!on);b.textContent=on?'● '+L('pl.rec_on'):'⏺ '+L('ev.record');b.title=PREC&&PREC.title||''})}
+async function pRecState(){clearTimeout(PRECT);if(!PCUR||!PCUR.live||!$('#pwrap')){PREC=null;return}
+ const u=PCUR.live;if(PREC&&PREC.channelUuid!=u)PREC=null;pRecDraw();
+ let r=null;try{r=await pRecEvent()}catch(e){}
+ if(!PCUR||PCUR.live!=u)return;if(r)PREC=r;pRecDraw();clearTimeout(PRECT);PRECT=setTimeout(pRecState,20000)}
+async function pRec(){const u=PCUR&&PCUR.live;if(!u)return;const lock=x=>document.querySelectorAll('.prec').forEach(b=>b.disabled=x);lock(true);
+ try{const e=await pRecEvent();  // frisch: seit dem letzten Nachsehen kann die nächste Sendung begonnen haben
+  if(!e.eventId||e.rec)return pRecState();
+  if(e.ended){await api('/api/timeshift-save',{event:e.eventId,ch:u,start:e.start});pSay(L('ts.saved',{t:e.title}),true)}
+  else{const front=await recAsk(u,e.start,e.stop);if(front===null)return lock(false);
+   const r=await api('/api/record',{event:e.eventId,config:'',front});liveRec(e);
+   if(r.conflict)pSay(L('up.planned',{t:e.title})+'\n\n⚠ '+conflictText(r)+'\n'+r.conflict.titles.join(', '));
+   else if(front)pSay(L(r.front?'ts.rec_ok':'ts.rec_gone',{t:e.title}),!!r.front);else pSay(L('pl.rec_started',{t:e.title}),true)}
+  if(PCUR&&PCUR.live==u){PREC={...e,rec:true};pRecDraw();clearTimeout(PRECT);PRECT=setTimeout(pRecState,5000)}
+ }catch(err){lock(false);pSay(err.message)}}
 
 // Auf dem Handy (schmal, nicht im Vollbild ist unter dem Bild Platz): die kommenden Sendungen des Senders mit
 // Aufnehmen/Erinnern; beim Umschalten neu. Ältere Antworten nach schnellem Umschalten werden verworfen.

@@ -1246,6 +1246,8 @@
   "live.ch_epg_tip": "Programme of this channel",
   "live.ch_back": "Back",
   "pl.more_events": "More programmes",
+  "pl.rec_on": "Recording",
+  "pl.rec_started": "Recording: {t}",
   "live.ch_none": "No upcoming programmes",
   "mk.pip_prev": "Previous keyframe {t} – click to jump there",
   "mk.pip_next": "Next keyframe {t} – click to jump there",

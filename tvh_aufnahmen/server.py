@@ -17,7 +17,7 @@ from .channels import channel_list, channel_numbers, set_icon, tag_create, tag_d
 from .epg import check_uuid, epg_channel, epg_day, epg_marks, epg_search, event_detail, load_event, poster_status, repeats
 from .files import file_exists
 from .i18n import _
-from .live import channel_icon, channel_playlist, live_channels, qualities
+from .live import channel_icon, channel_playlist, live_channels, live_event, qualities
 from .marks import download_names, keyframes_around, marks_info, rec_file, step_keyframe, strip, suggest
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
@@ -145,6 +145,7 @@ def make_handler(app):
                                                               float(q.get('t') or 0), int(q.get('dir') or 1))},
         '/api/playlist': lambda h, q: h.playlist(q['uuid']),
         '/api/live': lambda h, q: live_channels(app.tvh, app.archive),
+        '/api/live-event': lambda h, q: live_event(app.tvh, app.archive, app.timeshift, q.get('ch'), q.get('t')),
         '/api/channel-playlist': lambda h, q: h.channel_playlist(q['uuid'], q.get('profile')),
         '/api/qualities': lambda h, q: qualities(app.tvh),
         '/api/thumb': lambda h, q: h.thumb(q['uuid'], q.get('size', 'small')),
