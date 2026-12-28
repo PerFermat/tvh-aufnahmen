@@ -1288,5 +1288,8 @@
   "ts.ask": "Was aufnehmen?",
   "ts.ask_start": "Von Anfang an",
   "ts.ask_since": "Ab {a} Uhr",
-  "ts.ask_now": "Ab jetzt"
+  "ts.ask_now": "Ab jetzt",
+  "ts.ask_begin": "Beginn {s} Uhr",
+  "ts.ask_pre": "Beginn {s} Uhr, mit Vorlauf ab {a} Uhr",
+  "ts.ask_part": "Beginn {s} Uhr, im Timeshift erst ab {a} Uhr"
 }

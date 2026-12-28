@@ -185,8 +185,11 @@ class Timeshift:
         b = self.best(channel, start, min(stop, now))
         if not b:
             return {}
-        return {'from': max(start, b['from']), 'to': min(stop, now),
-                'full': b['from'] <= start + 5 and stop <= now, 'start_ok': b['from'] <= start + 5}
+        res = {'from': max(start, b['from']), 'to': min(stop, now),
+               'full': b['from'] <= start + 5 and stop <= now, 'start_ok': b['from'] <= start + 5}
+        if stop > now:  # läuft noch: ab wann „von Anfang an“ aufgenommen würde – mit Vorlauf, soweit im Puffer
+            res['rec_from'] = max(start - self.padding(channel)[0], b['from'])
+        return res
 
     # ---------- Aufträge ----------
     def padding(self, channel):

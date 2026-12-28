@@ -1288,5 +1288,8 @@
   "ts.ask": "What to record?",
   "ts.ask_start": "From the beginning",
   "ts.ask_since": "From {a}",
-  "ts.ask_now": "From now"
+  "ts.ask_now": "From now",
+  "ts.ask_begin": "Started at {s}",
+  "ts.ask_pre": "Started at {s}, with lead-in from {a}",
+  "ts.ask_part": "Started at {s}, in timeshift only from {a}"
 }

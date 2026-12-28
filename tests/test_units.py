@@ -777,7 +777,11 @@ class Timeshift(unittest.TestCase):
         self.assertTrue(ts.coverage('c', now - 3000, now - 1000)['full'])
         part = ts.coverage('c', now - 5000, now - 1000)
         self.assertEqual((part['full'], int(part['from']), int(part['to'])), (False, int(now - 3600), int(now - 1000)))
+        ts.padding = lambda ch: (300, 900)
         running = ts.coverage('c', now - 3000, now + 1000)
+        self.assertEqual(int(running['rec_from']), int(int(now - 3000) - 300))  # mit Vorlauf
+        self.assertEqual(int(ts.coverage('c', now - 3500, now + 1000)['rec_from']), int(now - 3600))  # nur teilweise
+        self.assertNotIn('rec_from', part)
         self.assertEqual((running['full'], running['start_ok']), (False, True))
         self.assertEqual((ts.coverage('c', now - 9000, now - 3700), ts.coverage('d', now - 3000, now)), ({}, {}))
         self.assertEqual(ts.coverage('x', 5, 50), {'pending': True})
