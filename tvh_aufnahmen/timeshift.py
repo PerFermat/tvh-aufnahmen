@@ -3,7 +3,10 @@
 Wer eine Sendung mit Timeshift ansieht (etwa in Kodi), hat das Gesehene noch im Puffer – TVHeadend löscht ihn beim
 Umschalten. Startet auf demselben Sender eine Aufnahme, werden die passenden Minutendateien gesichert (harte Links:
 kein Platz, kein Lesen) und nach der Aufnahme im Leerlauf nahtlos davor gesetzt (tsbuffer.join). Auch eine schon
-beendete Sendung lässt sich so speichern, soweit sie noch im Puffer ist."""
+beendete Sendung lässt sich so speichern, soweit sie noch im Puffer ist.
+
+Anders als Werbesuche und Schnitt läuft das Davorsetzen auch, während jemand fernsieht – beim Aufnehmen ist das der
+Normalfall –, dann aber gebremst (Pace). Nur eine laufende Aufnahme oder Wiedergabe des Tools hält es auf."""
 import json
 import os
 import re
@@ -17,9 +20,8 @@ from . import idle
 from .ads import probe
 from .cutter import HEADROOM, tmp_path
 from .i18n import _
-from .player import STREAMS
 from .recordings import NO_EXTRA, create_entry
-from .tsbuffer import DVBSUB, PRIVATE, VIDEO, Unreadable, Writer, join, make_tables, packets, write
+from .tsbuffer import DVBSUB, PRIVATE, VIDEO, Stopped, Unreadable, Writer, join, make_tables, packets, write
 from .tvh import entry_info, running_recordings
 
 STATE = os.path.expanduser('~/.cache/tvh-aufnahmen/timeshift.json')
@@ -28,7 +30,8 @@ TICK = 10          # Sekunden
 MINUTE = 60
 MIN_GAIN = 20      # so viele Sekunden muss der Puffer mindestens bringen
 AFTER_REC = 30     # so weit über den Beginn der Aufnahme hinaus sichern (zum Wiederfinden des Anschlusses)
-KEEP_DONE = 50
+RATE = 20 * 1024 * 1024  # Byte/s (Lesen und Schreiben zusammen), solange jemand fernsieht
+SYNC = 16 * 1024 * 1024  # so oft auf die Platte schreiben lassen – sonst kommt es später als ein einziger Schwall
 
 
 def name_time(path):
@@ -70,12 +73,37 @@ def assign(dirs, subs):
     return out
 
 
+class Pace:
+    """Bremst das Zusammenfügen, solange jemand fernsieht, und bricht ab, sobald aufgenommen wird. busy() wie
+    idle.busy: None, 'stream' oder ein Grund aufzuhören."""
+    def __init__(self, busy):
+        self.busy, self.asked, self.slow = busy, 0, False
+        self.since, self.done, self.dirty = time.time(), 0, 0
+
+    def __call__(self, n, out=None):
+        now = time.time()
+        if now - self.asked >= 5:  # nicht bei jedem Stück TVHeadend fragen
+            why = self.busy()
+            if why not in (None, 'stream'):
+                raise Stopped(why)
+            self.asked, self.slow, self.since, self.done = now, why == 'stream', now, 0
+        if not self.slow:
+            return
+        self.done += n
+        self.dirty += n if out else 0
+        if self.dirty >= SYNC:
+            self.dirty = 0
+            os.fdatasync(out.fileno())
+        ahead = self.done / RATE - (time.time() - self.since)
+        if ahead > 0:
+            time.sleep(ahead)
+
+
 class Timeshift:
     def __init__(self, app):
         self.app = app
         self.lock = threading.RLock()
         self.running = None  # Auftrag, der gerade zusammengefügt wird
-        self.asked = 0
         try:
             with open(STATE) as f:
                 self.state = json.load(f)
@@ -322,13 +350,8 @@ class Timeshift:
         with self.lock:
             return any(j.get('uuid') == uuid for j in self.state['jobs'])
 
-    def disturbed(self):
-        if STREAMS['n']:
-            return True
-        if time.time() - self.asked < 5:  # nicht bei jedem Stück TVHeadend fragen
-            return False
-        self.asked = time.time()
-        return bool(idle.busy(self.app.tvh))
+    def busy(self):
+        return idle.busy(self.app.tvh)
 
     def step(self):
         with self.lock:
@@ -336,7 +359,11 @@ class Timeshift:
             if self.running or not job:
                 return
         cutter, ads = self.app.cutter, getattr(self.app, 'ads', None)
-        if cutter.idle_reason() or cutter.running or ads and ads.proc:
+        if cutter.running or any(p['state'] == 'running' for p in list(cutter.prep.values())):
+            return
+        if ads and ads.proc and not ads.paused:  # sucht gerade Werbung (angehalten, solange jemand fernsieht)
+            return
+        if self.busy() not in (None, 'stream'):
             return
         with cutter.lock:
             if cutter.running or cutter.state.get('install'):
@@ -351,6 +378,8 @@ class Timeshift:
             if ok:
                 self.drop(job)
                 self.app.jobs.notify(_('srv.n_ts_done', t=job['title']), _('srv.n_ts_done_' + job['kind']), 'rewind', 2)
+        except Stopped:  # eine Aufnahme beginnt: später von vorn
+            pass
         except LookupError:
             if job['kind'] == 'front' and self.as_event(job):
                 return
@@ -411,9 +440,7 @@ class Timeshift:
         if shutil.disk_usage(os.path.dirname(fn)).free < size + sum(map(os.path.getsize, files)) * 1.1 + HEADROOM:
             raise ValueError(_('srv.cut_no_space'))
         try:
-            got = join(files, fn, tmp, (job['want'] - job['epoch']) * 1e6, self.disturbed)
-            if got is None:
-                return None
+            got = join(files, fn, tmp, (job['want'] - job['epoch']) * 1e6, Pace(self.busy))
             at, extra = got
             total, old = probe(tmp)[0], probe(fn)[0]
             if abs(total - old - extra) > 3 or extra < 1:
@@ -449,10 +476,8 @@ class Timeshift:
             with open(tmp, 'wb') as out:
                 pcr = next(t['pid'] for t in tracks if t['kind'] in VIDEO)
                 w = Writer(out, make_tables(tracks, pcr), pcr, {t['track']: (t['pid'], t['sid']) for t in tracks}, 0)
-                got = write(files, w, (job['want'] - job['epoch']) * 1e6, None, self.disturbed,
+                got = write(files, w, (job['want'] - job['epoch']) * 1e6, None, Pace(self.busy),
                             (job['until'] - job['epoch']) * 1e6)
-                if got is None:
-                    return None
                 out.flush()
                 os.fsync(out.fileno())
             total = probe(tmp)[0]

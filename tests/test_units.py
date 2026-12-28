@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 from datetime import datetime
 from unittest import mock
@@ -750,6 +751,23 @@ class Timeshift(unittest.TestCase):
             self.assertEqual((sorted(os.listdir(dst)), job['state']), (['tvh-120000076', 'tvh-60000076'], 'wait'))
             shutil.rmtree(src)  # umgeschaltet: TVHeadend löscht den Puffer
             self.assertGreater(os.path.getsize(os.path.join(dst, 'tvh-60000076')), 100000)
+
+    def test_bremse(self):
+        with tempfile.TemporaryDirectory() as d:
+            files, rec, out = self.buffer(d, 60), os.path.join(d, 'rec.ts'), os.path.join(d, 'out.ts')
+            self.recording(rec, 1003, 3000, 0)
+            state, slept = ['stream'], []
+            with unittest.mock.patch.object(timeshift.time, 'sleep', slept.append), \
+                    unittest.mock.patch.object(timeshift, 'SYNC', 1024 * 1024):
+                tsbuffer.join(files, rec, out, 0, timeshift.Pace(lambda: state[0]))  # jemand schaut: gebremst
+                self.assertTrue(slept)
+                slept.clear()
+                state[0] = None
+                tsbuffer.join(files, rec, out, 0, timeshift.Pace(lambda: state[0]))  # Leerlauf: volle Fahrt
+                self.assertFalse(slept)
+                state[0] = 'rec'
+                with self.assertRaises(tsbuffer.Stopped):
+                    tsbuffer.join(files, rec, out, 0, timeshift.Pace(lambda: state[0]))
 
     def test_abdeckung(self):
         now = time.time()

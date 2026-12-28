@@ -14,6 +14,7 @@ PKT = struct.Struct('<qqqiiBBBBB')    # dts, pts, pcr, Dauer, (Zähler), Spurart
 PKT_LEN = 64
 SMT_PACKET, SMT_MAX = 0, 20
 MAX_PACKET = 32 * 1024 * 1024
+CHUNK = 1024 * 1024
 WRAP = 1 << 33
 HZ = 90000
 TS = 188
@@ -27,6 +28,26 @@ PRIVATE = (10, 16, DVBSUB)            # als „private stream 1“ (0xbd)
 
 class Unreadable(ValueError):
     """Der Puffer hat einen anderen Aufbau als erwartet."""
+
+
+class Stopped(Exception):
+    """Unterbrochen (pace) – später von vorn."""
+
+
+def read_paced(f, pace, size=-1):
+    """Wie f.read(size), in Stücken: pace(n) wird für je n gelesene oder geschriebene Bytes gerufen; es kann bremsen
+    oder mit Stopped abbrechen."""
+    if not pace:
+        return f.read(size)
+    parts, left = [], size
+    while left:
+        b = f.read(CHUNK if left < 0 else min(CHUNK, left))
+        if not b:
+            break
+        parts.append(b)
+        left -= len(b) if left > 0 else 0
+        pace(len(b))
+    return b''.join(parts)
 
 
 class Packet:
@@ -64,11 +85,11 @@ class Packet:
         return b'\0\0\0' + data.lstrip(b'\0')
 
 
-def packets(path):
+def packets(path, pace=None):
     """Die Bild-, Ton- und Untertitelpakete einer Minutendatei. Ein angefangener Satz am Ende (die Datei wird gerade
     geschrieben) beendet das Lesen; passt der Aufbau nicht, Unreadable."""
     with open(path, 'rb') as f:
-        b = f.read()
+        b = read_paced(f, pace)
     p, n = 0, len(b)
     while p + 8 <= n:
         size = int.from_bytes(b[p:p + 8], 'little')
@@ -301,18 +322,17 @@ class Writer:
         self.size += TS * len(out)
 
 
-def write(files, writer, first, ends=None, check=None, until=None):
+def write(files, writer, first, ends=None, pace=None, until=None):
     """Pakete ab dem letzten I-Bild vor der Zeit first (µs, sonst ab dem ersten danach) schreiben. ends: Spur →
-    Zeitstempel (mit Versatz), vor dem Schluss ist; until: letzte Zeit (µs). Gibt (Beginn in µs, Dauer in s) zurück; None, wenn check() abbricht."""
-    start = find_start(files, first)
+    Zeitstempel (mit Versatz), vor dem Schluss ist; until: letzte Zeit (µs).
+    Gibt (Beginn in µs, Dauer in s) zurück."""
+    start = find_start(files, first, pace)
     if start is None:
         raise Unreadable('kein I-Bild')
     begin, at = start
-    last, open_ends = None, set(ends or ())
+    last, open_ends, done = None, set(ends or ()), 0
     for f in files:
-        if check and check():
-            return None
-        for p in packets(f):
+        for p in packets(f, pace):
             if p.track not in writer.pids or until is not None and p.time > until:
                 continue
             if last is None and not (p.key and p.pts == begin):
@@ -326,6 +346,10 @@ def write(files, writer, first, ends=None, check=None, until=None):
                     open_ends.discard(p.track)
                     continue
             writer.packet(p)
+            if pace and writer.size - done >= CHUNK:
+                writer.out.flush()
+                pace(writer.size - done, writer.out)
+                done = writer.size
             if p.video:
                 last = p.dts if last is None else max(last, p.dts, key=lambda v: diff(v, begin))
         if ends is not None and not any(t in open_ends for t in ends if writer.pids[t][1] != 0xbd):
@@ -333,11 +357,11 @@ def write(files, writer, first, ends=None, check=None, until=None):
     return at, diff(last, begin) / HZ if last is not None else 0.0
 
 
-def find_start(files, first):
+def find_start(files, first, pace=None):
     """(pts, Zeit) des I-Bilds, mit dem es losgeht."""
     best = None
     for f in files:
-        for p in packets(f):
+        for p in packets(f, pace):
             if p.key:
                 if best is None or p.time <= first:
                     best = (p.pts, p.time)
@@ -350,11 +374,11 @@ def digest(data):
     return hashlib.blake2b(data, digest_size=16).digest()
 
 
-def locate(files, rec):
+def locate(files, rec, pace=None):
     """Wo beginnt die Aufnahme rec im Puffer? {offset, ends, pids, psi, pcr}: Versatz der Zeitstempel, je Spur der
     erste Zeitstempel der Aufnahme und ihre PIDs. None: nicht gefunden."""
     with open(rec, 'rb') as f:
-        head = f.read(READ)
+        head = read_paced(f, pace, READ)
     psi, pcr, kinds = tables(head)
     units = list(pes_units(head))
     video = [u for u in units if kinds.get(u.pid) in VIDEO and u.dts is not None]
@@ -364,7 +388,7 @@ def locate(files, rec):
     known.pop(None, None)
     offset, near, votes = None, [], {}
     for f in reversed(files):  # die Aufnahme beginnt gegen Ende
-        got = list(packets(f))
+        got = list(packets(f, pace))
         for p in got:
             if p.video:
                 u = known.get(picture(p.kind, p.data))
@@ -403,19 +427,17 @@ def locate(files, rec):
         p.kind in AUDIO and p.track in pids for p in near)}
 
 
-def join(files, rec, out, first, check=None, progress=None):
+def join(files, rec, out, first, pace=None):
     """Den Puffer ab der Zeit first (µs) vor die Aufnahme rec setzen und als Datei out schreiben; rec bleibt
-    unverändert. Gibt (Beginn in µs, Dauer des Anfangs in s) zurück, None bei Abbruch durch check()."""
-    loc = locate(files, rec)
+    unverändert. Gibt (Beginn in µs, Dauer des Anfangs in s) zurück."""
+    loc = locate(files, rec, pace)
     if not loc or not loc['audio']:
         raise LookupError('Anschluss nicht gefunden')
     with open(out, 'wb') as dst, open(rec, 'rb') as src:
         w = Writer(dst, loc['psi'], loc['pcr'], loc['pids'], loc['offset'])
-        got = write(files, w, first, loc['ends'], check)
-        if got is None:
-            return None
+        got = write(files, w, first, loc['ends'], pace)
         waiting = {pid for pid, _sid in loc['pids'].values()}
-        head = src.read(READ)
+        head = read_paced(src, pace, READ)
         for o in range(0, len(head) - TS + 1, TS):
             pid = (head[o + 1] & 31) << 8 | head[o + 2]
             if pid in waiting:
@@ -427,14 +449,12 @@ def join(files, rec, out, first, check=None, progress=None):
                           + b'\xff' * 182)
             dst.write(head[o:o + TS])
         while True:
-            chunk = src.read(4 * 1024 * 1024)
+            chunk = src.read(CHUNK)
             if not chunk:
                 break
-            if check and check():
-                return None
             dst.write(chunk)
-            if progress:
-                progress(dst.tell())
+            if pace:
+                pace(2 * len(chunk), dst)
         dst.flush()
         os.fsync(dst.fileno())
     return got
