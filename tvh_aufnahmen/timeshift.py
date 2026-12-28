@@ -30,8 +30,8 @@ TICK = 10          # Sekunden
 MINUTE = 60
 MIN_GAIN = 20      # so viele Sekunden muss der Puffer mindestens bringen
 AFTER_REC = 30     # so weit über den Beginn der Aufnahme hinaus sichern (zum Wiederfinden des Anschlusses)
-RATE = 20 * 1024 * 1024  # Byte/s (Lesen und Schreiben zusammen), solange jemand fernsieht
-SYNC = 16 * 1024 * 1024  # so oft auf die Platte schreiben lassen – sonst kommt es später als ein einziger Schwall
+RATE = 10 * 1024 * 1024  # Byte/s (Lesen und Schreiben zusammen), solange jemand fernsieht
+SYNC = 1024 * 1024  # so oft auf die Platte schreiben lassen – sonst kommt es später als ein einziger Schwall
 
 
 def name_time(path):
