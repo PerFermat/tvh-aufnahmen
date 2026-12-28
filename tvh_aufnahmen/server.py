@@ -127,6 +127,7 @@ def make_handler(app):
         '/api/config': lambda h, q: app.public(),
         '/api/timeshift': lambda h, q: app.timeshift.coverage(q['ch'], int(q['start']), int(q['stop'])),
         '/api/timeshift-status': lambda h, q: app.timeshift.status(),
+        '/api/timeshift-front': lambda h, q: app.timeshift.offer(q.get('uuid')),
         '/api/download': lambda h, q: h.download(q['uuid'], q.get('name'), q.get('cut') == '1'),
         '/api/download-meta': lambda h, q: metafile.export(app, q['uuid'], q.get('name'), q.get('cut') == '1')[1],
         '/api/download-names': lambda h, q: download_names(app, q['uuid']),
@@ -269,6 +270,8 @@ def make_handler(app):
         '/api/record': lambda h, req: app.timeshift.record(
             load_event(app.tvh, app.archive, req['event']) if req.get('front') else None,
             lambda: record_event(app.tvh, req['event'], req.get('config')), req.get('front')),
+        '/api/timeshift-join': lambda h, req: app.timeshift.hurry(req.get('uuid'), bool(req.get('start'))),
+        '/api/timeshift-discard': lambda h, req: app.timeshift.discard(req.get('uuid')),
         '/api/timeshift-save': lambda h, req: app.timeshift.keep(
             load_event(app.tvh, app.archive, req['event'], req['ch'], req['start'])),
         '/api/shift-start': lambda h, req: app.shift.begin(req.get('c'), req.get('uuid')),

@@ -538,3 +538,4 @@ td.evch{width:190px}td.evch .evlogo{width:40px;height:24px;object-fit:contain;ve
 .exadd{display:flex;gap:6px}.exadd input{flex:1}
 /* Aufnahmeknopf im Live-Player: im Bild nur im Vollbild, sonst steht er darunter */
 .prec[hidden],.pwrap:not(.isfs) .pctl .prec{display:none}.prec.on,.pctl .prec.on{color:var(--bad);border-color:var(--bad);opacity:1}.prec .rdot{color:var(--bad)}
+.tstag{border:0;font:inherit;font-size:12px;cursor:pointer}

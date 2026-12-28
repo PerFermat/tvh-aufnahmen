@@ -772,6 +772,88 @@ class Timeshift(unittest.TestCase):
                 with self.assertRaises(tsbuffer.Stopped):
                     tsbuffer.join(files, rec, out, 0, timeshift.Pace(lambda: state[0]))
 
+    @contextlib.contextmanager
+    def gesichert(self, install=None):
+        """Eine fertige Aufnahme, deren Anfang gesichert ist und auf die Antwort wartet."""
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'sicher')
+            os.mkdir(src)
+            self.buffer(src, 60)
+            rec = os.path.join(d, 'rec.ts')
+            self.recording(rec, 1003, 3000, 0)
+            info = {'filename': rec, 'sched_status': 'completed', 'start': 1000000, 'stop': 1000120}
+            done = []
+
+            def put(uuid, pl, tmp, keep, title):
+                done.append((uuid, pl['front']))
+                return {'uuid': 'neu'}
+            app = types.SimpleNamespace(recdir=d, cfg={}, tvh=None, ads=None, jobs=types.SimpleNamespace(notify=lambda *a: None),
+                                        cutter=types.SimpleNamespace(running=None, prep={}, state={}, lock=threading.Lock(),
+                                                                     install=install or put))
+            job = {'dir': src, 'src': '/weg', 'epoch': 1000000.0, 'want': 1000000, 'until': 1000070, 'ev_start': 1000000,
+                   'channel': 'c', 'name': 'C', 'kind': 'front', 'uuid': 'u', 'title': 'T', 'state': 'wait', 'ask': True}
+            with unittest.mock.patch.object(timeshift, 'STATE', os.path.join(d, 'state.json')), \
+                    unittest.mock.patch.object(timeshift, 'HEADROOM', 0), \
+                    unittest.mock.patch.object(timeshift, 'entry_info', lambda tvh, u: info), \
+                    unittest.mock.patch.object(timeshift, 'probe', lambda fn: (os.path.getsize(fn) / os.path.getsize(rec) * 79.88, 0)):
+                ts = timeshift.Timeshift(app)
+                ts.state['jobs'].append(job)
+                ts.busy = lambda: 'rec'  # nebenher läuft eine Aufnahme
+                yield ts, job, info, done
+                end = time.time() + 10
+                while ts.rushing and time.time() < end:  # sonst hielte er Prozesse anderer Tests an
+                    time.sleep(0.05)
+                self.assertFalse(ts.rushing)
+
+    def test_auf_wunsch_davorsetzen(self):
+        with self.gesichert() as (ts, job, info, done):
+            ts.busy = lambda: None
+            ts.step()  # von selbst geschieht nichts, und die Werbesuche wartet nicht
+            self.assertEqual((ts.running, ts.pending('u'), ts.status()['jobs'][0]['ask']), (None, False, True))
+            ts.busy = lambda: 'rec'
+            info['sched_status'] = 'recording'
+            self.assertEqual(ts.offer('u'), {})
+            with self.assertRaises(ValueError):
+                ts.hurry('u', True)
+            info['sched_status'] = 'completed'
+            self.assertEqual((ts.offer('u')['rec'], ts.offer('u')['urgent'], ts.offer('x')), (1000040, False, {}))
+            r, end = ts.hurry('u', True), time.time() + 20
+            while 'ok' not in r and time.time() < end:
+                self.assertNotIn('error', r)
+                time.sleep(0.05)
+                r = ts.hurry('u')
+            self.assertEqual((r, done[0][0]), ({'ok': True, 'uuid': 'neu'}, 'u'))
+            self.assertEqual((ts.offer('u'), os.path.exists(job['dir'])), ({}, False))
+
+    def test_fehler_beim_davorsetzen(self):
+        def kaputt(*a):
+            raise ValueError('voll')
+        with self.gesichert(kaputt) as (ts, job, info, done):
+            r, end = ts.hurry('u', True), time.time() + 20
+            while 'error' not in r and time.time() < end:
+                time.sleep(0.05)
+                with ts.lock:  # nicht gleich noch einmal beginnen
+                    r = ts.results.get('u') or r
+            self.assertEqual(r, {'error': 'voll'})
+            self.assertFalse(job.get('urgent'))
+            self.assertTrue(os.path.exists(job['dir']))
+
+    def test_nein_loescht(self):
+        with self.gesichert() as (ts, job, info, done):
+            ts.discard('u')
+            self.assertEqual((ts.state['jobs'], os.path.exists(job['dir']), done), ([], False, []))
+
+    def test_aufnahme_geloescht(self):
+        with self.gesichert() as (ts, job, info, done):
+            def weg(tvh, u):
+                raise ValueError
+            with unittest.mock.patch.object(timeshift, 'entry_info', weg):
+                for _i in range(9):
+                    ts.forget_deleted()
+                self.assertTrue(ts.state['jobs'])
+                ts.forget_deleted()
+            self.assertFalse(ts.state['jobs'])
+
     def test_abdeckung(self):
         now = time.time()
         ts = timeshift.Timeshift.__new__(timeshift.Timeshift)

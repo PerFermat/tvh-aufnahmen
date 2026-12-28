@@ -75,18 +75,19 @@ def assign(dirs, subs):
 
 class Pace:
     """Bremst das Zusammenfügen, solange jemand fernsieht, und bricht ab, sobald aufgenommen wird. busy() wie
-    idle.busy: None, 'stream' oder ein Grund aufzuhören."""
-    def __init__(self, busy):
-        self.busy, self.asked, self.slow = busy, 0, False
+    idle.busy: None, 'stream' oder ein Grund aufzuhören. job['urgent']: jemand wartet darauf – dann nie abbrechen,
+    nur bremsen; job['cancel']: nicht mehr gewünscht."""
+    def __init__(self, busy, job=None):
+        self.busy, self.asked, self.slow, self.job = busy, 0, False, job or {}
         self.since, self.done, self.dirty = time.time(), 0, 0
 
     def __call__(self, n, out=None):
         now = time.time()
         if now - self.asked >= 5:  # nicht bei jedem Stück TVHeadend fragen
             why = self.busy()
-            if why not in (None, 'stream'):
+            if self.job.get('cancel') or why not in (None, 'stream') and not self.job.get('urgent'):
                 raise Stopped(why)
-            self.asked, self.slow, self.since, self.done = now, why == 'stream', now, 0
+            self.asked, self.slow, self.since, self.done = now, why is not None, now, 0
         if not self.slow:
             return
         self.done += n
@@ -104,6 +105,8 @@ class Timeshift:
         self.app = app
         self.lock = threading.RLock()
         self.running = None  # Auftrag, der gerade zusammengefügt wird
+        self.results = {}  # uuid → {ok, uuid} oder {error}: für den, der am Bildschirm darauf wartet
+        self.rushing = set()  # uuids, für die rush() läuft
         try:
             with open(STATE) as f:
                 self.state = json.load(f)
@@ -149,7 +152,7 @@ class Timeshift:
         with self.lock:
             return {'available': bool(self.root()), 'auto': bool(self.auto()),
                     'player': bool(self.app.cfg.get('timeshift_player', True)),
-                    'jobs': [{k: j.get(k) for k in ('uuid', 'title', 'kind', 'state', 'at')} for j in self.state['jobs']]}
+                    'jobs': [{k: j.get(k) for k in ('uuid', 'title', 'kind', 'state', 'at', 'ask')} for j in self.state['jobs']]}
 
     def buffers(self, subs=None):
         """[{dir, epoch, from, to, name, channel}] – laufende Puffer mit ihrem Sender."""
@@ -219,13 +222,14 @@ class Timeshift:
             self.save()
         return job
 
-    def front(self, uuid, b, ev_start, want, rec_start, title):
-        """Den Anfang für die Aufnahme uuid sichern: ab want bis kurz nach ihrem Beginn."""
+    def front(self, uuid, b, ev_start, want, rec_start, title, ask=False):
+        """Den Anfang für die Aufnahme uuid sichern: ab want bis kurz nach ihrem Beginn. ask: anderswo gestartet –
+        erst beim Abspielen oder Bearbeiten fragen, ob er davor soll (offer)."""
         with self.lock:
             if uuid not in self.state['handled']:
                 self.state['handled'].append(uuid)
         return self.add(b, kind='front', uuid=uuid, ev_start=int(ev_start), want=want, until=rec_start + AFTER_REC,
-                        title=title)
+                        title=title, ask=ask)
 
     def record(self, ev, record, front):
         """„Aufnehmen“ in den Details: record() plant die Aufnahme; front: mit Anfang aus dem Puffer (True), ohne
@@ -346,7 +350,7 @@ class Timeshift:
             b = next((b for b in found if b['channel'] == e.get('channel')), None)
             start, want = int(e.get('start') or 0), int(e.get('start_real') or e.get('start') or 0)
             if b and start < began - MIN_GAIN and b['from'] < began - MIN_GAIN:
-                self.front(e['uuid'], b, start, want, began, e.get('disp_title') or '')
+                self.front(e['uuid'], b, start, want, began, e.get('disp_title') or '', ask=True)
             elif b or time.time() - began > 90:  # rechtzeitig begonnen bzw. kein Puffer
                 self.state['handled'].append(e['uuid'])
             else:
@@ -357,22 +361,105 @@ class Timeshift:
     def pending(self, uuid):
         """Wird vor diese Aufnahme noch etwas gesetzt? Dann lohnt die Werbesuche noch nicht."""
         with self.lock:
-            return any(j.get('uuid') == uuid for j in self.state['jobs'])
+            return any(j.get('uuid') == uuid and not j.get('ask') for j in self.state['jobs'])
+
+    def front_job(self, uuid):
+        with self.lock:
+            return next((j for j in self.state['jobs'] if j['kind'] == 'front' and j.get('uuid') == uuid), None)
+
+    def recording(self, job):
+        return entry_info(self.app.tvh, job['uuid']).get('sched_status') in ('recording', 'scheduled')
+
+    def offer(self, uuid):
+        """Vor dem Abspielen oder Bearbeiten: Liegt der Anfang noch gesichert bereit? {from, rec, start, urgent} oder
+        {} – auch solange die Aufnahme noch läuft (dann geht es noch nicht)."""
+        job = self.front_job(uuid)
+        files = self.files(job) if job else []
+        if not files or self.recording(job):
+            return {}
+        return {'from': max(job['want'], job['epoch'] + name_time(files[0])), 'rec': job['until'] - AFTER_REC,
+                'start': job['ev_start'], 'urgent': bool(job.get('urgent'))}
+
+    def hurry(self, uuid, start=False):
+        """Jemand wartet: den Anfang jetzt davorsetzen, auch wenn sonst etwas läuft. Wird jede Sekunde gefragt und
+        gibt {pct, since} zurück, am Ende einmal das Ergebnis ({ok, uuid} oder {error})."""
+        with self.lock:
+            job, res = self.front_job(uuid), self.results.pop(uuid, None)
+            if res and not (start and job):  # beim Anfangen: Ergebnis eines früheren Versuchs
+                return res
+            if not job:
+                raise ValueError(_('srv.ts_gone'))
+            if uuid not in self.rushing:
+                if self.recording(job):
+                    raise ValueError(_('srv.ts_recording'))
+                job.update(urgent=True, ask=False)
+                self.save()
+                self.rushing.add(uuid)
+                threading.Thread(target=self.rush, args=(uuid, job), daemon=True).start()
+            run = self.running if self.running and self.running['dir'] == job['dir'] else None
+        if not run:
+            return {'pct': None}
+        try:
+            done = os.path.getsize(run['tmp']) if run.get('tmp') else 0
+        except OSError:
+            done = 0
+        return {'pct': min(99, int(100 * done / max(1, run.get('expect') or 1))), 'since': int(time.time() - run['since'])}
+
+    def rush(self, uuid, job):
+        try:
+            with idle.first():
+                while job.get('urgent') and self.front_job(uuid) is job:
+                    if not self.running:
+                        self.step(job)
+                    time.sleep(1)
+        finally:
+            with self.lock:
+                self.rushing.discard(uuid)
+
+    def discard(self, uuid):
+        """„Nein“: den gesicherten Anfang endgültig löschen."""
+        with self.lock:
+            job = self.front_job(uuid)
+            if job and self.running and self.running['dir'] == job['dir']:
+                job['cancel'] = True  # wird gerade gelesen: hört gleich auf und räumt dann weg
+            elif job:
+                self.drop(job)
+        return self.status()
+
+    def forget_deleted(self):
+        """Gesicherte Anfänge, zu denen es keine Aufnahme mehr gibt. Erst nach mehreren Malen: Beim Start kennt
+        TVHeadend seine Einträge noch nicht."""
+        with self.lock:
+            jobs = [j for j in self.state['jobs'] if j.get('ask')]
+        for j in jobs:
+            try:
+                entry_info(self.app.tvh, j['uuid'])
+                j['missed'] = 0
+            except ValueError:
+                j['missed'] = j.get('missed', 0) + 1
+                if j['missed'] >= 10:
+                    self.drop(j)
+            except (OSError, LookupError):
+                return
 
     def busy(self):
         return idle.busy(self.app.tvh)
 
-    def step(self):
+    def step(self, urgent=None):
+        """Den nächsten Auftrag beginnen, wenn es gerade passt; urgent: diesen sofort (rush)."""
+        if not urgent:
+            self.forget_deleted()
         with self.lock:
-            job = next((j for j in self.state['jobs'] if j['state'] == 'wait'), None)
-            if self.running or not job:
+            job = urgent or next((j for j in self.state['jobs'] if j['state'] == 'wait' and not j.get('ask')), None)
+            if self.running or not job or job['state'] != 'wait':
                 return
         cutter, ads = self.app.cutter, getattr(self.app, 'ads', None)
-        if cutter.running or any(p['state'] == 'running' for p in list(cutter.prep.values())):
+        if cutter.running or any(p['state'] == 'running' for u, p in list(cutter.prep.items())
+                                 if not urgent or u == job['uuid']):
             return
-        if ads and ads.proc and not ads.paused:  # sucht gerade Werbung (angehalten, solange jemand fernsieht)
+        if not urgent and ads and ads.proc and not ads.paused:  # sucht gerade Werbung (angehalten, solange jemand fernsieht)
             return
-        if self.busy() not in (None, 'stream'):
+        if not urgent and self.busy() not in (None, 'stream'):
             return
         with cutter.lock:
             if cutter.running or cutter.state.get('install'):
@@ -382,15 +469,19 @@ class Timeshift:
         threading.Thread(target=self.work, args=(job,), daemon=True).start()
 
     def work(self, job):
+        uuid = job.get('uuid')
         try:
             ok = self.join_front(job) if job['kind'] == 'front' else self.make_event(job)
             if ok:
                 self.drop(job)
+                self.results[uuid] = {'ok': True, 'uuid': ok}
                 self.app.jobs.notify(_('srv.n_ts_done', t=job['title']), _('srv.n_ts_done_' + job['kind']), 'rewind', 2)
-        except Stopped:  # eine Aufnahme beginnt: später von vorn
-            pass
+        except Stopped:  # eine Aufnahme beginnt: später von vorn – oder nicht mehr gewünscht
+            if job.get('cancel'):
+                self.drop(job)
         except LookupError:
             if job['kind'] == 'front' and self.as_event(job):
+                self.results[uuid] = {'error': _('srv.ts_own')}
                 return
             self.fail(job, _('srv.ts_no_join'))
         except (OSError, ValueError) as e:
@@ -407,6 +498,8 @@ class Timeshift:
         """Bis zu dreimal versuchen (TVHeadend könnte gerade neu starten), dann aufgeben. Die Aufnahme bleibt."""
         print('Timeshift „%s“: %s' % (job['title'], err), flush=True)
         job['tries'] = job.get('tries', 0) + 1
+        if job.pop('urgent', None):
+            self.results[job.get('uuid')] = {'error': err}
         if job['tries'] < 3:
             return self.save()
         self.drop(job)
@@ -419,6 +512,7 @@ class Timeshift:
         except (OSError, LookupError, ValueError):
             return False
         with self.lock:
+            job.pop('urgent', None)
             job.update(kind='event', ev_stop=int(min(job['until'] - AFTER_REC, e.get('stop') or job['until'])),
                        title=job['title'] + ' (Timeshift)', uuid=None, tries=0,
                        info={'title': job['title'] + ' (Timeshift)', 'subtitle': e.get('disp_subtitle') or '',
@@ -431,13 +525,14 @@ class Timeshift:
         return read_dir(job['dir'])[0]
 
     def join_front(self, job):
-        """True: erledigt, None: unterbrochen (später noch einmal)."""
+        """Die uuid der ergänzten Aufnahme (kann neu sein) oder None: unterbrochen (später noch einmal)."""
         try:
             e = entry_info(self.app.tvh, job['uuid'])
         except ValueError:  # Aufnahme inzwischen gelöscht
             self.drop(job)
             return None
         if e.get('sched_status') in ('recording', 'scheduled'):
+            job.pop('urgent', None)
             return None
         fn, files = e.get('filename') or '', self.files(job)
         if not os.path.isfile(fn):
@@ -448,8 +543,10 @@ class Timeshift:
         size, tmp = os.path.getsize(fn), tmp_path(fn)
         if shutil.disk_usage(os.path.dirname(fn)).free < size + sum(map(os.path.getsize, files)) * 1.1 + HEADROOM:
             raise ValueError(_('srv.cut_no_space'))
+        first = (job['want'] - job['epoch'])
+        self.running.update(tmp=tmp, expect=size + sum(os.path.getsize(f) for f in files if name_time(f) > first - 30))
         try:
-            got = join(files, fn, tmp, (job['want'] - job['epoch']) * 1e6, Pace(self.busy))
+            got = join(files, fn, tmp, first * 1e6, Pace(self.busy, job))
             at, extra = got
             total, old = probe(tmp)[0], probe(fn)[0]
             if abs(total - old - extra) > 3 or extra < 1:
@@ -457,8 +554,8 @@ class Timeshift:
             begin = job['epoch'] + at / 1e6
             pl = {'fn': fn, 'want': total, 'size': size, 'front': total - old,
                   'times': times(begin, total, int(e.get('start') or begin), int(e.get('stop') or 0))}
-            self.app.cutter.install(job['uuid'], pl, tmp, False, job['title'])
-            return True
+            res = self.app.cutter.install(job['uuid'], pl, tmp, False, job['title'])
+            return res.get('uuid') or job['uuid']
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)

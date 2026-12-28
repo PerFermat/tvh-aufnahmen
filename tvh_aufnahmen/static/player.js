@@ -24,8 +24,10 @@ const hms=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floo
 function pToVlc(e,a,uuid){e.stopPropagation();if(uuid)a.href=playHref(uuid,pq());setTimeout(()=>{if($('#dlg').open)$('#dlg').close()},300)}
 // Klick auf „Abspielen“: im internen Player öffnen statt die m3u-Datei herunterzuladen
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-play],a[data-playrec]');
- if(!a||playerMode()!='intern'||!canPlayInline())return;
- e.preventDefault();a.dataset.play?playLive(a.dataset.play):playRec(a.dataset.playrec)});
+ if(!a)return;const u=a.dataset.playrec;
+ if(playerMode()!='intern'||!canPlayInline()){if(!u||!TSJ.some(j=>j.uuid==u))return;
+  e.preventDefault();return tsFirst(u).then(n=>{if(n)location.href='/api/playlist?uuid='+n})}
+ e.preventDefault();u?tsFirst(u).then(n=>n&&playRec(n)):playLive(a.dataset.play)});
 
 let PWAIT=null;
 function stopPlayer(){clearInterval(PTIMER);clearTimeout(PSUBT);clearTimeout(PWAIT);if(PLAYER){try{PLAYER.pause();PLAYER.unload();
