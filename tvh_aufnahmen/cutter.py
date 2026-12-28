@@ -297,7 +297,8 @@ class Cutter:
                 if made:
                     os.link(fn, orig)
             rec = {'uuid': uuid, 'fn': fn, 'dst': dst, 'tmp': src, 'orig': orig, 'made': made,
-                   'ino': os.stat(fn).st_ino, 'want': pl['want'], 'size': pl['size'], 'title': title}
+                   'ino': os.stat(fn).st_ino, 'want': pl['want'], 'size': pl['size'], 'title': title,
+                   'front': pl.get('front'), 'times': pl.get('times')}  # Anfang davorgesetzt (timeshift.py)
             with self.lock:
                 self.state['install'] = rec
                 self.save()
@@ -329,6 +330,10 @@ class Cutter:
                 file_moved(self.app.tvh, cur, dst)
             if dst != fn and os.path.exists(fn):
                 os.remove(fn)  # erst jetzt: der Eintrag zeigt auf die neue Datei, behalten ist per Link
+            if rec.get('front') and 'marks' not in rec:
+                rec['marks'] = self.app.marks.get(uuid)
+                with self.lock:
+                    self.save()
             self.after(uuid)
         keyindex.build_async(dst)  # I-Bild-Verzeichnis für die geschnittene Datei
         res = {'ok': True, 'saved': rec['size'] - os.path.getsize(dst), 'kept': rec['want']}
@@ -336,13 +341,23 @@ class Cutter:
             res['uuid'] = rec['new']
         else:
             try:
-                new = self.set_length(uuid, rec['want'], playcount=0)
+                new = self.set_length(uuid, rec['want'], playcount=0, times=rec.get('times'))
                 if new:
                     res['uuid'] = rec['new'] = new
                     with self.lock:
                         self.save()  # der alte Eintrag ist weg – beim Fortsetzen den neuen nehmen
             except (OSError, ValueError) as e:
                 res['length_error'] = str(e)
+        if rec.get('front'):  # nichts geschnitten: eigene Marken rücken mit, die Werbung wird neu gesucht
+            m = rec.get('marks')
+            if m:
+                move = lambda v: None if v is None else v + rec['front']  # noqa: E731
+                self.app.marks.save(res.get('uuid') or uuid, {'start': move(m.get('start')), 'end': move(m.get('end')),
+                                                              'ads': [[move(a), move(b)] for a, b in m['ads']]})
+            with self.lock:
+                self.state.pop('install', None)
+                self.save()
+            return res
         ads = getattr(self.app, 'ads', None)
         if ads:  # die Werbung ist herausgeschnitten – nicht automatisch neu untersuchen (auf Wunsch geht es)
             ads.cut_done(res.get('uuid') or uuid, rec['want'])
@@ -426,18 +441,19 @@ class Cutter:
             self.state['episodes_fixed'] = True
             self.save()
 
-    def set_length(self, uuid, seconds, playcount=None):
+    def set_length(self, uuid, seconds, playcount=None, times=None):
         """Die neue Länge in TVHeadend eintragen, damit Kodi & Co. sie anzeigen. Bei einer fertigen Aufnahme lässt
         TVHeadend Beginn und Ende nicht mehr ändern – der Eintrag wird deshalb mit denselben Angaben und der neuen
         Länge neu angelegt. Damit TVHeadend beim Löschen des alten Eintrags die Datei nicht mitlöscht, zeigt dieser
         vorher auf einen zweiten Namen (harter Link) derselben Datei; gelöscht wird nur dieser Name.
+        times: auch Beginn, Ende und Vor-/Nachlauf ersetzen (start, stop, start_extra, stop_extra).
         playcount: „angesehen“ für den neuen Eintrag (None = vom alten übernehmen).
         Gibt die neue uuid zurück (oder None, wenn die Länge schon passt)."""
         e = entry_info(self.app.tvh, uuid)
         fn, start = e.get('filename'), int(e.get('start') or 0)
         # Kodi zeigt die Zeit samt Vor- und Nachlauf (start_real … stop_real) – auch die muss passen
         span = int(e.get('stop_real') or e.get('stop') or 0) - int(e.get('start_real') or start)
-        if not file_exists(fn) or (abs((int(e.get('stop') or 0) - start) - seconds) < 30 and abs(span - seconds) < 90):
+        if not file_exists(fn) or not times and (abs((int(e.get('stop') or 0) - start) - seconds) < 30 and abs(span - seconds) < 90):
             return None
         alias = os.path.join(os.path.dirname(fn), '.tvha-alt-%s%s' % (uuid, os.path.splitext(fn)[1]))
         os.link(fn, alias)
@@ -454,6 +470,7 @@ class Cutter:
                         stop_extra=NO_EXTRA,
                         # die Aufnahmezeiten der Datei passen nach dem Schnitt nicht mehr, die Spuren schon
                         files=[dict(file_details(self.app.tvh, uuid, times=False), filename=fn)])
+            conf.update(times or {})
             new = create_copy(self.app.tvh, conf, uuid)
             if not new:
                 raise ValueError(_('srv.cut_relink'))

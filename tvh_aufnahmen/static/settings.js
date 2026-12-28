@@ -5,7 +5,7 @@ const CFG_GROUPS=[
  ['general','cfg.g_general',c=>cfgGeneral(c)+'<div id="updcfg"></div>',()=>renderUpdCfg()],
  ['play','cfg.g_play',()=>'<div id="qualitycfg"></div>',()=>renderQuality()],
  ['guide','cfg.g_guide',()=>'<div id="favcfg"></div><div id="rsscfg"></div><div id="traktcfg"></div>',c=>{renderFavCfg();renderRssCfg();renderTrakt(c)}],
- ['rec','cfg.g_rec',()=>'<div id="adscfg"></div>',()=>renderAdsCfg()],
+ ['rec','cfg.g_rec',()=>'<div id="adscfg"></div><div id="tscfg"></div>',()=>{renderAdsCfg();renderTsCfg()}],
  ['power','cfg.g_power',()=>'<div id="powercfg"></div>',()=>renderPowerCfg()],
  ['notify','cfg.g_notify',()=>'<div id="notifycfg"></div>',()=>renderNotify()],
  ['access','cfg.g_access',()=>'<div id="authcfg"></div>',()=>renderAuth()]];
@@ -54,6 +54,10 @@ async function renderAdsCfg(){let a;try{a=await api('/api/ads')}catch(e){return}
    'common.save')}</button><span class="muted small">${a.mode=='off'?'':L('cfg.ads_state',{n})+(a.running?' · '+L(
    'ads.running'):'')+(a.mode=='auto'&&a.pending?' · '+L('cfg.ads_pending',{n:a.pending}):'')}</span></div></form>`
   :`<p class="alert">${L('cfg.ads_missing')}</p>`}`}
+async function renderTsCfg(){let t;try{t=await api('/api/timeshift-status')}catch(e){return}if(!$('#tscfg')||!t.available)return;
+ $('#tscfg').innerHTML=`<h3>${L('ts.title')}</h3><p class="muted">${L('ts.hint')}</p>
+ <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" ${t.auto?'checked':''} onchange="saveTsCfg(this)"> ${L('ts.auto')}</label>`}
+async function saveTsCfg(c){try{await api('/api/timeshift-config',{auto:c.checked});msg(L('cfg.saved'),true)}catch(e){c.checked=!c.checked;msg(e.message)}}
 async function learnReset(){if(!confirm(L('cfg.learn_reset_q')))return;
  try{await api('/api/learn-reset',{});ADS=null;renderAdsCfg()}catch(e){msg(e.message)}}
 async function saveAdsCfg(f){try{await api('/api/ads-config',{mode:f.mode.value,start:+f.start.value,end:+f.end.value,

@@ -187,7 +187,7 @@ function recInfo(u){const r=R(u),g=VIEW=='dup'?DUPS.get(u):null;
   'rec.different')}</b>`}${g.length>2?' · '+L('rec.more_versions'):''}</p>
  <div class="cmp">${recCard(keep,L('rec.keep_suggested'),true)}${recCard(other,u==keep.uuid?L('rec.copy'):L('rec.clicked'),false)}</div>`)}
 // Hinweis unter dem Titel: Schnittmarken/Schneiden, sonst Werbeerkennung
-const jobTag=r=>MARKS[r.uuid]||cutState(r.uuid)?markTag(r)+adBusyTag(r.uuid):adTag(r);
+const jobTag=r=>tsTag(r.uuid)+(MARKS[r.uuid]||cutState(r.uuid)?markTag(r)+adBusyTag(r.uuid):adTag(r));
 // Live: Solange eine Werbesuche oder ein Schnitt läuft oder wartet, alle 10 s nachsehen und nur die Hinweise
 // austauschen (die Liste bleibt, wie sie ist – Auswahl und Scrollstand bleiben). Ist ein Schnitt fertig, hat
 // der Eintrag eine neue uuid – dann alles neu laden.

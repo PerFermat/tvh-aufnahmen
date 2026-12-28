@@ -25,6 +25,7 @@ from .seasons import Seasons
 from .reception import Reception
 from .server import make_handler
 from .teletext import TeletextService
+from .timeshift import Timeshift
 from .tvh_events import TvhEvents
 from .updater import Updater
 
@@ -110,6 +111,8 @@ def main():
     app.updater = Updater(app)
     app.power = Power(app)  # Stromverbrauch (geschätzt), jede Minute im Jobs-Takt
     app.jobs = Jobs(app)
+    app.timeshift = Timeshift(app)  # Anfang einer Sendung aus dem Timeshift-Puffer
+    app.timeshift.start()
     app.auth = Auth(app)
     srv = make_server(a.bind, a.port, make_handler(app))
     print(_('cli.running', port=a.port, bind=a.bind))

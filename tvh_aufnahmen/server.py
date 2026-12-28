@@ -49,7 +49,10 @@ def active_jobs(app):
     if a:
         out.append(dict(a, kind='previews' if a['stage'] == 'preview' else 'ads', title=entry_info(app.tvh, a['uuid']).get('disp_title') or ''))
     c = app.cutter
-    if c.running:
+    ts = app.timeshift
+    if ts.running:
+        out.append({'kind': 'timeshift', 'title': ts.running['title'], 'since': ts.running['since'], 'pct': None, 'left': None})
+    elif c.running:
         pr = c.progress()
         out.append({'kind': 'cut', 'title': next((q.get('title') for q in c.state['queue']
                                                   if q['uuid'] == c.running[0]), ''), 'since': pr['since'],
@@ -60,6 +63,8 @@ def active_jobs(app):
             for u in list(app.ads.wanted) if u != running_ad]
     out += [{'kind': 'cut', 'wait': True, 'title': q.get('title') or ''}
             for q in c.state['queue'] if not (c.running and q['uuid'] == c.running[0])]
+    out += [{'kind': 'timeshift', 'wait': True, 'title': j['title']} for j in ts.status()['jobs']
+            if not (ts.running and ts.running['title'] == j['title'])]
     for uuid, p in list(c.prep.items()):
         if p['state'] == 'running':
             pct = c.prep_status(uuid).get('pct')
@@ -120,6 +125,8 @@ def make_handler(app):
         '/api/state': lambda h, q: build_state(app.tvh, app.recdir, app.programme.cached),
         '/api/update': lambda h, q: app.updater.status(),
         '/api/config': lambda h, q: app.public(),
+        '/api/timeshift': lambda h, q: app.timeshift.coverage(q['ch'], int(q['start']), int(q['stop'])),
+        '/api/timeshift-status': lambda h, q: app.timeshift.status(),
         '/api/download': lambda h, q: h.download(q['uuid'], q.get('name'), q.get('cut') == '1'),
         '/api/download-meta': lambda h, q: metafile.export(app, q['uuid'], q.get('name'), q.get('cut') == '1')[1],
         '/api/download-names': lambda h, q: download_names(app, q['uuid']),
@@ -255,7 +262,12 @@ def make_handler(app):
                                                                     bool(req.get('on')))),
         '/api/channel-numbers': lambda h, req: ch_changed(channel_numbers(app.tvh, req.get('changes'))),
         '/api/record-manual': lambda h, req: record_manual(app.tvh, app.cfg.get('lang') or 'ger', req),
-        '/api/record': lambda h, req: record_event(app.tvh, req['event'], req.get('config')),
+        '/api/record': lambda h, req: app.timeshift.record(
+            load_event(app.tvh, app.archive, req['event']) if req.get('front') else None,
+            lambda: record_event(app.tvh, req['event'], req.get('config')), req.get('front')),
+        '/api/timeshift-save': lambda h, req: app.timeshift.keep(
+            load_event(app.tvh, app.archive, req['event'], req['ch'], req['start'])),
+        '/api/timeshift-config': lambda h, req: app.timeshift.configure(req),
         '/api/autorec-save': lambda h, req: autorec_save(app.tvh, req),
         '/api/autorec-delete': lambda h, req: autorec_delete(app.tvh, req['uuid']),
         '/api/autorec-preview': lambda h, req: autorec_preview(app.tvh, req),

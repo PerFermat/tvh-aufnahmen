@@ -298,7 +298,7 @@ class Jobs:
         while True:
             time.sleep(60)
             for step in (self.check_cable, self.check_reminders, self.check_favorites, self.sample_reception, self.sample_power,
-                         self.find_ads, self.cut_recordings, self.archive_epg, self.maybe_backup, self.check_recordings,
+                         self.join_timeshift, self.find_ads, self.cut_recordings, self.archive_epg, self.maybe_backup, self.check_recordings,
                          self.check_disk, self.check_update):
                 try:
                     step()
@@ -314,6 +314,11 @@ class Jobs:
         cutter = getattr(self.app, 'cutter', None)
         if cutter:
             cutter.step()
+
+    def join_timeshift(self):
+        ts = getattr(self.app, 'timeshift', None)
+        if ts:
+            ts.step()
 
     def find_ads(self):
         ads = getattr(self.app, 'ads', None)

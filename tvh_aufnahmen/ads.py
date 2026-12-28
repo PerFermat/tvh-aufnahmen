@@ -485,12 +485,13 @@ class Ads:
                 if ok:
                     return u, e['filename'], True
             done = set(self.results)
+        ts = getattr(self.app, 'timeshift', None)  # kommt noch ein Anfang davor, erst danach suchen
         if self.settings()['mode'] != 'auto':
             self.pending = None
             return None, None, False
         since = time.time() - self.settings()['days'] * 86400
         todo = [e for e in sorted(entries, key=lambda e: -(e.get('start') or 0))
-                if e['uuid'] not in done and (e.get('start') or 0) >= since and os.path.isfile(e.get('filename') or '')]
+                if e['uuid'] not in done and not (ts and ts.pending(e['uuid'])) and (e.get('start') or 0) >= since and os.path.isfile(e.get('filename') or '')]
         self.pending = len(todo)
         if todo:
             return todo[0]['uuid'], todo[0]['filename'], False

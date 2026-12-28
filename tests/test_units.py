@@ -4,6 +4,8 @@ import json
 import shutil
 import math
 import os
+import hashlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,7 +19,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
-                          seasons,  # noqa: E402
+                          seasons, timeshift, tsbuffer,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
 
@@ -634,6 +636,143 @@ class HtsImport(unittest.TestCase):
             os.makedirs(os.path.join(d, '.versteckt'))
             r = hts_import.subdirs(d)
             self.assertEqual((r['dirs'], r['parent']), (['a', 'B'], os.path.dirname(d)))
+
+
+class Timeshift(unittest.TestCase):
+    """Puffer im Format von TVHeadend 4.3 nachgebaut: Bild alle 40 ms, I-Bild alle 0,4 s, zwei Tonspuren."""
+    KIND = 7
+
+    def frame(self, i):
+        body = hashlib.sha256(b'bild%d' % i).digest() * 20
+        if self.KIND == 7:
+            return b'', (b'\0\0\1\xb3kopf' if i % 10 == 0 else b'') + b'\0\0\1\0' + body.replace(b'\0', b'x')
+        meta = b'\0\0\0\1\x67sps\0\0\0\1\x68pps' if i % 10 == 0 else b''
+        return meta, meta + b'\0\0\0\1\x09\x50\0\0\0\1\x01' + body.replace(b'\0', b'x')
+
+    def sound(self, i, track):
+        return b'\xff\xfd' + hashlib.sha256(b'ton%d-%d' % (track, i)).digest() * 6
+
+    def packet(self, comp, track, ts, key, time, meta, data):
+        b = struct.pack('<Qiq', 76, 0, time) + struct.pack('<qqqiiBBBBB', ts, ts, ts - 9000, 3600, 1, comp, 0, track, 0,
+                                                           1 if key else 3).ljust(64, b'\0')
+        return b + struct.pack('<Q', len(meta)) + meta + struct.pack('<Q', len(data)) + data
+
+    def buffer(self, folder, seconds=180, epoch=1000000.0):
+        for m in range(0, seconds, 60):
+            fn = os.path.join(folder, 'tvh-%d' % (m * 1000000 + 76))
+            with open(fn, 'wb') as f:
+                for i in range(m * 25, min(seconds, m + 60) * 25):
+                    meta, data = self.frame(i)
+                    at = i * 40000
+                    f.write(self.packet(self.KIND, 2, 90000 + i * 3600, i % 10 == 0, at, meta, data))
+                    for t in (3, 4):
+                        f.write(self.packet(8, t, 90000 + i * 3600, False, at, b'', self.sound(i, t)))
+                    if i % 100 == 0:
+                        f.write(struct.pack('<Qiq', 12 + 5, 4, at) + b'sig..')
+                f.write(b'\0' * 8)
+            os.utime(fn, (epoch + m + 60, epoch + m + 60))
+        return timeshift.read_dir(folder)[0]
+
+    def recording(self, fn, first, last, offset):
+        """Eine Aufnahme desselben Senders, die mitten zwischen zwei I-Bildern beginnt."""
+        kind = tsbuffer.VIDEO[self.KIND] and self.KIND
+        psi = tsbuffer.make_tables([{'kind': kind, 'pid': 511}, {'kind': 8, 'pid': 512}, {'kind': 8, 'pid': 515}], 511)
+        with open(fn, 'wb') as f:
+            w = tsbuffer.Writer(f, psi, 511, {2: (511, 0xe0), 3: (512, 0xc0), 4: (515, 0xc0)}, offset)
+            for x in psi:
+                w.raw(x)
+            for i in range(first, last):
+                meta, data = self.frame(i)
+                ts = 90000 + i * 3600
+                w.packet(tsbuffer.Packet(self.KIND, 2, ts, ts, ts - 9000, i % 10 == 0, 0, meta, data))
+                for t in (3, 4):
+                    w.packet(tsbuffer.Packet(8, t, ts, ts, ts, False, 0, b'', self.sound(i, t)))
+
+    def test_anfang_davorsetzen(self):
+        with tempfile.TemporaryDirectory() as d:
+            files, rec, out = self.buffer(d), os.path.join(d, 'rec.ts'), os.path.join(d, 'out.ts')
+            offset = tsbuffer.WRAP - 90000 * 60  # die 33-Bit-Zeit läuft mitten im Anfang über
+            self.recording(rec, 2503, 6000, offset)
+            before = open(rec, 'rb').read()
+            at, extra = tsbuffer.join(files, rec, out, 30.1e6)
+            self.assertEqual((at, round(extra, 2)), (30000000, round((2502 - 750) * 0.04, 2)))
+            data = open(out, 'rb').read()
+            self.assertEqual(open(rec, 'rb').read(), before)
+            self.assertEqual(len(data) % 188, 0)
+            units = list(tsbuffer.pes_units(data))
+            for pid in (511, 512, 515):  # jedes Bild und jeder Ton genau einmal, gleichmäßige Zeiten
+                ts = [u.pts for u in units if u.pid == pid]
+                self.assertEqual({tsbuffer.diff(b, a) for a, b in zip(ts, ts[1:])}, {3600}, pid)
+                self.assertEqual(ts[0], (90000 + 750 * 3600 + offset) % tsbuffer.WRAP)
+            video = [tsbuffer.picture(self.KIND, u.data) for u in units if u.pid == 511]
+            self.assertEqual(video, [tsbuffer.picture(self.KIND, self.frame(i)[1]) for i in range(750, 750 + len(video))])
+
+    def test_kein_anschluss(self):
+        with tempfile.TemporaryDirectory() as d:
+            files, rec = self.buffer(d, 60), os.path.join(d, 'rec.ts')
+            self.recording(rec, 9000, 12000, 0)
+            with self.assertRaises(LookupError):
+                tsbuffer.join(files, rec, os.path.join(d, 'out.ts'), 0)
+
+    def test_aufbau(self):
+        with tempfile.TemporaryDirectory() as d:
+            fn = self.buffer(d, 60)[0]
+            data = open(fn, 'rb').read()
+            whole = len(list(tsbuffer.packets(fn)))
+            self.assertEqual(whole, 60 * 25 * 3)
+            for cut in (5000, 5001, 5030, 5077, 5100):  # wird gerade geschrieben: angefangener Satz am Ende
+                open(fn, 'wb').write(data[:cut])
+                self.assertLess(len(list(tsbuffer.packets(fn))), whole)
+            open(fn, 'wb').write(struct.pack('<Qiq', 72, 0, 0) + b'\0' * 200)  # anderer Aufbau
+            with self.assertRaises(tsbuffer.Unreadable):
+                list(tsbuffer.packets(fn))
+
+    def test_zuordnung(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.buffer(d)
+            files, epoch = timeshift.read_dir(d)
+            self.assertEqual((len(files), round(epoch)), (3, 1000000))
+        subs = [{'channel': 'A', 'title': 'Kodi', 'start': 1000}, {'channel': 'B', 'title': 'Kodi', 'start': 2000},
+                {'channel': 'C', 'title': 'DVR: Film', 'start': 1000}, {'channel': 'D', 'title': 'epggrab', 'start': 2000}]
+        self.assertEqual(timeshift.assign({'1': 1000.6, '2': 1999.8, '3': 1500}, subs), {'1': 'A', '2': 'B'})
+        subs.append({'channel': 'E', 'title': 'Kodi 2', 'start': 1002})  # zwei Zuschauer zugleich: lieber nichts
+        self.assertEqual(timeshift.assign({'1': 1000.6, '2': 1999.8}, subs), {'2': 'B'})
+
+    def test_sichern(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = os.path.join(d, 'puffer'), os.path.join(d, 'sicher')
+            os.mkdir(src)
+            os.mkdir(dst)
+            self.buffer(src, 240)
+            ts = timeshift.Timeshift.__new__(timeshift.Timeshift)
+            job = {'src': src, 'dir': dst, 'epoch': 1000000.0, 'want': 1000080, 'until': 1000130, 'state': 'collect'}
+            ts.collect(job)
+            self.assertEqual((sorted(os.listdir(dst)), job['state']), (['tvh-120000076', 'tvh-60000076'], 'wait'))
+            shutil.rmtree(src)  # umgeschaltet: TVHeadend löscht den Puffer
+            self.assertGreater(os.path.getsize(os.path.join(dst, 'tvh-60000076')), 100000)
+
+    def test_abdeckung(self):
+        now = time.time()
+        ts = timeshift.Timeshift.__new__(timeshift.Timeshift)
+        ts.lock, ts.state = threading.RLock(), {'jobs': [{'channel': 'x', 'ev_start': 5}]}
+        ts.buffers = lambda: [{'dir': '1', 'epoch': now - 3600, 'from': now - 3600, 'to': now, 'channel': 'c'}]
+        self.assertTrue(ts.coverage('c', now - 3000, now - 1000)['full'])
+        part = ts.coverage('c', now - 5000, now - 1000)
+        self.assertEqual((part['full'], int(part['from']), int(part['to'])), (False, int(now - 3600), int(now - 1000)))
+        running = ts.coverage('c', now - 3000, now + 1000)
+        self.assertEqual((running['full'], running['start_ok']), (False, True))
+        self.assertEqual((ts.coverage('c', now - 9000, now - 3700), ts.coverage('d', now - 3000, now)), ({}, {}))
+        self.assertEqual(ts.coverage('x', 5, 50), {'pending': True})
+
+    def test_zeiten(self):
+        self.assertEqual(timeshift.times(1000, 3600, 1300, 4000),
+                         {'start': 1300, 'stop': 4000, 'start_extra': 5, 'stop_extra': 10})
+        self.assertEqual(timeshift.times(1000, 600, 400, 5000),  # der Anfang der Sendung fehlt
+                         {'start': 1000, 'stop': 1600, 'start_extra': recordings.NO_EXTRA, 'stop_extra': recordings.NO_EXTRA})
+
+
+class TimeshiftH264(Timeshift):
+    KIND = 9
 
 
 class Lernen(unittest.TestCase):
@@ -2097,7 +2236,7 @@ class SchnittEinsetzen(unittest.TestCase):
         c.state = {'queue': [{'uuid': 'alt', 'keep': True, 'title': 'T'}], 'done': {}}
         self.reset = []
         c.after = self.reset.append
-        c.set_length = lambda u, s, playcount=None: 'neu'
+        c.set_length = lambda u, s, playcount=None, times=None: 'neu'
 
         class FakeApp:
             tvh = None

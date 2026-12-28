@@ -1,8 +1,9 @@
 // Schnittmarken einer Aufnahme (Beginn, Werbung von–bis, Ende): nur markiert, die Datei bleibt, wie sie ist.
 // Beim Abspielen und Herunterladen lässt sich wählen, ob sie gelten. Hat eine Aufnahme Schnittmarken, zählt die
 // automatisch erkannte Werbung für sie nicht mehr (siehe recBlocks).
-let MARKS={},CUT={queue:[],done:{},running:null};
-async function loadMarks(){try{[MARKS,CUT]=await Promise.all([api('/api/marks-all'),api('/api/cut-status')])}catch(e){}}
+let MARKS={},CUT={queue:[],done:{},running:null},TSJ=[];  // TSJ: Aufnahmen, deren Anfang noch aus dem Timeshift kommt
+async function loadMarks(){try{let t;[MARKS,CUT,t]=await Promise.all([api('/api/marks-all'),api('/api/cut-status'),api('/api/timeshift-status')]);TSJ=t.jobs}catch(e){}}
+const tsTag=u=>TSJ.some(j=>j.uuid==u)?`<br><span class="tag idle" title="${L('ts.front_tip')}">⏪ ${L('ts.front')}</span>`:'';
 // Was beim Abspielen übersprungen wird – wie skip_blocks in marks.py
 function markSkips(m,dur){const keep=[];let t=m.start||0;const stop=m.end||dur;
  for(const [a,b] of m.ads||[]){if(b<=t||a>=stop)continue;if(a>t+.5)keep.push([t,Math.min(a,stop)]);t=Math.max(t,b)}
