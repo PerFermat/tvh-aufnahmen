@@ -4,29 +4,22 @@ ein Abdruck des Tons (±SIDE s) und der Abstand zur automatisch erkannten Stelle
 die Tonfolge in anderen Aufnahmen des Senders rund um die erkannte Stelle gesucht und die Grenze dorthin gelegt. Ohne
 Treffer bleibt alles, wie es ist – außer die Erkennung liegt in mehreren Aufnahmen gleich weit daneben (shift).
 
-Abdruck: Tonhöhenbild aus ffmpeg (showspectrumpic), je 32 ms 32 Bit – ob der Unterschied benachbarter Tonbänder
-gegenüber kurz davor steigt. Lautstärke spielt damit keine Rolle. Dieselbe Tonfolge weicht um höchstens etwa 10 %
-der Bits ab, Fremdes um rund 40 %.
+Abdruck: siehe sound.py. Dieselbe Tonfolge weicht um höchstens etwa 10 % der Bits ab, Fremdes um rund 40 %.
 
 Das Ergebnis steht im Resultat der Werbesuche (ads.py) unter „learned“, die erkannten Blöcke bleiben daneben erhalten.
 Das Ende der Sendung wird gemerkt, aber noch nicht gesucht."""
 import json
 import os
 import statistics
-import subprocess
 import threading
 import time
 
 from . import idle
 from .files import file_exists
+from .sound import BITS, STEP, ones, sound
 from .tvh import entry_info
 
 FILE = os.path.expanduser('~/.cache/tvh-aufnahmen/gelernt.json')
-RATE, HOP, BINS = 8000, 256, 512
-STEP = HOP / RATE  # Sekunden je Zeitpunkt
-BITS = 32
-EDGES = [int(round(300 * 10 ** (i / 33) * BINS / (RATE / 2))) for i in range(34)]  # 33 Bänder, 300–3000 Hz
-SMOOTH, LAG = 8, 4  # Zeilen zum Mitteln, Abstand der verglichenen Zeilen
 SIDE = 8         # so viele Sekunden vor und nach der Marke
 LEN = 62         # Länge einer Tonfolge in Zeitpunkten (2 s)
 MAX_DIFF = int(0.25 * LEN * BITS)
@@ -39,53 +32,6 @@ KEEP = 24        # so viele Marken je Sender und Art auswerten (die neuesten)
 KINDS = ('start', 'end', 'ad', 'adend')
 
 
-def sound(fn, start, dur):
-    """Abdruck des Tons ab start (Liste von 32-Bit-Zahlen, eine je STEP)."""
-    pcm = subprocess.run(
-        ['nice', '-n', '19', 'ffmpeg', '-v', 'quiet', '-nostdin', '-ss', '%.3f' % max(0, start), '-t', '%.3f' % (dur + 1),
-         '-i', fn, '-map', '0:a:0', '-ac', '1', '-ar', str(RATE), '-f', 's16le', '-'],
-        capture_output=True, timeout=300).stdout
-    return prints(spectrum(pcm))[:int(dur / STEP)]
-
-
-def spectrum(pcm):
-    """Tonhöhenbild, je STEP eine Zeile mit BINS Werten. Die überlappenden Fenster liegen hier schon hintereinander:
-    ffmpeg überlappt sie je nach Version verschieden (5.1 gar nicht, dann passte kaum etwas zusammen)."""
-    size = 4 * BINS  # Bytes je Fenster (2 × BINS Werte zu 16 Bit)
-    n = (len(pcm) - size) // (2 * HOP) + 1
-    if n < 1:
-        return b''
-    return subprocess.run(
-        ['nice', '-n', '19', 'ffmpeg', '-v', 'quiet', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-         '-filter_complex', 'showspectrumpic=s=%dx%d:legend=0:orientation=horizontal:mode=combined:'
-         'color=intensity:scale=log:win_func=hann,format=gray' % (BINS, n), '-frames:v', '1', '-f', 'rawvideo', '-'],
-        input=b''.join(pcm[i * 2 * HOP:i * 2 * HOP + size] for i in range(n)), capture_output=True, timeout=300).stdout
-
-
-def prints(raw):
-    """Zahlen aus dem Tonhöhenbild, über SMOOTH Zeilen gemittelt – sonst hinge zu viel davon ab, wie die Tonfolge
-    zufällig im 32-ms-Raster liegt."""
-    rows = []
-    for i in range(0, len(raw) - BINS + 1, BINS):
-        row = raw[i:i + BINS]
-        e = [sum(row[a:b]) / (b - a) for a, b in zip(EDGES, EDGES[1:])]
-        rows.append([y - x for x, y in zip(e, e[1:])])
-    if len(rows) < SMOOTH + LAG:
-        return []
-    total = [sum(c) for c in zip(*rows[:SMOOTH])]
-    sums = [total]
-    for old, new in zip(rows, rows[SMOOTH:]):
-        total = [t - o + x for t, o, x in zip(total, old, new)]
-        sums.append(total)
-    out = []
-    for p, q in zip(sums, sums[LAG:]):
-        h = 0
-        for x, y in zip(p, q):
-            h = h << 1 | (y > x + 1e-6)
-        out.append(h)
-    return out
-
-
 def packs(p):
     """Je Zeitpunkt die LEN folgenden Werte als eine große Zahl – so ist ein Vergleich ein XOR."""
     mask, w, out = (1 << BITS * LEN) - 1, 0, []
@@ -94,10 +40,6 @@ def packs(p):
         if i >= LEN - 1:
             out.append(w)
     return out
-
-
-def ones(x):
-    return bin(x).count('1')
 
 
 def dull(w):

@@ -22,7 +22,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, sound, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons, htsp, shift, timeshift, tsbuffer,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -1014,13 +1014,13 @@ class Lernen(unittest.TestCase):
         """Dieselbe Stelle, einen halben Rasterschritt versetzt, muss sich gleich lesen – mit jeder ffmpeg-Version."""
         import array
         v, pcm = 0.0, array.array('h')
-        for i in range(12 * learn.RATE):
+        for i in range(12 * sound.RATE):
             if i % 1600 == 0:
                 tone = [self.rnd.uniform(0.2, 2) for _i in range(4)]
             v = sum(math.sin(i * f) for f in tone) * 5000 + self.rnd.uniform(-900, 900)
             pcm.append(int(v))
-        a = learn.packs(learn.prints(learn.spectrum(pcm.tobytes())))
-        b = learn.packs(learn.prints(learn.spectrum(pcm[learn.HOP // 2:].tobytes())))
+        a = learn.packs(sound.prints(sound.spectrum(pcm.tobytes())))
+        b = learn.packs(sound.prints(sound.spectrum(pcm[sound.HOP // 2:].tobytes())))
         self.assertLess(min(learn.ones(a[150] ^ x) for x in b[145:155]), learn.MAX_DIFF)
         self.assertGreater(min(learn.ones(a[150] ^ x) for x in b[250:]), learn.MAX_DIFF)
 
@@ -1484,8 +1484,37 @@ class LogoPruefung(unittest.TestCase):
         self.assertEqual((runs, done), ([('logo', '500.0:800.0'), ('repeat', '500.0:800.0'), ('repeat', '100:200')], [0]))
 
 
+class WiederholungTon(unittest.TestCase):
+    def test_ton(self):
+        import random
+        rnd = random.Random(3)
+        film = [rnd.getrandbits(32) for _ in range(int(400 / repeats.STEP))]
+        shift = int(250 / repeats.STEP)
+        for i in range(int(90 / repeats.STEP), int(130 / repeats.STEP)):  # 90–130 s kommt nach 250 s noch einmal
+            film[i + shift] = film[i] ^ (1 << rnd.randrange(32))
+
+        def sound(fn, start, dur):
+            i = int(max(0, start) / repeats.STEP)
+            return film[i:i + int(dur / repeats.STEP)]
+        with unittest.mock.patch.object(repeats, 'sound', sound):
+            for off in (0, 4, -6):  # die Bilder lagen um off daneben
+                share, d = repeats.heard('x', 110, 360 + off, 30)
+                self.assertLess(share, 0.05)
+                self.assertAlmostEqual(d, -off, delta=0.1)
+            self.assertGreater(repeats.heard('x', 50, 200, 30)[0], repeats.SOUND_DIFF)
+        for still in ([], [0] * 10000):
+            with unittest.mock.patch.object(repeats, 'sound', lambda fn, start, dur: still[:int(dur / repeats.STEP)]):
+                self.assertIsNone(repeats.heard('x', 110, 360, 30))
+
+
 class Wiederholung(unittest.TestCase):
     """repeats.py: nach der Werbung Wiederholtes finden und den Block bis dorthin verlängern."""
+
+    def setUp(self):
+        self.ton = (0.05, 0.0)  # derselbe Ton an derselben Stelle
+        p = unittest.mock.patch.object(repeats, 'heard', lambda *a: self.ton)
+        p.start()
+        self.addCleanup(p.stop)
 
     @staticmethod
     def bilder(n, seed):
@@ -1509,6 +1538,16 @@ class Wiederholung(unittest.TestCase):
         self.assertEqual(ads, [[990.0, 1313.0]])
         self.assertEqual((notes[0]['from'], notes[0]['len'], notes[0]['at'], notes[0]['src']),
                          ([1000, 1300], 20.0, 1303.0, 980.0))
+
+    def test_gleiche_bilder_anderer_ton(self):
+        """Interview mit fester Kamera: dieselben Bilder, aber es wird etwas anderes gesprochen."""
+        vor = self.bilder(600, 1)
+        read = self.leser(vor, vor[-40:] + self.bilder(260, 2))
+        for ton in ((0.46, 0.0), None):  # anderer Ton, nicht vergleichbar
+            self.ton = ton
+            self.assertEqual(repeats.extend('x.ts', [[1000, 1300]], read), ([[1000, 1300]], []))
+        self.ton = (0.1, 1.5)  # der Ton kennt die Stelle genauer als stehende Bilder
+        self.assertEqual(repeats.extend('x.ts', [[1000, 1300]], read)[0], [[990.0, 1311.5]])
 
     def test_aussetzer_und_versatz(self):
         """Einzelne andere Bilder (Einblendung, Szenenwechsel) und ein Bild Versatz unterbrechen nicht."""

@@ -7,6 +7,9 @@ Vergleich über kleine Graubilder der Bildmitte (32×18, nur I-Bilder dekodiert,
 (Schwarzblende, Trennbild) zählen nicht; verlangt werden MIN_RUN aufeinanderfolgende gleiche Bilder – kurze
 Senderjingles vor und nach der Werbung sind keine Wiederholung.
 
+Ähnliche Bilder allein genügen nicht: In einem Interview mit fester Kamera sieht vieles gleich aus. Darum muss an
+beiden Stellen auch derselbe Ton zu hören sein (heard); er sagt zugleich genau, wie weit sie auseinanderliegen.
+
 Geschnitten wird in der Mitte der Doppelung (check): erste Hälfte vor, zweite nach der Werbung.
 
 Läuft als eigener Schritt nach comskip (ads.py), ohne Abhängigkeiten auch direkt als Skript:
@@ -14,6 +17,11 @@ Läuft als eigener Schritt nach comskip (ads.py), ohne Abhängigkeiten auch dire
 import json
 import subprocess
 import sys
+
+try:
+    from .sound import BITS, STEP, ones, sound
+except ImportError:  # als Skript gestartet
+    from sound import BITS, STEP, ones, sound
 
 FPS = 2          # Bilder je Sekunde (nur I-Bilder dekodiert, fps füllt auf)
 W, H = 32, 18
@@ -35,6 +43,11 @@ FINE_FPS = 10    # Feinabstimmung der Schnittstelle: Bilder je Sekunde (alle dek
 FINE_WIN = 6     # … so viele Sekunden um beide Stellen
 FINE_MAX = 2     # … höchstens so viele Sekunden verschieben
 FINE_MAD = 0.35  # … danach müssen beide Stellen so ähnlich sein, sonst bleibt der Block, wie er ist
+
+SOUND_HALF = 8   # Ton: höchstens so viele Sekunden vor und nach der Schnittstelle vergleichen
+SOUND_WIN = 10   # … und so weit um die zweite Stelle suchen (bei stehenden Bildern ist deren Lage ungenau)
+SOUND_DIFF = 0.3  # … höchstens dieser Anteil der Bits verschieden (gemessen: Wiederholung bis 0,12, Fremdes ab 0,46)
+SOUND_OFF = 0.15  # … ab dieser Abweichung (s) gilt die Lage nach dem Ton statt der nach dem Bild
 
 
 def fingerprint(px):
@@ -128,6 +141,19 @@ def refine(fn, s, e, read=frames):
     return round(e + shift / FINE_FPS, 2), best
 
 
+def heard(fn, s, e, length):
+    """Ist um s (Original) und e (Wiederholung) derselbe Ton zu hören? → (Anteil verschiedener Bits, Versatz von e in
+    Sekunden) – None, wenn sich nichts vergleichen lässt (Stille, stehender Ton, keine Tonspur)."""
+    h = min(SOUND_HALF, length / 2)
+    a = sound(fn, s - h, 2 * h)
+    b = sound(fn, e - h - SOUND_WIN, 2 * (h + SOUND_WIN))
+    if len(a) < h / STEP or len(b) < len(a) or not 0.3 < sum(map(ones, a)) / len(a) / BITS < 0.7:
+        return None
+    n, d = min((sum(ones(x ^ y) for x, y in zip(a, b[d:])), d) for d in range(len(b) - len(a) + 1))
+    begin = max(0, e - h - SOUND_WIN) + d * STEP  # so weit in der Datei liegt der Anfang von a noch einmal
+    return n / len(a) / BITS, round(begin + h - e, 2)
+
+
 def check(fn, a, b, read=frames):
     """Wird nach dem Block a–b etwas von davor wiederholt? Dann wird in der Mitte der Doppelung geschnitten: die
     erste Hälfte bleibt vor der Werbung, die zweite nach ihr – beide Stellen zeigen dasselbe Bild, der Übergang ist
@@ -142,7 +168,12 @@ def check(fn, a, b, read=frames):
     end, cost = refine(fn, start, b + im / FPS, read)
     if cost is not None and cost > FINE_MAD:  # an den Schnittstellen nicht dasselbe Bild: lieber nichts ändern
         return None
-    return {'start': start, 'end': end, 'len': k / FPS,
+    tone = heard(fn, start, end, k / FPS)
+    if not tone or tone[0] > SOUND_DIFF:  # nur ähnliche Bilder, es wird etwas anderes gesprochen
+        return None
+    if abs(tone[1]) > SOUND_OFF:
+        end = round(end + tone[1], 2)
+    return {'start': start, 'end': end, 'len': k / FPS, 'sound': round(tone[0], 3),
             'src': round(bs + j / FPS, 2), 'at': round(b + i / FPS, 2)}
 
 
