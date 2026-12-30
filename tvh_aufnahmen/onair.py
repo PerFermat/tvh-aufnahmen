@@ -2,7 +2,7 @@
 selbst die Programmliste (PAT). TVHeadend genügt der Name im Senderverzeichnis (SDT), um einen Dienst als „gesehen“ zu
 führen – manche abgeschalteten Sender stehen dort aber weiter, sogar als laufend. In der PAT fehlen sie.
 
-Gelesen wird mit der kleinsten Gewichtung: Aufnahmen und Fernsehen verdrängen die Prüfung, nie umgekehrt. Was sich nicht
+Gelesen wird mit kleiner Gewichtung: Aufnahmen und Fernsehen verdrängen die Prüfung, nie umgekehrt. Was sich nicht
 lesen ließ (kein Tuner frei, kein Empfang), gilt als nicht geprüft."""
 import json
 import os
@@ -11,6 +11,7 @@ import time
 
 FILE = os.path.expanduser('~/.cache/tvh-aufnahmen/scan-pat.json')
 WAIT = 6     # Sekunden je Transponder
+WEIGHT = 10  # über dem EPG-Abruf von TVHeadend (4), der sonst den freien Tuner behält; Fernsehen hat 100, Aufnahmen mehr
 AGAIN = 30   # frühestens so viele Sekunden nach der letzten Prüfung noch einmal
 RECENT = 2 * 86400  # von selbst nur nach einem so frischen Suchlauf
 STATE = {'t0': 0, 'at': 0, 'running': False, 'done': 0, 'total': 0, 'muxes': {}, 'skipped': {}}
@@ -68,7 +69,7 @@ def read_pat(tvh, mux):
     """Nummern (SID) der Programme, die der Transponder gerade ausstrahlt – None, wenn er sich nicht lesen ließ."""
     pat, end = Pat(mux.get('tsid')), time.time() + WAIT
     try:
-        with tvh.opener.open('%s/stream/mux/%s?pids=0&weight=1' % (tvh.url, mux['uuid']), timeout=WAIT) as r:
+        with tvh.opener.open('%s/stream/mux/%s?pids=0&weight=%d' % (tvh.url, mux['uuid'], WEIGHT), timeout=WAIT) as r:
             while time.time() < end:
                 data = r.read1(65536)
                 if not data:

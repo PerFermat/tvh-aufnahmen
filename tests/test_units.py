@@ -1539,6 +1539,22 @@ class NochAufSendung(unittest.TestCase):
             self.assertTrue(os.path.exists(onair.FILE))
             self.assertEqual([d['keep'] for d in scan.scan_result(tvh, ['cweg'])['dead']], [True])
 
+    def test_lesen(self):
+        """Gewicht über dem EPG-Abruf (4), aber unter Fernsehen (100); ohne Tuner: nicht geprüft."""
+        urls = []
+
+        def opened(url, timeout):
+            urls.append(url)
+            if 'frei' not in url:
+                raise OSError('No free adapter')
+            r = unittest.mock.MagicMock()
+            r.__enter__.return_value.read1 = lambda n: self.pat(7, [5])
+            return r
+        tvh = types.SimpleNamespace(url='http://x', opener=types.SimpleNamespace(open=opened))
+        self.assertEqual(onair.read_pat(tvh, {'uuid': 'frei', 'tsid': 7}), {5})
+        self.assertIsNone(onair.read_pat(tvh, {'uuid': 'belegt', 'tsid': 7}))
+        self.assertTrue(4 < int(urls[0].rsplit('weight=', 1)[1]) < 100)
+
     def test_nicht_mehr_melden(self):
         a, b = 'a' * 32, 'b' * 32
         app = types.SimpleNamespace(cfg={'scan_keep': ['c' * 32]}, tvh=types.SimpleNamespace(
