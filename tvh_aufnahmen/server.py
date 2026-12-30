@@ -22,7 +22,7 @@ from .marks import download_names, keyframes_around, marks_info, rec_file, step_
 from .player import live_check, live_source, recording_source, stream as player_stream, subtitles, tuners_busy
 from .recordings import delete_unknown, do_delete, do_edit, do_import, do_move, do_remove, replace_file, set_playpos
 from .scan import (disable_muxes, revivable_muxes, revive_move, revive_status, revive_try, revive_undo, scan_add,
-                   scan_cancel, scan_delete, scan_duplicates, scan_result, scan_start, scan_status, stale_muxes)
+                   scan_cancel, scan_delete, scan_duplicates, scan_keep, scan_result, scan_start, scan_status, stale_muxes)
 from .schedule import (alternatives, move_recording, record_event, record_manual, upcoming, upcoming_bulk_cancel,
                        upcoming_bulk_enable, upcoming_bulk_save, upcoming_cancel, upcoming_enable, upcoming_load,
                        upcoming_save)
@@ -201,7 +201,7 @@ def make_handler(app):
         '/api/scan-revivable': lambda h, q: revivable_muxes(app.tvh),
         '/api/scan-revive-status': lambda h, q: revive_status(app.tvh, q.get('uuid')),
         '/api/cable': lambda h, q: cable.status(app.tvh),
-        '/api/scan-result': lambda h, q: scan_result(app.tvh),
+        '/api/scan-result': lambda h, q: scan_result(app.tvh, app.cfg.get('scan_keep') or ()),
         '/api/channels': lambda h, q: channel_list(app.tvh),
         '/api/ads': lambda h, q: app.ads.summary(),
         '/api/reception': lambda h, q: app.reception.history(app.tvh, max(1, min(60, int(q.get('days') or 7)))),
@@ -231,6 +231,7 @@ def make_handler(app):
         '/api/scan-cancel': lambda h, req: scan_cancel(app.tvh),
         '/api/scan-add': lambda h, req: scan_add(app.tvh, req.get('uuids') or []),
         '/api/scan-delete': lambda h, req: ch_changed(scan_delete(app.tvh, req.get('uuids') or [])),
+        '/api/scan-keep': lambda h, req: scan_keep(app, req.get('uuid'), bool(req.get('keep'))),
         '/api/scan-mux-disable': lambda h, req: disable_muxes(app.tvh, req.get('uuids') or []),
         '/api/scan-revive-try': lambda h, req: revive_try(app.tvh, req.get('uuid')),
         '/api/scan-revive-move': lambda h, req: revive_move(app.tvh, req.get('uuid')),

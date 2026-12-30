@@ -6,6 +6,7 @@ import os
 import re
 import time
 
+from . import onair
 from .i18n import _
 from .tvh import running_recordings
 
@@ -76,7 +77,9 @@ def scan_status(tvh):
         waiting = [{'title': e.get('disp_title') or '', 'channel': e.get('channelname') or '',
                     'stop': e.get('stop_real') or e.get('stop')}
                    for e in running_recordings(tvh)]
-    return {'started': t0, 'muxes': len(muxes), 'scanned': done, 'queued': queued, 'active': active,
+    if t0 and not running:
+        onair.start(tvh, t0)  # Suchlauf fertig: senden die Sender noch?
+    return {'started': t0, 'onair': onair.status(t0), 'muxes': len(muxes), 'scanned': done, 'queued': queued, 'active': active,
             'running': running, 'failed': failed, 'waiting': waiting}
 
 
@@ -164,18 +167,31 @@ def candidates(tvh, t0, chans, svcs, cache=True):
     return items
 
 
-def scan_result(tvh):
+def scan_keep(app, uuid, keep):
+    """Sender, der nur zeitweise sendet: nicht mehr (oder wieder) als verschwunden melden. Merkt sich die uuid."""
+    if not re.fullmatch(r'[0-9a-f]{32}', uuid or ''):
+        raise ValueError(_('srv.bad_channel'))
+    known = {c['uuid'] for c in grid(app.tvh, 'channel/grid')}
+    kept = (set(app.cfg.get('scan_keep') or []) & known) - {uuid}
+    app.change(scan_keep=sorted(kept | ({uuid} if keep else set())) or None)
+    return {'ok': True}
+
+
+def scan_result(tvh, keep=()):
     """Wertet den letzten Suchlauf aus: Kandidaten für neue Sender (siehe candidates) und Sender, von denen
-    kein Dienst mehr ausgestrahlt wird (siehe alive)."""
+    kein Dienst mehr ausgestrahlt wird (siehe alive, onair.py)."""
     t0 = scan_started()
     if not t0:
         raise ValueError(_('srv.no_scan'))
     fresh = t0 - SEEN_SLACK
     status = scan_status(tvh)
+    if not status['running']:
+        onair.start(tvh, t0, own=True)
+        status['onair'] = onair.status(t0)
     chans = grid(tvh, 'channel/grid')
     svcs = {s['uuid']: s for s in grid(tvh, 'mpegts/service/grid')}
     items = [i for i in candidates(tvh, t0, chans, svcs, not status['running'])
-             if not (svcs.get(i['uuid']) or {}).get('channel')]
+             if not (svcs.get(i['uuid']) or {}).get('channel') and not onair.gone(t0, svcs.get(i['uuid']) or {})]
     languages = {}
     for i in items:
         if i['lang']:
@@ -184,10 +200,12 @@ def scan_result(tvh):
     dead = []
     for c in chans:
         ss = [svcs.get(u) for u in c.get('services', [])]
-        if any(s and alive(s, fresh) for s in ss):
+        seen = [s for s in ss if s and alive(s, fresh)]
+        if any(not onair.gone(t0, s) for s in seen):
             continue
         dead.append({'uuid': c['uuid'], 'name': c.get('name') or '', 'number': c.get('number') or 0,
-                     'enabled': c.get('enabled'),
+                     'enabled': c.get('enabled'), 'gone': bool(seen),  # nur der Name wird noch ausgestrahlt
+                     'keep': c['uuid'] in keep,  # auf Wunsch nicht melden (scan_keep)
                      'last_seen': max([s.get('last_seen') or 0 for s in ss if s] or [0]),
                      'missing': any(s and s.get('auto') == MISSING for s in ss),
                      'noname': any(s and NONAME.match(s.get('svcname') or '') for s in ss),

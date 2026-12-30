@@ -22,7 +22,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, sound, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, player, posters, previews, programme, reception, recordings, scan, schedule,
+from tvh_aufnahmen import (ads, hts_import, idle, logo, power, repeats, rss, sound, auth, channels, cutter, epg, favorites, frames, joins, keyindex, learn, marks, metafile, onair, player, posters, previews, programme, reception, recordings, scan, schedule,
                           seasons, htsp, shift, timeshift, tsbuffer,  # noqa: E402
                           settings_backup, tvh, tvh_events)
 from tvh_aufnahmen.config import App  # noqa: E402
@@ -1482,6 +1482,75 @@ class LogoPruefung(unittest.TestCase):
                     json.dump({'ads': keep}, f)
                 a.after_run('u', 0, d, 'x.ts', False, 'logo')
         self.assertEqual((runs, done), ([('logo', '500.0:800.0'), ('repeat', '500.0:800.0'), ('repeat', '100:200')], [0]))
+
+
+class NochAufSendung(unittest.TestCase):
+    """onair.py: abgeschaltete Sender, die nur noch dem Namen nach geführt werden."""
+    @staticmethod
+    def pat(tsid, sids, version=1, part=0, last=0, current=1):
+        body = b''.join(bytes([s >> 8, s & 255, 0xe1, 0]) for s in sids)
+        n = len(body) + 9
+        sec = bytes([0, 0xb0 | n >> 8, n & 255, tsid >> 8, tsid & 255, 0xc0 | version << 1 | current, part, last]) + body + b'CRC_'
+        data, out, first = b'\0' + sec, b'', True
+        while data:
+            out += (bytes([0x47, 0x40 if first else 0, 0, 0x10]) + data[:184]).ljust(188, b'\xff')
+            data, first = data[184:], False
+        return out
+
+    def test_programmliste(self):
+        many = list(range(100, 160))  # über mehrere Pakete
+        p = onair.Pat(7)
+        self.assertIsNone(p.feed(self.pat(6, [1, 2]) + self.pat(7, [3], current=0)))  # fremd, erst angekündigt
+        data = b'xx' + self.pat(7, [0] + many, last=1)
+        self.assertIsNone(p.feed(data[:300]))
+        self.assertIsNone(p.feed(data[300:]))  # Teil 2 fehlt noch
+        self.assertEqual(p.feed(self.pat(7, [900], part=1, last=1)), set(many) | {900})
+        self.assertEqual(onair.Pat(7).feed(self.pat(7, [0])), set())  # leer: nichts mehr auf Sendung
+
+    def test_suchlauf(self):
+        now = int(time.time())
+        svc = lambda u, mux, sid: {'uuid': u, 'multiplex_uuid': mux, 'sid': sid, 'enabled': True, 'auto': 0,  # noqa: E731
+                                   'last_seen': now, 'svcname': u, 'channel': ['c' + u]}
+        lists = {'mpegts/service/grid': [svc('weg', 'm1', 1), svc('da', 'm2', 2), svc('unklar', 'm3', 3)],
+                 'channel/grid': [{'uuid': 'c' + u, 'name': u, 'number': n, 'services': [u], 'enabled': True}
+                                  for n, u in enumerate(('weg', 'da', 'unklar'))],
+                 'mpegts/mux/grid': [{'uuid': 'm%d' % i, 'name': 'M%d' % i, 'tsid': i, 'scan_result': 1, 'enabled': 1,
+                                      'scan_last': now} for i in (1, 2, 3)]}
+        tvh = types.SimpleNamespace(call=lambda path, **k: {'entries': lists.get(path, [])})
+        sent = {'m1': set(), 'm2': {2}, 'm3': None}  # m3: kein Tuner frei
+
+        def result():
+            end = time.time() + 10
+            scan.scan_result(tvh)
+            while onair.STATE['running'] and time.time() < end:
+                time.sleep(0.01)
+            r = scan.scan_result(tvh)
+            return [(d['name'], d['gone']) for d in r['dead']], r['status']['onair']['skipped']
+        with tempfile.TemporaryDirectory() as d, \
+                unittest.mock.patch.object(onair, 'FILE', os.path.join(d, 'pat.json')), \
+                unittest.mock.patch.dict(onair.STATE, {'t0': 0, 'at': 0, 'running': False, 'muxes': {}, 'skipped': {}}), \
+                unittest.mock.patch.object(scan, 'scan_started', lambda: now - 100), \
+                unittest.mock.patch.object(onair, 'read_pat', lambda tvh, m: sent[m['uuid']]):
+            self.assertEqual(result(), ([('weg', True)], ['M3']))
+            sent.update(m1={1}, m3={3})
+            self.assertEqual(result(), ([('weg', True)], ['M3']))  # nicht sofort noch einmal
+            onair.STATE['at'] = 0
+            self.assertEqual(result(), ([('weg', True)], []))  # nur das Übersprungene nachgeholt
+            self.assertTrue(os.path.exists(onair.FILE))
+            self.assertEqual([d['keep'] for d in scan.scan_result(tvh, ['cweg'])['dead']], [True])
+
+    def test_nicht_mehr_melden(self):
+        a, b = 'a' * 32, 'b' * 32
+        app = types.SimpleNamespace(cfg={'scan_keep': ['c' * 32]}, tvh=types.SimpleNamespace(
+            call=lambda path, **k: {'entries': [{'uuid': a}, {'uuid': b}]}))
+        app.change = lambda **k: app.cfg.update(k)
+        scan.scan_keep(app, a, True)
+        scan.scan_keep(app, b, True)
+        self.assertEqual(app.cfg['scan_keep'], [a, b])  # der gelöschte Sender c fällt heraus
+        scan.scan_keep(app, a, False)
+        self.assertEqual(app.cfg['scan_keep'], [b])
+        with self.assertRaises(ValueError):
+            scan.scan_keep(app, 'x', True)
 
 
 class WiederholungTon(unittest.TestCase):

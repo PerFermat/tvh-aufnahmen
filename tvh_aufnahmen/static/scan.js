@@ -54,6 +54,41 @@ function scanFilter(){const r=SCANR,sel=scanLangs(),all=!sel.length,enc=scanEnc(
     ''} onchange="scanLangToggle('${esc(c)}',this.checked)"> ${esc(langName(c))} <span class="muted">(${r.languages[
     c]})</span></label>`).join('')}</div></div>`}
 function scanLangToggle(c,on){let s=scanLangs().filter(x=>x!=c);if(on)s.push(c);store('scanlangs',JSON.stringify(s));showScan()}
+// Sender, die es nicht mehr gibt. Wird nur der Name noch ausgestrahlt (gone), ist nichts vorausgewählt: Der Sender könnte
+// auch nur zu bestimmten Zeiten laufen
+const deadNote=d=>`${d.gone?`<span class="tag" title="${L('scan.gone_tip')}">${L('scan.gone')}</span> `:''}${d.missing?
+  `<span class="tag" title="${L('scan.missing_tip')}">${L('scan.missing')}</span> `:''}${d.noname?
+  `<span class="tag" title="${L('scan.noname_tip')}">${L('scan.noname')}</span> `:''}${d.autorecs.length?
+  `<span class="tag" style="color:var(--bad)">${L('scan.has_autorec',{t:esc(d.autorecs.join(', '))})}</span>`:''}`;
+const deadRow=d=>`<tr><td>${d.keep?'':`<input type="checkbox" class="sd" value="${d.uuid}" ${d.gone?'':'checked'}>`}</td><td>${d.number||
+  ''}</td><td><b>${esc(d.name)}</b>${d.enabled?'':` <span class="tag">${L('common.disabled')}</span>`}</td><td>${
+  d.last_seen?fmt(d.last_seen):L('scan.never_seen')}</td><td>${deadNote(d)}</td><td><button class="b sec" onclick="scanKeep('${
+  d.uuid}',${!d.keep})" title="${L(d.keep?'scan.unkeep_tip':'scan.keep_tip')}">${L(d.keep?'scan.unkeep':'scan.keep')}</button></td></tr>`;
+const deadTable=(l,box)=>`<table><thead><tr><th>${box}</th><th>${L('scan.nr')}</th><th>${L('common.channel')}</th><th>${L(
+  'scan.last_seen')}</th><th>${L('scan.note')}</th><th></th></tr></thead><tbody>${l.map(deadRow).join('')}</tbody></table>`;
+function scanDead(r){const dead=r.dead.filter(d=>!d.keep),kept=r.dead.filter(d=>d.keep);
+ return `<h3>${L('scan.dead',{n:dead.length})}</h3>
+ ${dead.length?deadTable(dead,`<input type="checkbox" ${dead.some(d=>!d.gone)?'checked':
+  ''} onchange="document.querySelectorAll('.sd').forEach(c=>c.checked=this.checked)">`)+`
+ <div class="bar" style="margin-top:10px"><button class="b bad" onclick="scanDelete()">${L('common.delete_sel')}</button></div>`:
+ r.status.onair.running?'':`<p class="muted">${L('scan.all_found')}</p>`}
+ ${kept.length?`<details><summary><b>${L('scan.kept',{n:kept.length})}</b></summary>${deadTable(kept,'')}</details>`:''}
+ <p class="muted" id="scanair">${airText(r.status.onair)}</p>`}
+// Sender, der nur zeitweise sendet: nicht mehr als verschwunden melden (oder wieder). Die übrige Auswahl bleibt
+async function scanKeep(uuid,keep){try{await api('/api/scan-keep',{uuid,keep})}catch(e){return msg(e.message)}
+ const d=SCANR.dead.find(d=>d.uuid==uuid),on=new Set([...document.querySelectorAll('.sd:checked')].map(c=>c.value));d.keep=keep;
+ const open=!!$('#scandead details[open]');$('#scandead').innerHTML=scanDead(SCANR);
+ document.querySelectorAll('.sd').forEach(c=>c.checked=on.has(c.value));if(open&&$('#scandead details'))$('#scandead details').open=true;
+ if(keep)msg(L('scan.kept_msg',{t:d.name}),true)}
+const airText=a=>a.running?'⏳ '+L('scan.air_run',{n:a.done,t:a.total||'…'}):a.skipped.length?L('scan.air_skip',{m:esc(a.skipped.join(', '))}):'';
+// Solange das Tool noch prüft, ob die Sender wirklich senden: Stand zeigen, danach nur die Liste der verschwundenen erneuern
+let airTimer=null;
+function airWatch(){clearTimeout(airTimer);if(!SCANR||!SCANR.status.onair.running)return;
+ airTimer=setTimeout(async()=>{if(cur!='scan'||!SCANR)return;
+  try{const a=(await api('/api/scan-status')).onair;if(!SCANR)return;SCANR.status.onair=a;
+   if(a.running){const e=$('#scanair');if(e)e.innerHTML=airText(a)}
+   else{const r=await api('/api/scan-result');SCANR.dead=r.dead;SCANR.status=r.status;const e=$('#scandead');if(e)e.innerHTML=scanDead(SCANR)}
+  }catch(e){}airWatch()},3000)}
 function showScan(){const r=SCANR;if(!$('#scanres'))return;
  const sel=scanLangs(),enc=scanEnc();
  const ok=i=>(enc=='all'||(enc=='enc')==i.encrypted)&&(!sel.length||!i.lang||sel.includes(i.lang));
@@ -68,20 +103,9 @@ function showScan(){const r=SCANR;if(!$('#scanres'))return;
  ${adult.length?`<details><summary><b>${L('scan.adult',{n:adult.length})}</b></summary>${scanTable(adult,'sx',false)}</details>`:''}
  <div class="bar" style="margin-top:10px"><button class="b" onclick="scanAdd()">${L(
   'scan.add')}</button><span class="muted" id="scanhint"></span></div>
- <h3>${L('scan.dead',{n:r.dead.length})}</h3>
- ${r.dead.length?`<table><thead><tr><th><input type="checkbox" checked onchange="document.querySelectorAll('.sd').forEach(c=>c.checked=this.checked)"></th><th>${L(
-  'scan.nr')}</th><th>${L('common.channel')}</th><th>${L('scan.last_seen')}</th><th>${L('scan.note')}</th></tr></thead><tbody>
- ${r.dead.map(d=>`<tr><td><input type="checkbox" class="sd" value="${d.uuid}" checked></td><td>${d.number||
-  ''}</td><td><b>${esc(d.name)}</b>${d.enabled?'':` <span class="tag">${L(
-  'common.disabled')}</span>`}</td><td>${d.last_seen?fmt(d.last_seen):L('scan.never_seen')}</td><td>${d.missing?
-  `<span class="tag" title="${L('scan.missing_tip')}">${L('scan.missing')}</span> `:''}${d.noname?
-  `<span class="tag" title="${L('scan.noname_tip')}">${L('scan.noname')}</span> `:''}${d.autorecs.length?
-  `<span class="tag" style="color:var(--bad)">${L('scan.has_autorec',{t:esc(d.autorecs.join(', '))})}</span>`:
-  ''}</td></tr>`).join('')}</tbody></table>
- <div class="bar" style="margin-top:10px"><button class="b bad" onclick="scanDelete()">${L(
-  'common.delete_sel')}</button></div>`:`<p class="muted">${L('scan.all_found')}</p>`}
+ <div id="scandead">${scanDead(r)}</div>
  ${r.status.failed.length?`<p class="muted">${L('scan.no_signal',{m:esc(r.status.failed.join(', '))})}</p>`:''}`;
- scanNumbers();snapWatch()}
+ scanNumbers();snapWatch();airWatch()}
 function scanNumbers(){let n=SCANR.next_number;document.querySelectorAll('.nr[data-u]').forEach(td=>td.textContent='');
  const sel=[...document.querySelectorAll('.sadd:checked')];
   sel.forEach(c=>{const td=document.querySelector(`.nr[data-u="${c.value}"]`);if(td)td.textContent=L('scan.nr')+' '+(n++)});
