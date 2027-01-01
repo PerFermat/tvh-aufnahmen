@@ -115,13 +115,21 @@ def stream_keys(tvh, svcs):
     return keys
 
 
+def maybe_new(s, t0):
+    """Fernsehdienst ohne Sender, den TVHeadend beim Suchlauf gesehen hat (ob er sendet, prüft onair.py)."""
+    name = (s.get('svcname') or '').strip()
+    return bool(not s.get('channel') and s.get('dvb_servicetype') in TV_TYPES and name and not JUNK.search(name)
+                and (s.get('last_seen') or 0) >= t0 - SEEN_SLACK and s.get('auto') != MISSING)
+
+
 def candidates(tvh, t0, chans, svcs, cache=True):
     """Alle TV-Dienste ohne Sender, die beim Suchlauf gesehen wurden, mit Sprache und Verschlüsselung.
     Gruppe: new (neu), other (andere Fassung eines vorhandenen Senders), unknown (Tonspur ohne Sprache),
     adult (Erotik/Kontakt)."""
-    if cache and t0 in CACHE:
-        return CACHE[t0]
-    fresh = t0 - SEEN_SLACK
+    stand = (t0, onair.load()['at'])  # nach der Prüfung, ob die Sender noch senden, neu auswerten
+    cache = cache and not onair.status(t0)['running']
+    if cache and stand in CACHE:
+        return CACHE[stand]
     names = {(c.get('name') or '').lower() for c in chans} | {base_name(c.get('name')) for c in chans}
     # Regional- oder Länderfassung eines vorhandenen Senders: gleiches erstes Wort („WDR HD Aachen“ zu
     # „WDR HD Köln“, „SAT.1 Bayern“, „RTL Austria“)
@@ -135,8 +143,7 @@ def candidates(tvh, t0, chans, svcs, cache=True):
         name = (s.get('svcname') or '').strip()
         enc = bool(s.get('encrypted'))
         key = keys.get(s['uuid'])
-        if (s.get('channel') or s.get('dvb_servicetype') not in TV_TYPES or not name or JUNK.search(name)
-                or (s.get('last_seen') or 0) < fresh or s.get('auto') == MISSING or (name.lower(), enc) in seen
+        if (not maybe_new(s, t0) or onair.gone(t0, s) or (name.lower(), enc) in seen
                 or key and (key in taken or key in seen_keys)):
             continue
         streams = tvh.call('service/streams', uuid=s['uuid']).get('streams', [])
@@ -163,7 +170,7 @@ def candidates(tvh, t0, chans, svcs, cache=True):
     items.sort(key=key)
     if cache:  # Zwischenergebnis eines noch laufenden Suchlaufs nicht merken
         CACHE.clear()
-        CACHE[t0] = items
+        CACHE[stand] = items
     return items
 
 
@@ -191,7 +198,7 @@ def scan_result(tvh, keep=()):
     chans = grid(tvh, 'channel/grid')
     svcs = {s['uuid']: s for s in grid(tvh, 'mpegts/service/grid')}
     items = [i for i in candidates(tvh, t0, chans, svcs, not status['running'])
-             if not (svcs.get(i['uuid']) or {}).get('channel') and not onair.gone(t0, svcs.get(i['uuid']) or {})]
+             if not (svcs.get(i['uuid']) or {}).get('channel')]
     languages = {}
     for i in items:
         if i['lang']:

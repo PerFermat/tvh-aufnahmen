@@ -72,8 +72,7 @@ function scanDead(r){const dead=r.dead.filter(d=>!d.keep),kept=r.dead.filter(d=>
   ''} onchange="document.querySelectorAll('.sd').forEach(c=>c.checked=this.checked)">`)+`
  <div class="bar" style="margin-top:10px"><button class="b bad" onclick="scanDelete()">${L('common.delete_sel')}</button></div>`:
  r.status.onair.running?'':`<p class="muted">${L('scan.all_found')}</p>`}
- ${kept.length?`<details><summary><b>${L('scan.kept',{n:kept.length})}</b></summary>${deadTable(kept,'')}</details>`:''}
- <p class="muted" id="scanair">${airText(r.status.onair)}</p>`}
+ ${kept.length?`<details><summary><b>${L('scan.kept',{n:kept.length})}</b></summary>${deadTable(kept,'')}</details>`:''}`}
 // Sender, der nur zeitweise sendet: nicht mehr als verschwunden melden (oder wieder). Die übrige Auswahl bleibt
 async function scanKeep(uuid,keep){try{await api('/api/scan-keep',{uuid,keep})}catch(e){return msg(e.message)}
  const d=SCANR.dead.find(d=>d.uuid==uuid),on=new Set([...document.querySelectorAll('.sd:checked')].map(c=>c.value));d.keep=keep;
@@ -81,27 +80,33 @@ async function scanKeep(uuid,keep){try{await api('/api/scan-keep',{uuid,keep})}c
  document.querySelectorAll('.sd').forEach(c=>c.checked=on.has(c.value));if(open&&$('#scandead details'))$('#scandead details').open=true;
  if(keep)msg(L('scan.kept_msg',{t:d.name}),true)}
 const airText=a=>a.running?'⏳ '+L('scan.air_run',{n:a.done,t:a.total||'…'}):a.skipped.length?L('scan.air_skip',{m:esc(a.skipped.join(', '))}):'';
-// Solange das Tool noch prüft, ob die Sender wirklich senden: Stand zeigen, danach nur die Liste der verschwundenen erneuern
+// Solange das Tool noch prüft, ob die Sender wirklich senden: Stand zeigen, danach beide Listen erneuern (Auswahl und Aufgeklapptes
+// bleiben) – abgeschaltete Sender verschwinden dabei aus den neuen
 let airTimer=null;
 function airWatch(){clearTimeout(airTimer);if(!SCANR||!SCANR.status.onair.running)return;
  airTimer=setTimeout(async()=>{if(cur!='scan'||!SCANR)return;
   try{const a=(await api('/api/scan-status')).onair;if(!SCANR)return;SCANR.status.onair=a;
    if(a.running){const e=$('#scanair');if(e)e.innerHTML=airText(a)}
-   else{const r=await api('/api/scan-result');SCANR.dead=r.dead;SCANR.status=r.status;const e=$('#scandead');if(e)e.innerHTML=scanDead(SCANR)}
+   else{const r=await api('/api/scan-result');scanRenew(r)}
   }catch(e){}airWatch()},3000)}
+function scanRenew(r){const was=new Map([...document.querySelectorAll('.sadd,.sd')].map(c=>[c.value,c.checked]));
+ const open=[...document.querySelectorAll('#scanres details')].filter(d=>d.open).map(d=>d.querySelector('input')?.className);
+ SCANR=r;showScan();document.querySelectorAll('.sadd,.sd').forEach(c=>{if(was.has(c.value))c.checked=was.get(c.value)});
+ document.querySelectorAll('#scanres details').forEach(d=>{if(open.includes(d.querySelector('input')?.className))d.open=true});scanNumbers()}
 function showScan(){const r=SCANR;if(!$('#scanres'))return;
  const sel=scanLangs(),enc=scanEnc();
  const ok=i=>(enc=='all'||(enc=='enc')==i.encrypted)&&(!sel.length||!i.lang||sel.includes(i.lang));
  const g=k=>r.items.filter(i=>i.group==k&&ok(i));
  const neu=g('new'),other=g('other'),unknown=g('unknown'),adult=g('adult');
  $('#scanres').innerHTML=`${scanFilter()}
+ <p class="muted" id="scanair">${airText(r.status.onair)}</p>
  <h3>${L('scan.new',{n:neu.length})}</h3>${neu.length?scanTable(neu,'sn',true):`<p class="muted">${L('scan.no_new')}</p>`}
  ${other.length?`<details><summary><b>${L('scan.other',{n:other.length})}</b> <span class="muted">– ${L(
   'scan.other_hint')}</span></summary>${scanTable(other,'so',false)}</details>`:''}
  ${unknown.length?`<details><summary><b>${L('scan.unknown',{n:unknown.length})}</b> <span class="muted">– ${L(
   'scan.unknown_hint')}</span></summary>${scanTable(unknown,'su',false)}</details>`:''}
  ${adult.length?`<details><summary><b>${L('scan.adult',{n:adult.length})}</b></summary>${scanTable(adult,'sx',false)}</details>`:''}
- <div class="bar" style="margin-top:10px"><button class="b" onclick="scanAdd()">${L(
+ <div class="bar" style="margin-top:10px"><button class="b" onclick="scanAdd()" ${r.status.onair.running?'disabled':''}>${L(
   'scan.add')}</button><span class="muted" id="scanhint"></span></div>
  <div id="scandead">${scanDead(r)}</div>
  ${r.status.failed.length?`<p class="muted">${L('scan.no_signal',{m:esc(r.status.failed.join(', '))})}</p>`:''}`;

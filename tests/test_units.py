@@ -1539,6 +1539,30 @@ class NochAufSendung(unittest.TestCase):
             self.assertTrue(os.path.exists(onair.FILE))
             self.assertEqual([d['keep'] for d in scan.scan_result(tvh, ['cweg'])['dead']], [True])
 
+    def test_geloescht_nicht_neu(self):
+        """Abgeschalteter Sender, schon gelöscht, auf einem Transponder ohne eigene Sender: nicht wieder „neu“ –
+        auch verdeckt er keinen gleichnamigen, der wirklich sendet."""
+        now = int(time.time())
+        svc = lambda u, mux, sid, n: {'uuid': u, 'multiplex_uuid': mux, 'sid': sid, 'enabled': True, 'auto': 0,  # noqa: E731
+                                      'last_seen': now, 'svcname': n, 'dvb_servicetype': 1}
+        lists = {'mpegts/service/grid': [svc('weg', 'm1', 1, 'DYN'), svc('xalt', 'm1', 2, 'Xplore'), svc('xneu', 'm2', 3, 'Xplore')],
+                 'mpegts/mux/grid': [{'uuid': 'm%d' % i, 'name': 'M%d' % i, 'onid': 1, 'tsid': i, 'scan_result': 1,
+                                      'enabled': 1, 'scan_last': now} for i in (1, 2)]}
+        streams = {'streams': [{'type': 'H264', 'height': 576}, {'type': 'AC3', 'language': 'deu'}]}
+        tvh = types.SimpleNamespace(call=lambda path, **k: streams if path == 'service/streams' else
+                                    {'entries': lists.get(path, [])})
+        with tempfile.TemporaryDirectory() as d, \
+                unittest.mock.patch.object(onair, 'FILE', os.path.join(d, 'pat.json')), \
+                unittest.mock.patch.dict(onair.STATE, {'t0': 0, 'at': 0, 'running': False, 'muxes': {}, 'skipped': {}}), \
+                unittest.mock.patch.dict(scan.CACHE, clear=True), \
+                unittest.mock.patch.object(scan, 'scan_started', lambda: now - 100), \
+                unittest.mock.patch.object(onair, 'read_pat', lambda tvh, m: {'m1': set(), 'm2': {3}}[m['uuid']]):
+            scan.scan_result(tvh)
+            end = time.time() + 10
+            while onair.STATE['running'] and time.time() < end:
+                time.sleep(0.01)
+            self.assertEqual([i['uuid'] for i in scan.scan_result(tvh)['items']], ['xneu'])
+
     def test_lesen(self):
         """Gewicht über dem EPG-Abruf (4), aber unter Fernsehen (100); ohne Tuner: nicht geprüft."""
         urls = []

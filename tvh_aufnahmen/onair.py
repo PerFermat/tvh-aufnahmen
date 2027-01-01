@@ -1,4 +1,4 @@
-"""Senden die Sender noch? Nach dem Sendersuchlauf (scan.py) liest das Tool auf jedem Transponder mit eigenen Sendern
+"""Senden die Sender noch? Nach dem Sendersuchlauf (scan.py) liest das Tool auf jedem Transponder mit Fernsehsendern
 selbst die Programmliste (PAT). TVHeadend genügt der Name im Senderverzeichnis (SDT), um einen Dienst als „gesehen“ zu
 führen – manche abgeschalteten Sender stehen dort aber weiter, sogar als laufend. In der PAT fehlen sie.
 
@@ -111,10 +111,15 @@ def start(tvh, t0, own=False):
 def work(tvh, only):
     try:
         grid = lambda path: tvh.call(path, limit=100000, all=1).get('entries', [])  # noqa: E731
+        from .scan import maybe_new  # scan.py benutzt dieses Modul
         used = {u for c in grid('channel/grid') for u in c.get('services') or []}
-        wanted = {s.get('multiplex_uuid') for s in grid('mpegts/service/grid') if s['uuid'] in used and s.get('enabled')}
+        svcs = grid('mpegts/service/grid')
+        own = {s.get('multiplex_uuid') for s in svcs if s['uuid'] in used and s.get('enabled')}
+        # auch wo es (noch) keinen eigenen Sender gibt – sonst gälten abgeschaltete, schon gelöschte wieder als neu
+        wanted = own | {s.get('multiplex_uuid') for s in svcs if maybe_new(s, STATE['t0'])}
         muxes = [m for m in grid('mpegts/mux/grid') if m['uuid'] in wanted and m.get('scan_result') == 1
                  and m.get('enabled', 1) == 1 and m.get('tsid') is not None and (not only or m['uuid'] in only)]
+        muxes.sort(key=lambda m: m['uuid'] not in own)
         STATE.update(total=len(muxes), skipped={})
         for m in muxes:
             sids = read_pat(tvh, m)
